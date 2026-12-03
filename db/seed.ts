@@ -1,6 +1,11 @@
+import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { db } from "./index";
 import { schools, users, crmStages, notices } from "./schema";
+
+if (process.env.NODE_ENV === "production") {
+  throw new Error("Refusing to seed demo data in production.");
+}
 
 const DEFAULT_STAGES = [
   { name: "New Enquiry", position: 1, isFinal: false },
@@ -12,11 +17,10 @@ const DEFAULT_STAGES = [
 ];
 
 async function seed() {
-  console.log("Seeding School CMS + CRM database...");
+  const bootstrapPassword = process.env.SEED_ADMIN_PASSWORD || "DevBootstrap#2026";
+  const passwordHash = await bcrypt.hash(bootstrapPassword, 12);
 
-  const passwordHash = await bcrypt.hash("admin123", 10);
-
-  // 1. Super Admin (Aapka account)
+  // 1. Platform Super Admin
   await db
     .insert(users)
     .values({
@@ -28,28 +32,32 @@ async function seed() {
     })
     .onConflictDoNothing();
 
-  // 2. School A: K-12 Heritage School (All modules enabled)
-  const [schoolA] = await db
+  // 2. K-12 School Tenant
+  const [k12School] = await db
     .insert(schools)
     .values({
-      name: "Green Valley Convent School",
+      name: "Green Valley Public School",
       slug: "greenvalley",
-      customDomain: null,
-      phone: "+91 9876543210",
-      email: "office@greenvalley.edu.in",
+      phone: "+91 98765 43210",
+      email: "info@greenvalley.in",
       whatsapp: "919876543210",
-      address: "Civil Lines, Lucknow, U.P. – 226001",
-      marqueeText: "Admissions Open for Session 2026–27 (Nursery to Class XI)",
+      address: "Civil Lines, Lucknow, UP",
+      marqueeText: "Admissions Open for Session 2026–27 — Nursery to Class IX",
       timings: {
         summer: "7:20 AM – 1:30 PM",
         winter: "8:20 AM – 2:30 PM",
       },
       themeConfig: {
-        primary: "#112b4f",
-        accent: "#8a5300",
-        surface: "#f2efe9",
-        fontHeading: "Merriweather",
-        fontBody: "Inter",
+        school_type: "k12",
+        preset_id: "classic_crest",
+        tokens: {
+          primary: "#112b4f",
+          primary_foreground: "#FFFFFF",
+          accent: "#8a5300",
+          accent_foreground: "#FFFFFF",
+          radius: "0.375rem",
+          font_heading: "Merriweather",
+        },
       },
       enabledModules: {
         marquee: true,
@@ -63,28 +71,58 @@ async function seed() {
     .onConflictDoNothing()
     .returning();
 
-  // 3. School B: Playschool (Only relevant modules enabled)
-  const [schoolB] = await db
+  if (k12School) {
+    await db
+      .insert(users)
+      .values({
+        schoolId: k12School.id,
+        name: "Green Valley Admin",
+        email: "admin@greenvalley.in",
+        passwordHash,
+        role: "school_admin",
+      })
+      .onConflictDoNothing();
+
+    await db
+      .insert(crmStages)
+      .values(DEFAULT_STAGES.map((s) => ({ ...s, schoolId: k12School.id })))
+      .onConflictDoNothing();
+
+    await db.insert(notices).values({
+      schoolId: k12School.id,
+      title: "Admission Enquiry Desk Open for 2026–27 Session",
+      category: "Admissions",
+      noticeDate: "03 Dec 2026",
+      isPublished: true,
+    });
+  }
+
+  // 3. Preschool Tenant
+  const [preSchool] = await db
     .insert(schools)
     .values({
       name: "Little Buds Preschool",
       slug: "littlebuds",
-      customDomain: null,
-      phone: "+91 9123456780",
+      phone: "+91 98111 22233",
       email: "hello@littlebuds.in",
-      whatsapp: "919123456780",
-      address: "Gomti Nagar, Lucknow, U.P. – 226010",
-      marqueeText: "Playgroup, Nursery & KG Registrations Open!",
+      whatsapp: "919811122233",
+      address: "Gomti Nagar, Lucknow, UP",
+      marqueeText: "Playgroup & Nursery Admissions Open",
       timings: {
-        summer: "8:30 AM – 12:30 PM",
-        winter: "9:00 AM – 1:00 PM",
+        summer: "8:30 AM – 12:00 PM",
+        winter: "9:00 AM – 12:30 PM",
       },
       themeConfig: {
-        primary: "#0f3d2e",
-        accent: "#b45309",
-        surface: "#f4f7f5",
-        fontHeading: "Merriweather",
-        fontBody: "Inter",
+        school_type: "preschool",
+        preset_id: "sunny_play",
+        tokens: {
+          primary: "#b45309",
+          primary_foreground: "#FFFFFF",
+          accent: "#0284c7",
+          accent_foreground: "#FFFFFF",
+          radius: "1rem",
+          font_heading: "Fredoka",
+        },
       },
       enabledModules: {
         marquee: true,
@@ -98,43 +136,30 @@ async function seed() {
     .onConflictDoNothing()
     .returning();
 
-  // Seed default stages, admin user, and sample notice for each created school
-  for (const school of [schoolA, schoolB].filter(Boolean)) {
+  if (preSchool) {
     await db
       .insert(users)
       .values({
-        schoolId: school.id,
-        name: `${school.name} Admin`,
-        email: `admin@${school.slug}.in`,
+        schoolId: preSchool.id,
+        name: "Little Buds Admin",
+        email: "admin@littlebuds.in",
         passwordHash,
         role: "school_admin",
       })
       .onConflictDoNothing();
 
-    await db.insert(crmStages).values(
-      DEFAULT_STAGES.map((stage) => ({
-        ...stage,
-        schoolId: school.id,
-      }))
-    );
-
-    await db.insert(notices).values({
-      schoolId: school.id,
-      title: `Admissions open for 2026–27 at ${school.name}`,
-      category: "Admissions",
-      noticeDate: "15 Dec 2026",
-      isPublished: true,
-    });
+    await db
+      .insert(crmStages)
+      .values(DEFAULT_STAGES.map((s) => ({ ...s, schoolId: preSchool.id })))
+      .onConflictDoNothing();
   }
 
-  console.log("Seed complete!");
-  console.log("Test URLs:");
-  console.log("  http://greenvalley.localhost:3000");
-  console.log("  http://littlebuds.localhost:3000");
-  process.exit(0);
+  console.log("Seed completed.");
 }
 
-seed().catch((err) => {
-  console.error("Seed failed:", err);
-  process.exit(1);
-});
+seed()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error("Seed failed:", err);
+    process.exit(1);
+  });

@@ -2,33 +2,38 @@ import { NextResponse } from "next/server";
 import { eq, and, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { notices } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { requireSchoolAuth } from "@/lib/auth";
+import {
+  createNoticeSchema,
+  toggleNoticePublishSchema,
+  deleteByIdSchema,
+} from "@/lib/validators";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin", "clerk", "counselor"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const rows = await db
     .select()
     .from(notices)
-    .where(eq(notices.schoolId, session.schoolId))
+    .where(eq(notices.schoolId, auth.session.schoolId!))
     .orderBy(desc(notices.createdAt));
 
   return NextResponse.json({ notices: rows });
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin", "clerk"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const body = await req.json();
-  if (!body.title?.trim() || !body.noticeDate?.trim()) {
+  const parsed = createNoticeSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Title and notice date are required" },
+      { error: parsed.error.issues[0]?.message || "Invalid notice data" },
       { status: 400 }
     );
   }
@@ -36,12 +41,12 @@ export async function POST(req: Request) {
   const [created] = await db
     .insert(notices)
     .values({
-      schoolId: session.schoolId,
-      title: body.title.trim(),
-      category: body.category?.trim() || "General",
-      noticeDate: body.noticeDate.trim(),
-      attachmentUrl: body.attachmentUrl?.trim() || null,
-      isPublished: body.isPublished ?? true,
+      schoolId: auth.session.schoolId!,
+      title: parsed.data.title,
+      category: parsed.data.category,
+      noticeDate: parsed.data.noticeDate,
+      attachmentUrl: parsed.data.attachmentUrl ? parsed.data.attachmentUrl : null,
+      isPublished: parsed.data.isPublished,
     })
     .returning();
 
@@ -49,20 +54,28 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin", "clerk"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const { id, isPublished } = await req.json();
-  if (!id || typeof isPublished !== "boolean") {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  const parsed = toggleNoticePublishSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid update payload" },
+      { status: 400 }
+    );
   }
 
   const [updated] = await db
     .update(notices)
-    .set({ isPublished })
-    .where(and(eq(notices.id, id), eq(notices.schoolId, session.schoolId)))
+    .set({ isPublished: parsed.data.isPublished })
+    .where(
+      and(
+        eq(notices.id, parsed.data.id),
+        eq(notices.schoolId, auth.session.schoolId!)
+      )
+    )
     .returning();
 
   if (!updated) {
@@ -73,19 +86,19 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const { id } = await req.json();
-  if (!id) {
-    return NextResponse.json({ error: "Notice ID required" }, { status: 400 });
+  const parsed = deleteByIdSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid notice ID" }, { status: 400 });
   }
 
   await db
     .delete(notices)
-    .where(and(eq(notices.id, id), eq(notices.schoolId, session.schoolId)));
+    .where(and(eq(notices.id, parsed.data.id), eq(notices.schoolId, auth.session.schoolId!)));
 
   return NextResponse.json({ ok: true });
 }

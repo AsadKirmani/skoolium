@@ -9,6 +9,7 @@ import {
   pgEnum,
   index,
   uniqueIndex,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 
 // --- ENUMS ---
@@ -28,13 +29,24 @@ export const leadSourceEnum = pgEnum("lead_source", [
 ]);
 
 // --- JSONB TYPES ---
-export interface ThemeConfig {
+export type SchoolType = "preschool" | "k12" | "college";
+
+export interface ThemeTokens {
   primary: string;
+  primary_foreground: string;
   accent: string;
-  surface: string;
-  fontHeading: string;
-  fontBody: string;
+  accent_foreground: string;
+  radius: string;
+  font_heading: string;
 }
+
+export interface TenantThemeConfig {
+  school_type: SchoolType;
+  preset_id: string;
+  tokens: ThemeTokens;
+}
+
+export type ThemeConfig = TenantThemeConfig;
 
 export interface EnabledModules {
   marquee: boolean;
@@ -69,7 +81,7 @@ export const schools = pgTable(
     address: text("address"),
     marqueeText: text("marquee_text"),
     timings: jsonb("timings").$type<SchoolTimings>().default({}),
-    themeConfig: jsonb("theme_config").$type<ThemeConfig>().notNull(),
+    themeConfig: jsonb("theme_config").$type<TenantThemeConfig>().notNull(),
     enabledModules: jsonb("enabled_modules").$type<EnabledModules>().notNull(),
     isActive: boolean("is_active").default(true).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -95,6 +107,7 @@ export const users = pgTable(
   (t) => [
     uniqueIndex("users_email_idx").on(t.email),
     index("users_school_idx").on(t.schoolId),
+    uniqueIndex("users_school_id_uq").on(t.schoolId, t.id),
   ]
 );
 
@@ -110,7 +123,7 @@ export const notices = pgTable(
       .references(() => schools.id, { onDelete: "cascade" })
       .notNull(),
     title: text("title").notNull(),
-    category: text("category").default("General").notNull(), // e.g., Admissions, Exam, Holiday
+    category: text("category").default("General").notNull(),
     noticeDate: text("notice_date").notNull(),
     attachmentUrl: text("attachment_url"),
     isPublished: boolean("is_published").default(true).notNull(),
@@ -126,11 +139,11 @@ export const achievements = pgTable(
     schoolId: uuid("school_id")
       .references(() => schools.id, { onDelete: "cascade" })
       .notNull(),
-    groupLabel: text("group_label").notNull(), // e.g., "Class X", "Class XII", "Olympiad"
-    session: text("session").notNull(),        // e.g., "2025-26"
+    groupLabel: text("group_label").notNull(),
+    session: text("session").notNull(),
     studentName: text("student_name").notNull(),
-    scoreOrTitle: text("score_or_title").notNull(), // e.g., "95.4%" or "Gold Medal"
-    rankBadge: text("rank_badge"),                  // e.g., "1st"
+    scoreOrTitle: text("score_or_title").notNull(),
+    rankBadge: text("rank_badge"),
     imageUrl: text("image_url"),
     displayOrder: integer("display_order").default(0).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -161,7 +174,7 @@ export const disclosureDocs = pgTable(
     schoolId: uuid("school_id")
       .references(() => schools.id, { onDelete: "cascade" })
       .notNull(),
-    code: text("code").notNull(), // A, B, C...
+    code: text("code").notNull(),
     title: text("title").notNull(),
     fileUrl: text("file_url").notNull(),
     fileSizeLabel: text("file_size_label"),
@@ -201,11 +214,14 @@ export const crmStages = pgTable(
     schoolId: uuid("school_id")
       .references(() => schools.id, { onDelete: "cascade" })
       .notNull(),
-    name: text("name").notNull(), // e.g., "New Enquiry", "Campus Visit", "Admitted"
+    name: text("name").notNull(),
     position: integer("position").notNull(),
     isFinal: boolean("is_final").default(false).notNull(),
   },
-  (t) => [index("crm_stages_school_idx").on(t.schoolId, t.position)]
+  (t) => [
+    uniqueIndex("crm_stage_school_position_idx").on(t.schoolId, t.position),
+    uniqueIndex("crm_stage_school_id_uq").on(t.schoolId, t.id),
+  ]
 );
 
 export const admissionEnquiries = pgTable(
@@ -215,8 +231,8 @@ export const admissionEnquiries = pgTable(
     schoolId: uuid("school_id")
       .references(() => schools.id, { onDelete: "cascade" })
       .notNull(),
-    stageId: uuid("stage_id").references(() => crmStages.id, { onDelete: "set null" }),
-    assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+    stageId: uuid("stage_id"),
+    assignedTo: uuid("assigned_to"),
     studentName: text("student_name").notNull(),
     parentName: text("parent_name").notNull(),
     phone: text("phone").notNull(),
@@ -230,6 +246,17 @@ export const admissionEnquiries = pgTable(
   (t) => [
     index("enquiries_school_stage_idx").on(t.schoolId, t.stageId),
     index("enquiries_followup_idx").on(t.schoolId, t.nextFollowUpAt),
+    uniqueIndex("enquiries_school_id_uq").on(t.schoolId, t.id),
+    foreignKey({
+      name: "enquiries_school_stage_fk",
+      columns: [t.schoolId, t.stageId],
+      foreignColumns: [crmStages.schoolId, crmStages.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "enquiries_school_assignee_fk",
+      columns: [t.schoolId, t.assignedTo],
+      foreignColumns: [users.schoolId, users.id],
+    }).onDelete("set null"),
   ]
 );
 
@@ -240,13 +267,18 @@ export const enquiryLogs = pgTable(
     schoolId: uuid("school_id")
       .references(() => schools.id, { onDelete: "cascade" })
       .notNull(),
-    enquiryId: uuid("enquiry_id")
-      .references(() => admissionEnquiries.id, { onDelete: "cascade" })
-      .notNull(),
+    enquiryId: uuid("enquiry_id").notNull(),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-    action: text("action").notNull(), // e.g., "call", "whatsapp", "stage_change", "note"
+    action: text("action").notNull(),
     remark: text("remark").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (t) => [index("enquiry_logs_enquiry_idx").on(t.enquiryId)]
+  (t) => [
+    index("enquiry_logs_enquiry_idx").on(t.enquiryId),
+    foreignKey({
+      name: "enquiry_logs_school_enquiry_fk",
+      columns: [t.schoolId, t.enquiryId],
+      foreignColumns: [admissionEnquiries.schoolId, admissionEnquiries.id],
+    }).onDelete("cascade"),
+  ]
 );

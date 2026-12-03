@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { schools, users, crmStages } from "@/db/schema";
+import { schools, users, crmStages, type SchoolType, type TenantThemeConfig } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 
 const DEFAULT_STAGES = [
@@ -13,6 +13,51 @@ const DEFAULT_STAGES = [
   { name: "Admitted", position: 5, isFinal: true },
   { name: "Lost", position: 6, isFinal: true },
 ];
+
+function buildInitialTheme(schoolType: SchoolType): TenantThemeConfig {
+  if (schoolType === "preschool") {
+    return {
+      school_type: "preschool",
+      preset_id: "sunny_play",
+      tokens: {
+        primary: "#b45309",
+        primary_foreground: "#FFFFFF",
+        accent: "#0284c7",
+        accent_foreground: "#FFFFFF",
+        radius: "1rem",
+        font_heading: "Fredoka",
+      },
+    };
+  }
+
+  if (schoolType === "college") {
+    return {
+      school_type: "college",
+      preset_id: "campus_slate",
+      tokens: {
+        primary: "#0f172a",
+        primary_foreground: "#FFFFFF",
+        accent: "#0369a1",
+        accent_foreground: "#FFFFFF",
+        radius: "0.375rem",
+        font_heading: "Inter",
+      },
+    };
+  }
+
+  return {
+    school_type: "k12",
+    preset_id: "classic_crest",
+    tokens: {
+      primary: "#112b4f",
+      primary_foreground: "#FFFFFF",
+      accent: "#8a5300",
+      accent_foreground: "#FFFFFF",
+      radius: "0.375rem",
+      font_heading: "Merriweather",
+    },
+  };
+}
 
 export async function GET() {
   const session = await getSession();
@@ -42,7 +87,12 @@ export async function POST(req: Request) {
     const adminName = body.adminName?.trim() || `${name} Admin`;
     const adminEmail = body.adminEmail?.toLowerCase().trim();
     const adminPassword = body.adminPassword;
-    const isPreschool = body.preset === "preschool";
+    const schoolType: SchoolType =
+      body.school_type === "preschool" || body.school_type === "college" || body.school_type === "k12"
+        ? body.school_type
+        : body.preset === "preschool"
+          ? "preschool"
+          : "k12";
 
     if (!name || !slug || !adminEmail || !adminPassword) {
       return NextResponse.json(
@@ -51,7 +101,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const passwordHash = await bcrypt.hash(adminPassword, 10);
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    const themeConfig = buildInitialTheme(schoolType);
+    const isPreschool = schoolType === "preschool";
 
     const createdSchool = await db.transaction(async (tx) => {
       const [school] = await tx
@@ -61,13 +113,7 @@ export async function POST(req: Request) {
           slug,
           customDomain,
           marqueeText: `Admissions Open for Session 2026–27 at ${name}`,
-          themeConfig: {
-            primary: isPreschool ? "#0f3d2e" : "#112b4f",
-            accent: isPreschool ? "#b45309" : "#8a5300",
-            surface: isPreschool ? "#f4f7f5" : "#f2efe9",
-            fontHeading: "Merriweather",
-            fontBody: "Inter",
-          },
+          themeConfig,
           enabledModules: {
             marquee: true,
             achievements: !isPreschool,

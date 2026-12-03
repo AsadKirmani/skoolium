@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { getSchoolByDomain } from "@/lib/tenant";
+import { buildCssVariables } from "@/lib/theme-tokens";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,6 +12,7 @@ interface LayoutProps {
 }
 
 export async function generateMetadata({ params }: LayoutProps): Promise<Metadata> {
+  await connection();
   const { domain } = await params;
   const school = await getSchoolByDomain(domain);
 
@@ -28,18 +31,18 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
   if (!school) notFound();
 
   const { themeConfig, enabledModules } = school;
-
-  // Dynamic CSS Variables inject kar rahe hain
-  const themeStyles = {
-    "--school-primary": themeConfig.primary,
-    "--school-accent": themeConfig.accent,
-    "--school-surface": themeConfig.surface,
-  } as React.CSSProperties;
+  const cssVars = buildCssVariables(themeConfig?.tokens);
 
   return (
-    <div style={themeStyles} className="min-h-screen flex flex-col bg-white text-slate-900">
+    <div style={cssVars} className="min-h-screen flex flex-col bg-white text-slate-900">
       {/* Top Info Bar */}
-      <div className="bg-primary text-white/90 text-xs py-2">
+      <div
+        style={{
+          backgroundColor: "var(--primary)",
+          color: "var(--primary-foreground)",
+        }}
+        className="text-xs py-2"
+      >
         <div className="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-4">
             {school.phone && <span>{school.phone}</span>}
@@ -47,12 +50,12 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
           </div>
           <div className="flex items-center gap-4">
             {enabledModules.tcVerification && (
-              <Link href="/tc-verification" className="hover:text-white underline-offset-2 hover:underline">
+              <Link href="/tc-verification" className="hover:underline underline-offset-2">
                 TC Verification
               </Link>
             )}
             {enabledModules.mandatoryDisclosure && (
-              <Link href="/disclosure" className="hover:text-white underline-offset-2 hover:underline">
+              <Link href="/disclosure" className="hover:underline underline-offset-2">
                 Mandatory Disclosure
               </Link>
             )}
@@ -67,26 +70,44 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
             {school.logoUrl ? (
               <img src={school.logoUrl} alt={school.name} className="w-10 h-10 object-contain" />
             ) : (
-              <div className="w-10 h-10 rounded-md bg-primary text-white font-bold flex items-center justify-center">
+              <div
+                style={{
+                  backgroundColor: "var(--primary)",
+                  color: "var(--primary-foreground)",
+                  borderRadius: "var(--radius)",
+                }}
+                className="w-10 h-10 font-bold flex items-center justify-center"
+              >
                 {school.name.charAt(0)}
               </div>
             )}
-            <span className="font-serif font-bold text-lg text-primary leading-tight">
+            <span
+              style={{
+                fontFamily: `var(--font-heading), serif`,
+                color: "var(--primary)",
+              }}
+              className="font-bold text-lg leading-tight"
+            >
               {school.name}
             </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
-            <Link href="/" className="hover:text-primary transition">Home</Link>
-            <Link href="/#notices" className="hover:text-primary transition">Notices</Link>
+            <Link href="/" className="hover:opacity-80 transition">Home</Link>
+            <Link href="/#notices" className="hover:opacity-80 transition">Notices</Link>
             {enabledModules.achievements && (
-              <Link href="/#achievements" className="hover:text-primary transition">Toppers</Link>
+              <Link href="/#achievements" className="hover:opacity-80 transition">Toppers</Link>
             )}
-            <Link href="/gallery" className="hover:text-primary transition">Gallery</Link>
+            <Link href="/gallery" className="hover:opacity-80 transition">Gallery</Link>
             {enabledModules.admissionCrm && (
               <Link
                 href="/admission"
-                className="bg-primary text-white px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider hover:opacity-90 transition"
+                style={{
+                  backgroundColor: "var(--primary)",
+                  color: "var(--primary-foreground)",
+                  borderRadius: "var(--radius)",
+                }}
+                className="px-4 py-2 text-xs font-bold uppercase tracking-wider hover:opacity-90 transition"
               >
                 Admissions
               </Link>
@@ -97,7 +118,13 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
 
       {/* Optional Marquee */}
       {enabledModules.marquee && school.marqueeText && (
-        <div className="bg-surface border-b border-slate-200 py-2 text-xs font-semibold text-accent text-center px-4">
+        <div
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--accent-foreground)",
+          }}
+          className="py-2 text-xs font-semibold text-center px-4"
+        >
           {school.marqueeText}
         </div>
       )}
@@ -106,21 +133,32 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
       <main className="flex-1">{children}</main>
 
       {/* Footer */}
-      <footer className="bg-primary text-white/85 py-10 mt-16">
+      <footer
+        style={{
+          backgroundColor: "var(--primary)",
+          color: "var(--primary-foreground)",
+        }}
+        className="py-10 mt-16"
+      >
         <div className="max-w-6xl mx-auto px-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-8 text-sm">
           <div>
-            <h3 className="font-serif font-bold text-white text-base">{school.name}</h3>
-            {school.address && <p className="mt-2 text-white/75">{school.address}</p>}
+            <h3
+              style={{ fontFamily: `var(--font-heading), serif` }}
+              className="font-bold text-base"
+            >
+              {school.name}
+            </h3>
+            {school.address && <p className="mt-2 opacity-85">{school.address}</p>}
           </div>
           <div>
-            <h4 className="font-bold text-white uppercase text-xs tracking-wider mb-2">Timings</h4>
-            {school.timings?.summer && <p>Summer: {school.timings.summer}</p>}
-            {school.timings?.winter && <p>Winter: {school.timings.winter}</p>}
+            <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">Timings</h4>
+            {school.timings?.summer && <p className="opacity-85">Summer: {school.timings.summer}</p>}
+            {school.timings?.winter && <p className="opacity-85">Winter: {school.timings.winter}</p>}
           </div>
           <div>
-            <h4 className="font-bold text-white uppercase text-xs tracking-wider mb-2">Contact</h4>
-            {school.phone && <p>Phone: {school.phone}</p>}
-            {school.email && <p>Email: {school.email}</p>}
+            <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">Contact</h4>
+            {school.phone && <p className="opacity-85">Phone: {school.phone}</p>}
+            {school.email && <p className="opacity-85">Email: {school.email}</p>}
           </div>
         </div>
       </footer>

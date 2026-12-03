@@ -2,33 +2,34 @@ import { NextResponse } from "next/server";
 import { eq, and, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { galleryItems } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { requireSchoolAuth } from "@/lib/auth";
+import { createGalleryItemSchema, deleteByIdSchema } from "@/lib/validators";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin", "clerk", "counselor"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const items = await db
     .select()
     .from(galleryItems)
-    .where(eq(galleryItems.schoolId, session.schoolId))
+    .where(eq(galleryItems.schoolId, auth.session.schoolId!))
     .orderBy(desc(galleryItems.createdAt));
 
   return NextResponse.json({ items });
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin", "clerk"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const body = await req.json();
-  if (!body.title?.trim() || !body.imageUrl?.trim()) {
+  const parsed = createGalleryItemSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Title and image URL are required" },
+      { error: parsed.error.issues[0]?.message || "Invalid gallery item" },
       { status: 400 }
     );
   }
@@ -36,11 +37,11 @@ export async function POST(req: Request) {
   const [created] = await db
     .insert(galleryItems)
     .values({
-      schoolId: session.schoolId,
-      title: body.title.trim(),
-      category: body.category?.trim() || "Events",
-      eventDate: body.eventDate?.trim() || null,
-      imageUrl: body.imageUrl.trim(),
+      schoolId: auth.session.schoolId!,
+      title: parsed.data.title,
+      category: parsed.data.category,
+      eventDate: parsed.data.eventDate,
+      imageUrl: parsed.data.imageUrl,
     })
     .returning();
 
@@ -48,19 +49,21 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const { id } = await req.json();
-  if (!id) {
-    return NextResponse.json({ error: "Gallery item ID required" }, { status: 400 });
+  const parsed = deleteByIdSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid gallery item ID" }, { status: 400 });
   }
 
   await db
     .delete(galleryItems)
-    .where(and(eq(galleryItems.id, id), eq(galleryItems.schoolId, session.schoolId)));
+    .where(
+      and(eq(galleryItems.id, parsed.data.id), eq(galleryItems.schoolId, auth.session.schoolId!))
+    );
 
   return NextResponse.json({ ok: true });
 }

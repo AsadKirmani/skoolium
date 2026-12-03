@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { schools, type ThemeConfig, type EnabledModules, type SchoolTimings } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { schools } from "@/db/schema";
+import { requireSchoolAuth } from "@/lib/auth";
+import { updateSchoolSettingsSchema } from "@/lib/validators";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const [school] = await db
@@ -25,7 +26,7 @@ export async function GET() {
       enabledModules: schools.enabledModules,
     })
     .from(schools)
-    .where(eq(schools.id, session.schoolId))
+    .where(eq(schools.id, auth.session.schoolId!))
     .limit(1);
 
   if (!school) {
@@ -36,31 +37,46 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  if (session.role !== "school_admin" && session.role !== "super_admin") {
-    return NextResponse.json({ error: "Only school admins can update settings" }, { status: 403 });
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
   }
 
-  const body = await req.json();
+  const parsed = updateSchoolSettingsSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid settings data" },
+      { status: 400 }
+    );
+  }
+
+  const data = parsed.data;
 
   const [updated] = await db
     .update(schools)
     .set({
-      name: body.name?.trim(),
-      phone: body.phone?.trim() || null,
-      email: body.email?.trim() || null,
-      whatsapp: body.whatsapp?.trim() || null,
-      address: body.address?.trim() || null,
-      marqueeText: body.marqueeText?.trim() || null,
-      timings: (body.timings ?? {}) as SchoolTimings,
-      themeConfig: body.themeConfig as ThemeConfig,
-      enabledModules: body.enabledModules as EnabledModules,
+      name: data.name,
+      phone: data.phone,
+      email: data.email,
+      whatsapp: data.whatsapp,
+      address: data.address,
+      marqueeText: data.marqueeText,
+      timings: {
+        summer: data.timings.summer || undefined,
+        winter: data.timings.winter || undefined,
+        office: data.timings.office || undefined,
+      },
+      themeConfig: data.themeConfig,
+      enabledModules: data.enabledModules,
     })
-    .where(eq(schools.id, session.schoolId))
+    .where(eq(schools.id, auth.session.schoolId!))
     .returning();
 
   return NextResponse.json({ school: updated });
