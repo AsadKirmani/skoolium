@@ -1,0 +1,137 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getSchoolByDomain } from "@/lib/tenant";
+
+interface LayoutProps {
+  children: React.ReactNode;
+  params: Promise<{ domain: string }>;
+}
+
+export async function generateMetadata({ params }: LayoutProps): Promise<Metadata> {
+  const { domain } = await params;
+  const school = await getSchoolByDomain(domain);
+
+  if (!school) return { title: "School Not Found" };
+
+  return {
+    title: `${school.name} | Official Website`,
+    description: `${school.name} — ${school.address ?? "Admissions, Notices & Campus Life"}`,
+  };
+}
+
+async function SchoolLayoutContent({ children, params }: LayoutProps) {
+  const { domain } = await params;
+  const school = await getSchoolByDomain(domain);
+
+  if (!school) notFound();
+
+  const { themeConfig, enabledModules } = school;
+
+  // Dynamic CSS Variables inject kar rahe hain
+  const themeStyles = {
+    "--school-primary": themeConfig.primary,
+    "--school-accent": themeConfig.accent,
+    "--school-surface": themeConfig.surface,
+  } as React.CSSProperties;
+
+  return (
+    <div style={themeStyles} className="min-h-screen flex flex-col bg-white text-slate-900">
+      {/* Top Info Bar */}
+      <div className="bg-primary text-white/90 text-xs py-2">
+        <div className="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-4">
+            {school.phone && <span>{school.phone}</span>}
+            {school.email && <span className="hidden sm:inline">{school.email}</span>}
+          </div>
+          <div className="flex items-center gap-4">
+            {enabledModules.tcVerification && (
+              <Link href="/tc-verification" className="hover:text-white underline-offset-2 hover:underline">
+                TC Verification
+              </Link>
+            )}
+            {enabledModules.mandatoryDisclosure && (
+              <Link href="/disclosure" className="hover:text-white underline-offset-2 hover:underline">
+                Mandatory Disclosure
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Navbar */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3">
+            {school.logoUrl ? (
+              <img src={school.logoUrl} alt={school.name} className="w-10 h-10 object-contain" />
+            ) : (
+              <div className="w-10 h-10 rounded-md bg-primary text-white font-bold flex items-center justify-center">
+                {school.name.charAt(0)}
+              </div>
+            )}
+            <span className="font-serif font-bold text-lg text-primary leading-tight">
+              {school.name}
+            </span>
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
+            <Link href="/" className="hover:text-primary transition">Home</Link>
+            <Link href="/#notices" className="hover:text-primary transition">Notices</Link>
+            {enabledModules.achievements && (
+              <Link href="/#achievements" className="hover:text-primary transition">Toppers</Link>
+            )}
+            <Link href="/gallery" className="hover:text-primary transition">Gallery</Link>
+            {enabledModules.admissionCrm && (
+              <Link
+                href="/admission"
+                className="bg-primary text-white px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider hover:opacity-90 transition"
+              >
+                Admissions
+              </Link>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      {/* Optional Marquee */}
+      {enabledModules.marquee && school.marqueeText && (
+        <div className="bg-surface border-b border-slate-200 py-2 text-xs font-semibold text-accent text-center px-4">
+          {school.marqueeText}
+        </div>
+      )}
+
+      {/* Page Content */}
+      <main className="flex-1">{children}</main>
+
+      {/* Footer */}
+      <footer className="bg-primary text-white/85 py-10 mt-16">
+        <div className="max-w-6xl mx-auto px-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-8 text-sm">
+          <div>
+            <h3 className="font-serif font-bold text-white text-base">{school.name}</h3>
+            {school.address && <p className="mt-2 text-white/75">{school.address}</p>}
+          </div>
+          <div>
+            <h4 className="font-bold text-white uppercase text-xs tracking-wider mb-2">Timings</h4>
+            {school.timings?.summer && <p>Summer: {school.timings.summer}</p>}
+            {school.timings?.winter && <p>Winter: {school.timings.winter}</p>}
+          </div>
+          <div>
+            <h4 className="font-bold text-white uppercase text-xs tracking-wider mb-2">Contact</h4>
+            {school.phone && <p>Phone: {school.phone}</p>}
+            {school.email && <p>Email: {school.email}</p>}
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export default function SchoolLayout({ children, params }: LayoutProps) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <SchoolLayoutContent params={params}>{children}</SchoolLayoutContent>
+    </Suspense>
+  );
+}
