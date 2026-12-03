@@ -1,9 +1,8 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { eq, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { galleryItems } from "@/db/schema";
-import { getSchoolByDomain } from "@/lib/tenant";
+import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -11,9 +10,7 @@ interface PageProps {
 
 async function PublicGalleryContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await getSchoolByDomain(domain);
-
-  if (!school) notFound();
+  const school = await requireTenantPage(domain);
 
   const items = await db
     .select()
@@ -22,12 +19,21 @@ async function PublicGalleryContent({ params }: PageProps) {
     .orderBy(desc(galleryItems.createdAt));
 
   return (
-    <section className="py-14 max-w-6xl mx-auto px-4">
-      <div className="mb-8">
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
+    <section className="py-14 max-w-6xl mx-auto px-4 space-y-8">
+      <div>
+        <span
+          style={{ color: "var(--accent)" }}
+          className="text-xs font-bold uppercase tracking-[0.2em]"
+        >
           Campus &amp; Events
         </span>
-        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-primary mt-1">
+        <h1
+          style={{
+            color: "var(--primary)",
+            fontFamily: "var(--font-heading), serif",
+          }}
+          className="text-3xl sm:text-4xl font-bold mt-1"
+        >
           Photo Gallery
         </h1>
         <p className="text-sm text-slate-600 mt-2">
@@ -36,15 +42,21 @@ async function PublicGalleryContent({ params }: PageProps) {
       </div>
 
       {items.length === 0 ? (
-        <p className="text-sm text-slate-500">No photos published in gallery yet.</p>
+        <div
+          style={{ borderRadius: "var(--radius)" }}
+          className="bg-white border border-slate-200 p-8 text-center text-sm text-slate-500"
+        >
+          No photos published in gallery yet.
+        </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {items.map((item) => (
             <div
               key={item.id}
-              className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+              style={{ borderRadius: "var(--radius)" }}
+              className="bg-white border border-slate-200 overflow-hidden"
             >
-              <div className="aspect-[4/3] bg-surface overflow-hidden">
+              <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
                 <img
                   src={item.imageUrl}
                   alt={item.title}
@@ -52,9 +64,11 @@ async function PublicGalleryContent({ params }: PageProps) {
                 />
               </div>
               <div className="p-4">
-                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-accent">
-                  <span>{item.category}</span>
-                  {item.eventDate && <span className="text-slate-400">{item.eventDate}</span>}
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider">
+                  <span style={{ color: "var(--accent)" }}>{item.category}</span>
+                  {item.eventDate && (
+                    <span className="text-slate-400">{item.eventDate}</span>
+                  )}
                 </div>
                 <p className="font-semibold text-slate-900 mt-1">{item.title}</p>
               </div>
@@ -68,7 +82,13 @@ async function PublicGalleryContent({ params }: PageProps) {
 
 export default function PublicGalleryPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-sm text-slate-500">Loading gallery...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-20 text-center text-sm text-slate-500">
+          Loading gallery...
+        </div>
+      }
+    >
       <PublicGalleryContent params={params} />
     </Suspense>
   );

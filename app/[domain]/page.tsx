@@ -1,10 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { eq, and, desc, asc } from "drizzle-orm";
 import { db } from "@/db";
 import { notices, achievements, galleryItems } from "@/db/schema";
-import { getSchoolByDomain } from "@/lib/tenant";
+import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -12,10 +11,7 @@ interface PageProps {
 
 async function SchoolHomeContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await getSchoolByDomain(domain);
-
-  if (!school) notFound();
-
+  const school = await requireTenantPage(domain);
   const { enabledModules } = school;
 
   const [schoolNotices, schoolAchievements, schoolGallery] = await Promise.all([
@@ -46,12 +42,21 @@ async function SchoolHomeContent({ params }: PageProps) {
   return (
     <div>
       {/* 1. HERO SECTION */}
-      <section className="bg-surface border-b border-slate-200 py-16">
+      <section className="bg-slate-50/70 border-b border-slate-200 py-16">
         <div className="max-w-6xl mx-auto px-4">
-          <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
+          <span
+            style={{ color: "var(--accent)" }}
+            className="text-xs font-bold uppercase tracking-[0.2em]"
+          >
             Welcome to
           </span>
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-primary mt-2 max-w-3xl leading-tight">
+          <h1
+            style={{
+              color: "var(--primary)",
+              fontFamily: "var(--font-heading), serif",
+            }}
+            className="text-3xl sm:text-5xl font-bold mt-2 max-w-3xl leading-tight"
+          >
             {school.name}
           </h1>
           {school.address && (
@@ -61,14 +66,24 @@ async function SchoolHomeContent({ params }: PageProps) {
             {enabledModules.admissionCrm && (
               <Link
                 href="/admission"
-                className="bg-primary text-white px-5 py-2.5 rounded-md text-sm font-semibold hover:opacity-90 transition"
+                style={{
+                  backgroundColor: "var(--primary)",
+                  color: "var(--primary-foreground)",
+                  borderRadius: "var(--radius)",
+                }}
+                className="px-5 py-2.5 text-sm font-semibold hover:opacity-90 transition"
               >
                 Apply for Admission
               </Link>
             )}
             <Link
               href="/gallery"
-              className="border border-primary text-primary px-5 py-2.5 rounded-md text-sm font-semibold hover:bg-primary/5 transition"
+              style={{
+                borderColor: "var(--primary)",
+                color: "var(--primary)",
+                borderRadius: "var(--radius)",
+              }}
+              className="border bg-white px-5 py-2.5 text-sm font-semibold hover:bg-slate-50 transition"
             >
               Explore Campus
             </Link>
@@ -78,21 +93,40 @@ async function SchoolHomeContent({ params }: PageProps) {
 
       {/* 2. NOTICE BOARD */}
       <section id="notices" className="py-14 max-w-6xl mx-auto px-4">
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
+        <span
+          style={{ color: "var(--accent)" }}
+          className="text-xs font-bold uppercase tracking-[0.2em]"
+        >
           Latest Updates
         </span>
-        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-primary mt-1">
+        <h2
+          style={{
+            color: "var(--primary)",
+            fontFamily: "var(--font-heading), serif",
+          }}
+          className="text-2xl sm:text-3xl font-bold mt-1"
+        >
           Notice Board
         </h2>
 
         {schoolNotices.length === 0 ? (
           <p className="mt-4 text-sm text-slate-500">No active notices right now.</p>
         ) : (
-          <div className="mt-6 divide-y divide-slate-200 border border-slate-200 rounded-lg bg-white">
+          <div
+            style={{ borderRadius: "var(--radius)" }}
+            className="mt-6 divide-y divide-slate-200 border border-slate-200 bg-white overflow-hidden"
+          >
             {schoolNotices.map((notice) => (
               <div key={notice.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-surface text-accent">
+                  <span
+                    style={{
+                      backgroundColor: "var(--accent)",
+                      color: "var(--accent-foreground)",
+                      borderRadius: "var(--radius)",
+                    }}
+                    className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5"
+                  >
                     {notice.category}
                   </span>
                   <p className="font-medium text-slate-900 mt-1">{notice.title}</p>
@@ -106,12 +140,21 @@ async function SchoolHomeContent({ params }: PageProps) {
 
       {/* 3. ACHIEVEMENTS / TOPPERS */}
       {enabledModules.achievements && (
-        <section id="achievements" className="py-14 bg-surface/60 border-t border-slate-200">
+        <section id="achievements" className="py-14 bg-slate-50/70 border-t border-slate-200">
           <div className="max-w-6xl mx-auto px-4">
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
+            <span
+              style={{ color: "var(--accent)" }}
+              className="text-xs font-bold uppercase tracking-[0.2em]"
+            >
               Academic Excellence
             </span>
-            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-primary mt-1">
+            <h2
+              style={{
+                color: "var(--primary)",
+                fontFamily: "var(--font-heading), serif",
+              }}
+              className="text-2xl sm:text-3xl font-bold mt-1"
+            >
               Our Achievers &amp; Toppers
             </h2>
 
@@ -122,8 +165,15 @@ async function SchoolHomeContent({ params }: PageProps) {
             ) : (
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
                 {schoolAchievements.map((item) => (
-                  <div key={item.id} className="bg-white border border-slate-200 rounded-lg p-3">
-                    <div className="aspect-[3/4] bg-surface rounded overflow-hidden mb-3">
+                  <div
+                    key={item.id}
+                    style={{ borderRadius: "var(--radius)" }}
+                    className="bg-white border border-slate-200 p-3"
+                  >
+                    <div
+                      style={{ borderRadius: "var(--radius)" }}
+                      className="aspect-[3/4] bg-slate-100 overflow-hidden mb-3"
+                    >
                       {item.imageUrl && (
                         <img
                           src={item.imageUrl}
@@ -132,9 +182,19 @@ async function SchoolHomeContent({ params }: PageProps) {
                         />
                       )}
                     </div>
-                    <p className="font-serif font-bold text-primary">{item.scoreOrTitle}</p>
+                    <p
+                      style={{
+                        color: "var(--primary)",
+                        fontFamily: "var(--font-heading), serif",
+                      }}
+                      className="font-bold"
+                    >
+                      {item.scoreOrTitle}
+                    </p>
                     <p className="text-sm font-semibold text-slate-800">{item.studentName}</p>
-                    <p className="text-xs text-slate-500">{item.groupLabel} • {item.session}</p>
+                    <p className="text-xs text-slate-500">
+                      {item.groupLabel} • {item.session}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -148,21 +208,41 @@ async function SchoolHomeContent({ params }: PageProps) {
         <section className="py-14 max-w-6xl mx-auto px-4">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
+              <span
+                style={{ color: "var(--accent)" }}
+                className="text-xs font-bold uppercase tracking-[0.2em]"
+              >
                 Campus Life
               </span>
-              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-primary mt-1">
+              <h2
+                style={{
+                  color: "var(--primary)",
+                  fontFamily: "var(--font-heading), serif",
+                }}
+                className="text-2xl sm:text-3xl font-bold mt-1"
+              >
                 Photo Gallery
               </h2>
             </div>
-            <Link href="/gallery" className="text-xs font-bold uppercase tracking-wider text-primary hover:underline">
+            <Link
+              href="/gallery"
+              style={{ color: "var(--primary)" }}
+              className="text-xs font-bold uppercase tracking-wider hover:underline"
+            >
               View All →
             </Link>
           </div>
           <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
             {schoolGallery.map((img) => (
-              <div key={img.id} className="border border-slate-200 rounded-lg p-2 bg-white">
-                <div className="aspect-[4/3] bg-surface rounded overflow-hidden">
+              <div
+                key={img.id}
+                style={{ borderRadius: "var(--radius)" }}
+                className="border border-slate-200 p-2 bg-white"
+              >
+                <div
+                  style={{ borderRadius: "var(--radius)" }}
+                  className="aspect-[4/3] bg-slate-100 overflow-hidden"
+                >
                   <img src={img.imageUrl} alt={img.title} className="w-full h-full object-cover" />
                 </div>
                 <p className="text-xs font-semibold text-slate-800 mt-2 truncate">{img.title}</p>

@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiSave, FiCheck } from "react-icons/fi";
-import type { ThemeConfig, EnabledModules, SchoolTimings } from "@/db/schema";
+import { FiSave, FiCheck, FiExternalLink } from "react-icons/fi";
+import AppearanceTab from "@/components/admin/appearance-tab";
+import { Input, Textarea, Checkbox } from "@/components/ui/form-controls";
+import {
+  getReadableForeground,
+  type TenantThemeConfig,
+} from "@/lib/theme-tokens";
+import type { EnabledModules, SchoolTimings } from "@/db/schema";
+import { Button } from "../ui/button";
+import { Tabs } from "../ui/tabs";
 
 interface SchoolSettings {
   name: string;
@@ -13,21 +21,130 @@ interface SchoolSettings {
   address: string;
   marqueeText: string;
   timings: SchoolTimings;
-  themeConfig: ThemeConfig;
+  themeConfig: TenantThemeConfig;
   enabledModules: EnabledModules;
 }
 
-const MODULE_LABELS: { key: keyof EnabledModules; label: string; desc: string }[] = [
-  { key: "marquee", label: "Top Announcement Marquee", desc: "Show scrolling/highlighted bar below navbar" },
-  { key: "achievements", label: "Achievements & Toppers", desc: "Display board toppers / achievers section" },
-  { key: "mandatoryDisclosure", label: "Mandatory Disclosure", desc: "Show CBSE/Board disclosure link & page" },
-  { key: "tcVerification", label: "TC Verification", desc: "Enable online Transfer Certificate lookup" },
-  { key: "videoGallery", label: "Video Gallery", desc: "Show embedded YouTube videos in gallery" },
-  { key: "admissionCrm", label: "Online Admission Form (CRM)", desc: "Accept public enquiries directly into CRM" },
+const DEFAULT_THEME: TenantThemeConfig = {
+  school_type: "k12",
+  preset_id: "classic_navy",
+  tokens: {
+    primary: "#112b4f",
+    primary_foreground: "#FFFFFF",
+    accent: "#92400e",
+    accent_foreground: "#FFFFFF",
+    radius: "0.375rem",
+    font_heading: "Merriweather",
+  },
+};
+
+function normalizeTheme(raw: unknown): TenantThemeConfig {
+  if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if (obj.tokens && typeof obj.tokens === "object") {
+      const tok = obj.tokens as Record<string, unknown>;
+      const primary = typeof tok.primary === "string" ? tok.primary : "#112b4f";
+      const accent = typeof tok.accent === "string" ? tok.accent : "#92400e";
+      const schoolType =
+        obj.school_type === "preschool" ||
+        obj.school_type === "k12" ||
+        obj.school_type === "college"
+          ? obj.school_type
+          : "k12";
+
+      return {
+        school_type: schoolType,
+        preset_id: typeof obj.preset_id === "string" ? obj.preset_id : "custom",
+        tokens: {
+          primary,
+          primary_foreground:
+            typeof tok.primary_foreground === "string"
+              ? tok.primary_foreground
+              : getReadableForeground(primary),
+          accent,
+          accent_foreground:
+            typeof tok.accent_foreground === "string"
+              ? tok.accent_foreground
+              : getReadableForeground(accent),
+          radius:
+            typeof tok.radius === "string"
+              ? tok.radius
+              : schoolType === "preschool"
+                ? "1rem"
+                : "0.375rem",
+          font_heading:
+            typeof tok.font_heading === "string"
+              ? tok.font_heading
+              : "Merriweather",
+        },
+      };
+    }
+
+    if (typeof obj.primary === "string") {
+      const primary = obj.primary;
+      const accent = typeof obj.accent === "string" ? obj.accent : "#92400e";
+      return {
+        school_type: "k12",
+        preset_id: "custom",
+        tokens: {
+          primary,
+          primary_foreground: getReadableForeground(primary),
+          accent,
+          accent_foreground: getReadableForeground(accent),
+          radius: "0.375rem",
+          font_heading:
+            typeof obj.fontHeading === "string"
+              ? obj.fontHeading
+              : "Merriweather",
+        },
+      };
+    }
+  }
+
+  return DEFAULT_THEME;
+}
+
+const SECTIONS: {
+  key: keyof EnabledModules;
+  title: string;
+  subtitle: string;
+}[] = [
+  {
+    key: "admissionCrm",
+    title: "Online Admission Form",
+    subtitle: "Let parents submit admission enquiries on your website",
+  },
+  {
+    key: "marquee",
+    title: "Top Announcement Strip",
+    subtitle: "Show an admission or holiday announcement below the header",
+  },
+  {
+    key: "achievements",
+    title: "Toppers & Achievements",
+    subtitle: "Show student toppers and award highlights",
+  },
+  {
+    key: "tcVerification",
+    title: "TC Verification",
+    subtitle:
+      "Allow parents and schools to verify Transfer Certificates online",
+  },
+  {
+    key: "mandatoryDisclosure",
+    title: "Mandatory Disclosure",
+    subtitle: "Publish official board and school documents",
+  },
+  {
+    key: "videoGallery",
+    title: "Video Gallery",
+    subtitle: "Include school event videos alongside photos",
+  },
 ];
 
 export default function SettingsForm() {
   const [data, setData] = useState<SchoolSettings | null>(null);
+  const [tab, setTab] = useState<"details" | "look">("details");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -38,13 +155,20 @@ export default function SettingsForm() {
       .then((res) => {
         if (res.school) {
           setData({
-            ...res.school,
+            name: res.school.name ?? "",
+            slug: res.school.slug ?? "",
             phone: res.school.phone ?? "",
             email: res.school.email ?? "",
             whatsapp: res.school.whatsapp ?? "",
             address: res.school.address ?? "",
             marqueeText: res.school.marqueeText ?? "",
-            timings: res.school.timings ?? {},
+            timings: {
+              summer: res.school.timings?.summer ?? "",
+              winter: res.school.timings?.winter ?? "",
+              office: res.school.timings?.office ?? "",
+            },
+            themeConfig: normalizeTheme(res.school.themeConfig),
+            enabledModules: res.school.enabledModules,
           });
         }
       });
@@ -58,17 +182,42 @@ export default function SettingsForm() {
     setSaved(false);
     setError("");
 
+    const payload = {
+      name: data.name,
+      phone: data.phone,
+      email: data.email,
+      whatsapp: data.whatsapp,
+      address: data.address,
+      marqueeText: data.marqueeText,
+      timings: {
+        summer: data.timings.summer ?? "",
+        winter: data.timings.winter ?? "",
+        office: data.timings.office ?? "",
+      },
+      themeConfig: data.themeConfig,
+      enabledModules: data.enabledModules,
+    };
+
     const res = await fetch("/api/admin/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
 
+    const result = await res.json();
     setSaving(false);
+
     if (!res.ok) {
-      const err = await res.json();
-      setError(err.error || "Failed to save settings");
+      setError(result.error || "Could not save changes.");
       return;
+    }
+
+    if (result.school?.themeConfig) {
+      setData((prev) =>
+        prev
+          ? { ...prev, themeConfig: normalizeTheme(result.school.themeConfig) }
+          : prev,
+      );
     }
 
     setSaved(true);
@@ -76,193 +225,195 @@ export default function SettingsForm() {
   }
 
   if (!data) {
-    return <p className="text-sm text-slate-500">Loading school settings...</p>;
+    return <p className="text-sm text-slate-500">Loading settings...</p>;
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
+    <form onSubmit={handleSubmit} className="space-y-6 max-w-6xl">
+      {/* Sub-navigation Tabs */}
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "details", label: "School Info & Sections" },
+          { id: "look", label: "Colors & Style" },
+        ]}
+      />
+
       {error && (
-        <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-4 py-3">
+        <div
+          style={{ borderRadius: "var(--radius, 0.375rem)" }}
+          className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3"
+        >
           {error}
         </div>
       )}
 
-      {/* 1. Basic Profile & Contact */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
-          School Profile &amp; Contact
-        </h2>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">School Name</label>
-            <input
-              required
-              value={data.name}
-              onChange={(e) => setData({ ...data, name: e.target.value })}
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
-            <input
-              value={data.phone}
-              onChange={(e) => setData({ ...data, phone: e.target.value })}
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
-            <input
-              type="email"
-              value={data.email}
-              onChange={(e) => setData({ ...data, email: e.target.value })}
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              WhatsApp Number (with country code)
-            </label>
-            <input
-              value={data.whatsapp}
-              onChange={(e) => setData({ ...data, whatsapp: e.target.value })}
-              placeholder="919876543210"
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Address</label>
-            <input
-              value={data.address}
-              onChange={(e) => setData({ ...data, address: e.target.value })}
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-        </div>
-      </section>
+      {tab === "details" ? (
+        <div className="space-y-5 max-w-3xl">
+          {/* Contact & Address */}
+          <section
+            style={{ borderRadius: "var(--radius, 0.375rem)" }}
+            className="bg-white border border-slate-200 p-5 space-y-4"
+          >
+            <h2 className="text-sm font-bold text-slate-900">
+              Contact &amp; Address
+            </h2>
 
-      {/* 2. Marquee & Timings */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
-          Marquee &amp; School Timings
-        </h2>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Top Marquee Announcement
-          </label>
-          <input
-            value={data.marqueeText}
-            onChange={(e) => setData({ ...data, marqueeText: e.target.value })}
-            placeholder="Admissions Open for Session 2026–27..."
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Summer Timings</label>
-            <input
-              value={data.timings.summer ?? ""}
-              onChange={(e) =>
-                setData({ ...data, timings: { ...data.timings, summer: e.target.value } })
-              }
-              placeholder="7:20 AM – 1:30 PM"
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Winter Timings</label>
-            <input
-              value={data.timings.winter ?? ""}
-              onChange={(e) =>
-                setData({ ...data, timings: { ...data.timings, winter: e.target.value } })
-              }
-              placeholder="8:20 AM – 2:30 PM"
-              className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-            />
-          </div>
-        </div>
-      </section>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <Input
+                  required
+                  label="School Name"
+                  value={data.name}
+                  onChange={(e) => setData({ ...data, name: e.target.value })}
+                />
+              </div>
 
-      {/* 3. Theme Colors */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
-          Website Theme Colors
-        </h2>
-        <div className="grid sm:grid-cols-3 gap-4">
-          {(["primary", "accent", "surface"] as const).map((colorKey) => (
-            <div key={colorKey} className="border border-slate-200 rounded-md p-3 flex items-center gap-3">
-              <input
-                type="color"
-                value={data.themeConfig[colorKey]}
-                onChange={(e) =>
-                  setData({
-                    ...data,
-                    themeConfig: { ...data.themeConfig, [colorKey]: e.target.value },
-                  })
-                }
-                className="w-10 h-10 rounded cursor-pointer border-0 bg-transparent"
+              <Input
+                label="Phone Number"
+                value={data.phone}
+                onChange={(e) => setData({ ...data, phone: e.target.value })}
+                placeholder="+91 98765 43210"
               />
-              <div>
-                <p className="text-xs font-bold uppercase text-slate-700">{colorKey}</p>
-                <p className="text-xs font-mono text-slate-500">{data.themeConfig[colorKey]}</p>
+
+              <Input
+                label="WhatsApp Number"
+                value={data.whatsapp}
+                onChange={(e) => setData({ ...data, whatsapp: e.target.value })}
+                placeholder="919876543210"
+              />
+
+              <div className="sm:col-span-2">
+                <Input
+                  type="email"
+                  label="Email Address"
+                  value={data.email}
+                  onChange={(e) => setData({ ...data, email: e.target.value })}
+                  placeholder="office@school.edu.in"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <Textarea
+                  rows={2}
+                  label="School Address"
+                  value={data.address}
+                  onChange={(e) =>
+                    setData({ ...data, address: e.target.value })
+                  }
+                  placeholder="Area, City, State"
+                />
               </div>
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
 
-      {/* 4. Enabled Modules */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
-          Website Modules (Feature Flags)
-        </h2>
-        <div className="grid sm:grid-cols-2 gap-3">
-          {MODULE_LABELS.map((mod) => (
-            <label
-              key={mod.key}
-              className="flex items-start gap-3 p-3 border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                checked={data.enabledModules[mod.key]}
+          {/* Timings & Announcement */}
+          <section
+            style={{ borderRadius: "var(--radius, 0.375rem)" }}
+            className="bg-white border border-slate-200 p-5 space-y-4"
+          >
+            <h2 className="text-sm font-bold text-slate-900">
+              Timings &amp; Announcement
+            </h2>
+
+            <Input
+              label="Announcement Banner Text"
+              value={data.marqueeText}
+              onChange={(e) =>
+                setData({ ...data, marqueeText: e.target.value })
+              }
+              placeholder="Admissions Open for New Session"
+            />
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Input
+                label="Summer Timing"
+                value={data.timings.summer ?? ""}
                 onChange={(e) =>
                   setData({
                     ...data,
-                    enabledModules: {
-                      ...data.enabledModules,
-                      [mod.key]: e.target.checked,
-                    },
+                    timings: { ...data.timings, summer: e.target.value },
                   })
                 }
-                className="mt-1"
+                placeholder="7:30 AM – 1:30 PM"
               />
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{mod.label}</p>
-                <p className="text-xs text-slate-500">{mod.desc}</p>
-              </div>
-            </label>
-          ))}
-        </div>
-      </section>
 
-      {/* Save Button */}
-      <div className="flex items-center gap-4">
-        <button
+              <Input
+                label="Winter Timing"
+                value={data.timings.winter ?? ""}
+                onChange={(e) =>
+                  setData({
+                    ...data,
+                    timings: { ...data.timings, winter: e.target.value },
+                  })
+                }
+                placeholder="8:30 AM – 2:30 PM"
+              />
+            </div>
+          </section>
+
+          {/* Website Sections */}
+          <section
+            style={{ borderRadius: "var(--radius, 0.375rem)" }}
+            className="bg-white border border-slate-200 p-5 space-y-3"
+          >
+            <h2 className="text-sm font-bold text-slate-900">
+              Website Sections
+            </h2>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              {SECTIONS.map((sec) => (
+                <div
+                  key={sec.key}
+                  style={{ borderRadius: "var(--radius, 0.375rem)" }}
+                  className="p-3 border border-slate-200 hover:bg-slate-50/70 transition"
+                >
+                  <Checkbox
+                    checked={data.enabledModules[sec.key]}
+                    onChange={(checked) =>
+                      setData({
+                        ...data,
+                        enabledModules: {
+                          ...data.enabledModules,
+                          [sec.key]: checked,
+                        },
+                      })
+                    }
+                    label={sec.title}
+                    description={sec.subtitle}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <AppearanceTab
+          value={data.themeConfig}
+          schoolName={data.name}
+          onChange={(nextTheme) => setData({ ...data, themeConfig: nextTheme })}
+        />
+      )}
+
+      {/* Save & Live Preview */}
+      <div className="flex flex-wrap items-center gap-4 pt-1">
+        <Button
           type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 bg-slate-900 text-white px-5 py-2.5 rounded-md text-sm font-semibold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          loading={saving}
+          leftIcon={saved ? <FiCheck /> : <FiSave />}
         >
-          {saved ? <FiCheck /> : <FiSave />}
-          {saving ? "Saving..." : saved ? "Settings Saved" : "Save Changes"}
-        </button>
+          {saving ? "Saving..." : saved ? "Saved" : "Save Settings"}
+        </Button>
 
         <a
           href={`http://${data.slug}.${process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000"}`}
           target="_blank"
           rel="noreferrer"
-          className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
         >
-          Preview Live Website →
+          <span>View School Website</span>
+          <FiExternalLink />
         </a>
       </div>
     </form>
