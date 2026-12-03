@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiPlus, FiTrash2, FiEye, FiEyeOff, FiPaperclip } from "react-icons/fi";
+import { FiPlus, FiTrash2, FiExternalLink } from "react-icons/fi";
+import { Button } from "@/components/ui/button";
+import { Input, Select, DateInput, Toggle } from "@/components/ui/form-controls";
+import { Modal, Menu } from "@/components/ui/overlays";
 
 interface Notice {
   id: string;
@@ -12,20 +15,24 @@ interface Notice {
   isPublished: boolean;
 }
 
-const CATEGORIES = ["Admissions", "Exam", "Holiday", "PTM", "General"];
+const NOTICE_CATEGORIES = [
+  { label: "General", value: "General" },
+  { label: "Admissions", value: "Admissions" },
+  { label: "Exam", value: "Exam" },
+  { label: "Holiday", value: "Holiday" },
+  { label: "Event", value: "Event" },
+];
 
 export default function NoticesManager() {
-  const [items, setItems] = useState<Notice[]>([]);
-  const [showForm, setShowForm] = useState(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [addModalOpen, setAddModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
   const [form, setForm] = useState({
     title: "",
     category: "General",
-    noticeDate: new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }),
+    noticeDate: new Date().toISOString().slice(0, 10),
     attachmentUrl: "",
     isPublished: true,
   });
@@ -34,7 +41,7 @@ export default function NoticesManager() {
     const res = await fetch("/api/admin/notices");
     if (res.ok) {
       const data = await res.json();
-      setItems(data.notices);
+      setNotices(data.notices ?? []);
     }
   }
 
@@ -45,6 +52,7 @@ export default function NoticesManager() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    setError("");
 
     const res = await fetch("/api/admin/notices", {
       method: "POST",
@@ -52,16 +60,26 @@ export default function NoticesManager() {
       body: JSON.stringify(form),
     });
 
+    const result = await res.json();
     setSaving(false);
-    if (res.ok) {
-      setForm((prev) => ({ ...prev, title: "", attachmentUrl: "" }));
-      setShowForm(false);
-      loadNotices();
+
+    if (!res.ok) {
+      setError(result.error || "Failed to publish notice");
+      return;
     }
+
+    setForm({
+      title: "",
+      category: "General",
+      noticeDate: new Date().toISOString().slice(0, 10),
+      attachmentUrl: "",
+      isPublished: true,
+    });
+    setAddModalOpen(false);
+    loadNotices();
   }
 
-  async function handleTogglePublish(notice: Notice) {
-    const nextState = !notice.isPublished;
+  async function handleTogglePublish(notice: Notice, nextState: boolean) {
     const res = await fetch("/api/admin/notices", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -69,8 +87,10 @@ export default function NoticesManager() {
     });
 
     if (res.ok) {
-      setItems((prev) =>
-        prev.map((n) => (n.id === notice.id ? { ...n, isPublished: nextState } : n))
+      setNotices((prev) =>
+        prev.map((item) =>
+          item.id === notice.id ? { ...item, isPublished: nextState } : item
+        )
       );
     }
   }
@@ -85,170 +105,192 @@ export default function NoticesManager() {
     });
 
     if (res.ok) {
-      setItems((prev) => prev.filter((n) => n.id !== id));
+      setNotices((prev) => prev.filter((item) => item.id !== id));
     }
   }
 
   return (
     <div className="space-y-5">
       <div className="flex justify-end">
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="inline-flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+        <Button
+          onClick={() => {
+            setError("");
+            setAddModalOpen(true);
+          }}
+          leftIcon={<FiPlus className="w-4 h-4" />}
         >
-          <FiPlus /> {showForm ? "Cancel" : "Add New Notice"}
-        </button>
+          New Notice
+        </Button>
       </div>
 
-      {showForm && (
-        <form
-          onSubmit={handleCreate}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
-        >
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Notice Title *
-              </label>
-              <input
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Winter Vacation Schedule (25 Dec – 05 Jan)"
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
-            </div>
+      <div
+        style={{ borderRadius: "var(--radius, 0.375rem)" }}
+        className="bg-white border border-slate-200 overflow-x-auto"
+      >
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Notice Title</th>
+              <th className="px-4 py-3">Category</th>
+              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">Published</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {notices.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                  No notices published yet. Click &ldquo;New Notice&rdquo; to create one.
+                </td>
+              </tr>
+            ) : (
+              notices.map((notice) => (
+                <tr key={notice.id} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-slate-900">{notice.title}</p>
+                    {notice.attachmentUrl && (
+                      <a
+                        href={notice.attachmentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 mt-0.5"
+                      >
+                        <span>Attachment</span>
+                        <FiExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </td>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Category
-              </label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm bg-white"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                  <td className="px-4 py-3">
+                    <span
+                      style={{ borderRadius: "var(--radius, 0.375rem)" }}
+                      className="inline-block px-2.5 py-0.5 text-xs font-semibold bg-slate-100 text-slate-700"
+                    >
+                      {notice.category}
+                    </span>
+                  </td>
+
+                  <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                    {notice.noticeDate}
+                  </td>
+
+                  <td className="px-4 py-3">
+                    <Toggle
+                      checked={notice.isPublished}
+                      onChange={(checked) => handleTogglePublish(notice, checked)}
+                      label={notice.isPublished ? "Live" : "Hidden"}
+                    />
+                  </td>
+
+                  <td className="px-4 py-3 text-right">
+                    <Menu
+                      items={[
+                        ...(notice.attachmentUrl
+                          ? [
+                              {
+                                label: "Open Attachment",
+                                icon: <FiExternalLink />,
+                                onClick: () => {
+                                  window.open(
+                                    notice.attachmentUrl!,
+                                    "_blank",
+                                    "noopener,noreferrer"
+                                  );
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          label: "Delete Notice",
+                          icon: <FiTrash2 />,
+                          danger: true,
+                          onClick: () => handleDelete(notice.id),
+                        },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Create Notice Modal */}
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Publish School Notice"
+        description="Announcements appear on the public homepage notice board."
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAddModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              form="add-notice-form"
+              loading={saving}
+            >
+              Publish Notice
+            </Button>
+          </>
+        }
+      >
+        <form id="add-notice-form" onSubmit={handleCreate} className="space-y-4">
+          {error && (
+            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {error}
             </div>
+          )}
+
+          <Input
+            required
+            label="Notice Title"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            placeholder="Half-Yearly Examination Schedule 2026"
+          />
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Select
+              label="Category"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              options={NOTICE_CATEGORIES}
+            />
+            <DateInput
+              required
+              label="Notice Date"
+              value={form.noticeDate}
+              onChange={(e) => setForm({ ...form, noticeDate: e.target.value })}
+            />
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4 items-end">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Display Date *
-              </label>
-              <input
-                required
-                value={form.noticeDate}
-                onChange={(e) => setForm({ ...form, noticeDate: e.target.value })}
-                placeholder="e.g. 03 Dec 2026"
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
-            </div>
+          <Input
+            label="PDF or Circular Link (Optional)"
+            value={form.attachmentUrl}
+            onChange={(e) => setForm({ ...form, attachmentUrl: e.target.value })}
+            placeholder="https://... or /docs/circular.pdf"
+          />
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                PDF / Circular Link (Optional)
-              </label>
-              <input
-                type="url"
-                value={form.attachmentUrl}
-                onChange={(e) => setForm({ ...form, attachmentUrl: e.target.value })}
-                placeholder="https://..."
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isPublished}
-                  onChange={(e) => setForm({ ...form, isPublished: e.target.checked })}
-                />
-                Publish immediately
-              </label>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="bg-emerald-700 text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
-              >
-                {saving ? "Saving..." : "Save Notice"}
-              </button>
-            </div>
+          <div className="pt-1">
+            <Toggle
+              checked={form.isPublished}
+              onChange={(checked) => setForm({ ...form, isPublished: checked })}
+              label="Publish immediately"
+              description="Make this notice visible on the public website right away"
+            />
           </div>
         </form>
-      )}
-
-      <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
-        {items.length === 0 ? (
-          <p className="p-8 text-center text-sm text-slate-400">
-            No notices added yet. Click &ldquo;Add New Notice&rdquo; to publish one.
-          </p>
-        ) : (
-          items.map((notice) => (
-            <div
-              key={notice.id}
-              className="p-4 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/60"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                    {notice.category}
-                  </span>
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                      notice.isPublished
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-amber-50 text-amber-700"
-                    }`}
-                  >
-                    {notice.isPublished ? "Live" : "Draft"}
-                  </span>
-                  <span className="text-xs text-slate-400">{notice.noticeDate}</span>
-                </div>
-
-                <p className="text-sm font-semibold text-slate-900">{notice.title}</p>
-
-                {notice.attachmentUrl && (
-                  <a
-                    href={notice.attachmentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
-                  >
-                    <FiPaperclip /> View Attachment
-                  </a>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleTogglePublish(notice)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
-                  title={notice.isPublished ? "Move to Draft" : "Publish Live"}
-                >
-                  {notice.isPublished ? <FiEyeOff /> : <FiEye />}
-                  {notice.isPublished ? "Unpublish" : "Publish"}
-                </button>
-                <button
-                  onClick={() => handleDelete(notice.id)}
-                  className="p-2 text-red-600 border border-red-200 rounded-md hover:bg-red-50 cursor-pointer"
-                  title="Delete Notice"
-                >
-                  <FiTrash2 />
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      </Modal>
     </div>
   );
 }

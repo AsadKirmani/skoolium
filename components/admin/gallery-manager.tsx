@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiPlus, FiTrash2, FiEye } from "react-icons/fi";
+import { Button } from "@/components/ui/button";
+import { Input, Select, DateInput } from "@/components/ui/form-controls";
+import { Modal, Menu } from "@/components/ui/overlays";
 
 interface GalleryItem {
   id: string;
@@ -11,11 +14,17 @@ interface GalleryItem {
   imageUrl: string;
 }
 
-const CATEGORIES = ["Campus", "Events", "Sports", "Activities"];
+const CATEGORY_OPTIONS = [
+  { label: "Events", value: "Events" },
+  { label: "Campus", value: "Campus" },
+  { label: "Sports", value: "Sports" },
+  { label: "Activities", value: "Activities" },
+];
 
 export default function GalleryManager() {
   const [items, setItems] = useState<GalleryItem[]>([]);
-  const [showForm, setShowForm] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [previewItem, setPreviewItem] = useState<GalleryItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     title: "",
@@ -28,7 +37,7 @@ export default function GalleryManager() {
     const res = await fetch("/api/admin/gallery");
     if (res.ok) {
       const data = await res.json();
-      setItems(data.items);
+      setItems(data.items ?? []);
     }
   }
 
@@ -49,7 +58,7 @@ export default function GalleryManager() {
     setSaving(false);
     if (res.ok) {
       setForm({ title: "", category: "Events", eventDate: "", imageUrl: "" });
-      setShowForm(false);
+      setAddModalOpen(false);
       loadGallery();
     }
   }
@@ -71,90 +80,19 @@ export default function GalleryManager() {
   return (
     <div className="space-y-5">
       <div className="flex justify-end">
-        <button
-          onClick={() => setShowForm((s) => !s)}
-          className="inline-flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+        <Button
+          onClick={() => setAddModalOpen(true)}
+          leftIcon={<FiPlus className="w-4 h-4" />}
         >
-          <FiPlus /> {showForm ? "Cancel" : "Add Photo"}
-        </button>
+          Add Photo
+        </Button>
       </div>
 
-      {showForm && (
-        <form
-          onSubmit={handleCreate}
-          className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
-        >
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Photo Title *
-              </label>
-              <input
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Annual Sports Day 2026"
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Category
-              </label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm bg-white"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Event Date (Optional)
-              </label>
-              <input
-                value={form.eventDate}
-                onChange={(e) => setForm({ ...form, eventDate: e.target.value })}
-                placeholder="e.g. Nov 2026"
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-3 gap-4 items-end">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Image URL or /images/... Path *
-              </label>
-              <input
-                required
-                value={form.imageUrl}
-                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                placeholder="https://... or /images/sports-day.jpg"
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="bg-emerald-700 text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
-            >
-              {saving ? "Saving..." : "Save Photo"}
-            </button>
-          </div>
-        </form>
-      )}
-
       {items.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-sm text-slate-400">
+        <div
+          style={{ borderRadius: "var(--radius, 0.375rem)" }}
+          className="bg-white border border-slate-200 p-8 text-center text-sm text-slate-400"
+        >
           No gallery photos added yet. Click &ldquo;Add Photo&rdquo; to upload one.
         </div>
       ) : (
@@ -162,10 +100,14 @@ export default function GalleryManager() {
           {items.map((item) => (
             <div
               key={item.id}
-              className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+              style={{ borderRadius: "var(--radius, 0.375rem)" }}
+              className="bg-white border border-slate-200 overflow-hidden flex flex-col justify-between"
             >
               <div>
-                <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
+                <div
+                  onClick={() => setPreviewItem(item)}
+                  className="aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer"
+                >
                   <img
                     src={item.imageUrl}
                     alt={item.title}
@@ -184,17 +126,109 @@ export default function GalleryManager() {
               </div>
 
               <div className="px-3 pb-3 flex justify-end">
-                <button
-                  onClick={() => handleDelete(item.id)}
-                  className="inline-flex items-center gap-1 text-xs text-red-600 hover:bg-red-50 px-2 py-1 rounded cursor-pointer"
-                >
-                  <FiTrash2 /> Delete
-                </button>
+                <Menu
+                  items={[
+                    {
+                      label: "Preview Full Photo",
+                      icon: <FiEye />,
+                      onClick: () => setPreviewItem(item),
+                    },
+                    {
+                      label: "Delete Photo",
+                      icon: <FiTrash2 />,
+                      danger: true,
+                      onClick: () => handleDelete(item.id),
+                    },
+                  ]}
+                />
               </div>
             </div>
           ))}
         </div>
       )}
+
+      {/* Add Photo Modal */}
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Add Gallery Photo"
+        description="Publish a campus or event image to the public school gallery."
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAddModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              form="add-gallery-form"
+              loading={saving}
+            >
+              Save Photo
+            </Button>
+          </>
+        }
+      >
+        <form id="add-gallery-form" onSubmit={handleCreate} className="space-y-4">
+          <Input
+            required
+            label="Photo Title"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            placeholder="Annual Sports Day 2026"
+          />
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Select
+              label="Category"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              options={CATEGORY_OPTIONS}
+            />
+            <DateInput
+              label="Event Date"
+              value={form.eventDate}
+              onChange={(e) => setForm({ ...form, eventDate: e.target.value })}
+            />
+          </div>
+
+          <Input
+            required
+            label="Image URL or /images/... Path"
+            value={form.imageUrl}
+            onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+            placeholder="https://... or /images/sports-day.jpg"
+          />
+        </form>
+      </Modal>
+
+      {/* Lightbox Preview Modal */}
+      <Modal
+        open={Boolean(previewItem)}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.title ?? "Photo Preview"}
+        description={
+          previewItem
+            ? `${previewItem.category}${previewItem.eventDate ? ` • ${previewItem.eventDate}` : ""}`
+            : undefined
+        }
+        maxWidthClass="max-w-2xl"
+      >
+        {previewItem && (
+          <div className="rounded-lg overflow-hidden bg-slate-100">
+            <img
+              src={previewItem.imageUrl}
+              alt={previewItem.title}
+              className="w-full max-h-[65vh] object-contain mx-auto"
+            />
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
