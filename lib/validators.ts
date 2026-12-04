@@ -177,3 +177,70 @@ export const publicEnquirySchema = z
     website: z.string().max(100).optional(),
   })
   .strict();
+
+  const safeFileUrl = z
+  .string()
+  .trim()
+  .min(1, "Document URL is required")
+  .refine(
+    (val) => val.startsWith("https://") || val.startsWith("/"),
+    "URL must start with https:// or /"
+  );
+
+export const createDisclosureDocSchema = z.object({
+  code: z.string().trim().min(1, "Code is required").max(20),
+  title: z.string().trim().min(3, "Title is required").max(200),
+  fileUrl: safeFileUrl,
+  fileSizeLabel: z.string().trim().max(30).optional().nullable(),
+  displayOrder: z.coerce.number().int().min(0).max(999).default(0),
+});
+
+export const updateDisclosureDocSchema = createDisclosureDocSchema.partial().extend({
+  id: z.string().uuid("Invalid document ID"),
+});
+const resultRowSchema = z.object({
+  year: z.string().trim().min(4).max(10),
+  registered: z.coerce.number().int().min(0),
+  passed: z.coerce.number().int().min(0),
+  passPercentage: z.string().trim().max(10),
+});
+
+export const disclosureInfoSchema = z.object({
+  general: z
+    .object({
+      affiliationNo: z.string().trim().max(50).optional(),
+      schoolCode: z.string().trim().max(50).optional(),
+      principalName: z.string().trim().max(100).optional(),
+      principalQualification: z.string().trim().max(120).optional(),
+    })
+    .optional(),
+  staff: z
+    .object({
+      principalCount: z.coerce.number().int().min(0).optional(),
+      totalTeachers: z.coerce.number().int().min(0).optional(),
+      pgt: z.coerce.number().int().min(0).optional(),
+      tgt: z.coerce.number().int().min(0).optional(),
+      prt: z.coerce.number().int().min(0).optional(),
+      teacherSectionRatio: z.string().trim().max(20).optional(),
+      specialEducator: z.string().trim().max(100).optional(),
+      counsellor: z.string().trim().max(100).optional(),
+    })
+    .optional(),
+  infrastructure: z
+    .object({
+      campusAreaSqMtr: z.string().trim().max(50).optional(),
+      classroomsCount: z.string().trim().max(50).optional(),
+      labsCount: z.string().trim().max(50).optional(),
+      internetFacility: z.boolean().optional(),
+      girlsToilets: z.coerce.number().int().min(0).optional(),
+      boysToilets: z.coerce.number().int().min(0).optional(),
+      inspectionVideoUrl: z.string().trim().max(300).optional(),
+    })
+    .optional(),
+  academics: z
+    .object({
+      classXResults: z.array(resultRowSchema).optional(),
+      classXIIResults: z.array(resultRowSchema).optional(),
+    })
+    .optional(),
+});

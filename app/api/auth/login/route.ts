@@ -7,10 +7,10 @@ import { users } from "@/db/schema";
 import { createSession } from "@/lib/auth";
 import {
   getClientIp,
-  checkRateLimit,
   checkLoginLockout,
   recordLoginFailure,
   clearLoginFailures,
+  checkDistributedRateLimit,
 } from "@/lib/rate-limit";
 
 const loginSchema = z
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   const ip = getClientIp(req);
 
   // 1. IP-based rate limit: max 15 login attempts per 15 minutes
-  const ipLimit = checkRateLimit(`login:ip:${ip}`, 15, 15 * 60 * 1000);
+  const ipLimit = await checkDistributedRateLimit(`login:ip:${ip}`, 15, 15 * 60 * 1000);
   if (!ipLimit.allowed) {
     return NextResponse.json(
       { error: "Too many login attempts. Please try again later." },

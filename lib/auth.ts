@@ -4,9 +4,23 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, schools } from "@/db/schema";
 
-const SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "dev-only-secret-change-in-prod"
-);
+function getJwtSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET;
+
+  if (process.env.NODE_ENV === "production") {
+    if (!secret || secret.trim().length < 32) {
+      throw new Error(
+        "CRITICAL: JWT_SECRET must be set and at least 32 characters in production."
+      );
+    }
+  }
+
+  return new TextEncoder().encode(
+    secret && secret.trim().length > 0
+      ? secret.trim()
+      : "dev-only-secret-change-in-prod"
+  );
+}
 const COOKIE_NAME = "school_cms_session";
 
 export type UserRole = "super_admin" | "school_admin" | "clerk" | "counselor";
@@ -24,7 +38,7 @@ export async function createSession(payload: SessionPayload) {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(SECRET);
+    .sign(getJwtSecret());
 
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
@@ -42,7 +56,7 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!token) return null;
 
   try {
-    const { payload } = await jwtVerify(token, SECRET);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     const claims = payload as unknown as SessionPayload;
     if (!claims?.userId) return null;
 

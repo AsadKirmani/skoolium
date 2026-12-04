@@ -5,8 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1796313446632,
-      "tag": "0000_jazzy_juggernaut",
+      "when": 1796397964958,
+      "tag": "0000_supreme_george_stacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796402385490,
+      "tag": "0001_light_hobgoblin",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796403514108,
+      "tag": "0002_wealthy_chat",
       "breakpoints": true
     }
   ]

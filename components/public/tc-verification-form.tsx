@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { FiCheckCircle, FiSearch, FiAlertCircle, FiExternalLink } from "react-icons/fi";
+import {
+  FiCheckCircle,
+  FiSearch,
+  FiAlertCircle,
+  FiExternalLink,
+} from "react-icons/fi";
 import { Input } from "@/components/ui/form-controls";
 
 interface TcVerificationFormProps {
@@ -11,9 +16,7 @@ interface TcVerificationFormProps {
 
 interface VerifiedTcRecord {
   tcNumber: string;
-  admissionNo: string;
   studentName: string;
-  fatherName: string;
   classLastStudied: string;
   issueDate: string;
   fileUrl: string | null;
@@ -51,13 +54,15 @@ export default function TcVerificationForm({
       if (res.status === 404) {
         setNotFoundMsg(
           data.error ||
-            "No matching Transfer Certificate record was found for these details."
+            "No matching Transfer Certificate record was found for these details.",
         );
         return;
       }
 
       if (!res.ok) {
-        setError(data.error || "Unable to verify TC right now. Please try again.");
+        setError(
+          data.error || "Unable to verify TC right now. Please try again.",
+        );
         return;
       }
 
@@ -110,7 +115,9 @@ export default function TcVerificationForm({
           className="w-full py-2.5 px-5 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
         >
           <FiSearch className="w-4 h-4" />
-          <span>{loading ? "Verifying Record..." : "Verify Transfer Certificate"}</span>
+          <span>
+            {loading ? "Verifying Record..." : "Verify Transfer Certificate"}
+          </span>
         </button>
       </form>
 
@@ -134,7 +141,9 @@ export default function TcVerificationForm({
               <FiCheckCircle className="w-5 h-5 text-emerald-700 shrink-0" />
               <div>
                 <p className="text-sm font-bold text-slate-900">
-                  {record.isVerified ? "Verified Transfer Certificate" : "TC Record Found"}
+                  {record.isVerified
+                    ? "Verified Transfer Certificate"
+                    : "TC Record Found"}
                 </p>
                 <p className="text-xs text-slate-500">Issued by {schoolName}</p>
               </div>
@@ -154,23 +163,21 @@ export default function TcVerificationForm({
           <dl className="grid sm:grid-cols-2 gap-3 text-xs sm:text-sm">
             <div>
               <dt className="text-slate-500 text-xs">Student Name</dt>
-              <dd className="font-semibold text-slate-900">{record.studentName}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500 text-xs">Father&apos;s Name</dt>
-              <dd className="font-semibold text-slate-900">{record.fatherName}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500 text-xs">Admission Number</dt>
-              <dd className="font-semibold text-slate-900">{record.admissionNo}</dd>
+              <dd className="font-semibold text-slate-900">
+                {record.studentName}
+              </dd>
             </div>
             <div>
               <dt className="text-slate-500 text-xs">Class Last Studied</dt>
-              <dd className="font-semibold text-slate-900">{record.classLastStudied}</dd>
+              <dd className="font-semibold text-slate-900">
+                {record.classLastStudied}
+              </dd>
             </div>
             <div>
               <dt className="text-slate-500 text-xs">Issue Date</dt>
-              <dd className="font-semibold text-slate-900">{record.issueDate}</dd>
+              <dd className="font-semibold text-slate-900">
+                {record.issueDate}
+              </dd>
             </div>
           </dl>
 
@@ -179,7 +186,7 @@ export default function TcVerificationForm({
               <a
                 href={record.fileUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 style={{
                   backgroundColor: "var(--primary, #112b4f)",
                   color: "var(--primary-foreground, #ffffff)",

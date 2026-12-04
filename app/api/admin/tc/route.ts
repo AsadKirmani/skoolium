@@ -52,12 +52,12 @@ const deleteTcSchema = z
   })
   .strict();
 
-function getSchoolScope(session: Awaited<ReturnType<typeof getSession>>) {
+function getSchoolScope(
+  session: Awaited<ReturnType<typeof getSession>>,
+  allowedRoles: Array<"school_admin" | "clerk">
+) {
   if (!session || !session.schoolId) return null;
-  if (
-    session.role !== "school_admin" &&
-    session.role !== "clerk"
-  ) {
+  if (!allowedRoles.includes(session.role as "school_admin" | "clerk")) {
     return null;
   }
   return session.schoolId;
@@ -65,7 +65,7 @@ function getSchoolScope(session: Awaited<ReturnType<typeof getSession>>) {
 
 export async function GET() {
   const session = await getSession();
-  const schoolId = getSchoolScope(session);
+  const schoolId = getSchoolScope(session, ["school_admin", "clerk"]);
   if (!schoolId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -81,7 +81,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const session = await getSession();
-  const schoolId = getSchoolScope(session);
+  const schoolId = getSchoolScope(session, ["school_admin", "clerk"]);
   if (!schoolId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -126,10 +126,13 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const session = await getSession();
-  const schoolId = getSchoolScope(session);
-  if (!schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const schoolId = getSchoolScope(session, ["school_admin"]);
+if (!schoolId) {
+  return NextResponse.json(
+    { error: "Only school admin can verify or delete TC records" },
+    { status: 403 }
+  );
+}
 
   let rawBody: unknown;
   try {
@@ -161,10 +164,13 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   const session = await getSession();
-  const schoolId = getSchoolScope(session);
-  if (!schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const schoolId = getSchoolScope(session, ["school_admin"]);
+if (!schoolId) {
+  return NextResponse.json(
+    { error: "Only school admin can verify or delete TC records" },
+    { status: 403 }
+  );
+}
 
   let rawBody: unknown;
   try {

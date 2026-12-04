@@ -34,16 +34,62 @@ function cleanupExpired(now: number) {
 }
 
 export function getClientIp(req: Request): string {
-  const forwardedFor = req.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0]?.trim();
-    if (firstIp) return firstIp;
+  const cfIp = req.headers.get("cf-connecting-ip");
+  if (cfIp) return cfIp.trim();
+
+  const realIp = req.headers.get("x-real-ip");
+  if (realIp) return realIp.trim();
+
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const hops = forwarded.split(",").map((s) => s.trim()).filter(Boolean);
+    if (hops.length > 0) return hops[hops.length - 1];
   }
 
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+  return "unknown";
+}
 
-  return "unknown-ip";
+export async function checkDistributedRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  if (!url || !token) {
+    return checkRateLimit(key, limit, windowMs);
+  }
+
+  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+  const redisKey = `rl:${key}`;
+
+  const res = await fetch(`${url}/pipeline`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([
+      ["INCR", redisKey],
+      ["EX", redisKey, windowSec, "NX"],
+      ["TTL", redisKey],
+    ]),
+  });
+
+  if (!res.ok) {
+    return checkRateLimit(key, limit, windowMs);
+  }
+
+  const data = (await res.json()) as Array<{ result?: number }>;
+  const count = Number(data[0]?.result ?? 1);
+  const ttl = Number(data[2]?.result ?? windowSec);
+
+  if (count > limit) {
+    return { allowed: false, retryAfterSec: Math.max(1, ttl) };
+  }
+
+  return { allowed: true, retryAfterSec: 0 };
 }
 
 export function checkRateLimit(

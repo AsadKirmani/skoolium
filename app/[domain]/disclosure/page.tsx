@@ -1,101 +1,355 @@
-import { Suspense } from "react";
-import { eq, asc } from "drizzle-orm";
-import { FiFileText, FiExternalLink } from "react-icons/fi";
+import { notFound } from "next/navigation";
+import { and, asc, eq, or } from "drizzle-orm";
+import { FiExternalLink, FiFileText } from "react-icons/fi";
 import { db } from "@/db";
-import { disclosureDocs } from "@/db/schema";
-import { requireTenantPage } from "@/lib/tenant";
+import { disclosureDocs, schools } from "@/db/schema";
+import { Suspense } from "react";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
 }
 
-async function DisclosureContent({ params }: PageProps) {
+async function DisclosureContent({
+  params,
+}: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain, "mandatoryDisclosure");
+  const normalized = decodeURIComponent(domain).toLowerCase();
+
+  const [school] = await db
+    .select({
+      id: schools.id,
+      name: schools.name,
+      address: schools.address,
+      phone: schools.phone,
+      email: schools.email,
+      enabledModules: schools.enabledModules,
+      disclosureInfo: schools.disclosureInfo,
+    })
+    .from(schools)
+    .where(
+      and(
+        eq(schools.isActive, true),
+        or(eq(schools.slug, normalized), eq(schools.customDomain, normalized))
+      )
+    )
+    .limit(1);
+
+  if (!school || !school.enabledModules?.mandatoryDisclosure) {
+    notFound();
+  }
 
   const docs = await db
-    .select()
+    .select({
+      id: disclosureDocs.id,
+      code: disclosureDocs.code,
+      title: disclosureDocs.title,
+      fileUrl: disclosureDocs.fileUrl,
+      fileSizeLabel: disclosureDocs.fileSizeLabel,
+    })
     .from(disclosureDocs)
     .where(eq(disclosureDocs.schoolId, school.id))
     .orderBy(asc(disclosureDocs.displayOrder), asc(disclosureDocs.code));
 
+  const info = school.disclosureInfo ?? {};
+  const general = info.general ?? {};
+  const staff = info.staff ?? {};
+  const infra = info.infrastructure ?? {};
+  const classX = info.academics?.classXResults ?? [];
+  const classXII = info.academics?.classXIIResults ?? [];
+
+  const generalRows = [
+    ["Name of the School", school.name],
+    ["Affiliation No.", general.affiliationNo || "—"],
+    ["School Code", general.schoolCode || "—"],
+    ["Complete Address", school.address || "—"],
+    ["Principal Name", general.principalName || "—"],
+    ["Principal Qualification", general.principalQualification || "—"],
+    ["School Email ID", school.email || "—"],
+    ["Contact Details", school.phone || "—"],
+  ];
+
+  const staffRows = [
+    ["Principal", staff.principalCount ?? "—"],
+    ["Total No. of Teachers", staff.totalTeachers ?? "—"],
+    ["PGT", staff.pgt ?? "—"],
+    ["TGT", staff.tgt ?? "—"],
+    ["PRT", staff.prt ?? "—"],
+    ["Teachers Section Ratio", staff.teacherSectionRatio || "—"],
+    ["Details of Special Educator", staff.specialEducator || "—"],
+    ["Details of Counsellor & Wellness Teacher", staff.counsellor || "—"],
+  ];
+
+  const infraRows = [
+    ["Total Campus Area (in sq mtr)", infra.campusAreaSqMtr || "—"],
+    ["No. and Size of Classrooms", infra.classroomsCount || "—"],
+    ["No. and Size of Laboratories (incl. Computer Lab)", infra.labsCount || "—"],
+    ["Internet Facility", infra.internetFacility ? "Yes" : "No"],
+    ["No. of Girls Toilets", infra.girlsToilets ?? "—"],
+    ["No. of Boys Toilets", infra.boysToilets ?? "—"],
+  ];
+
   return (
-    <section className="py-14 max-w-4xl mx-auto px-4 space-y-8">
-      <div>
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">
-          Regulatory Transparency
-        </span>
-        <h1
-          style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
-          className="text-3xl sm:text-4xl font-bold mt-1"
+    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8 space-y-10">
+      <header className="space-y-2 border-b border-slate-200 pb-6">
+        <p
+          style={{ color: "var(--primary, #112b4f)" }}
+          className="text-xs font-bold uppercase tracking-wider"
         >
+          Appendix – IX
+        </p>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
           Mandatory Public Disclosure
         </h1>
-        <p className="text-sm text-slate-600 mt-2">
-          Official board and statutory documents published by{" "}
-          <strong className="text-slate-900">{school.name}</strong>.
-        </p>
-      </div>
+        <p className="text-sm text-slate-600">{school.name}</p>
+      </header>
 
-      {docs.length === 0 ? (
+      {/* Section A: General Information */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-slate-900">
+          A. General Information
+        </h2>
         <div
-          style={{ borderRadius: "var(--radius)" }}
-          className="bg-white border border-slate-200 p-8 text-center text-sm text-slate-500"
+          style={{ borderRadius: "var(--radius, 0.5rem)" }}
+          className="overflow-x-auto border border-slate-200 bg-white"
         >
-          No mandatory disclosure documents have been published yet.
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="w-16 px-4 py-3">S.No.</th>
+                <th className="px-4 py-3">Information</th>
+                <th className="px-4 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {generalRows.map(([label, value], i) => (
+                <tr key={label}>
+                  <td className="px-4 py-3 text-slate-500">{i + 1}</td>
+                  <td className="px-4 py-3 font-medium text-slate-700">{label}</td>
+                  <td className="px-4 py-3 text-slate-900">{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      ) : (
+      </section>
+
+      {/* Section B: Documents & Information */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-slate-900">
+          B. Documents &amp; Information
+        </h2>
         <div
-          style={{ borderRadius: "var(--radius)" }}
-          className="bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden shadow-2xs"
+          style={{ borderRadius: "var(--radius, 0.5rem)" }}
+          className="overflow-x-auto border border-slate-200 bg-white"
         >
-          {docs.map((doc) => (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="w-24 px-4 py-3">Code</th>
+                <th className="px-4 py-3">Document / Information</th>
+                <th className="px-4 py-3 text-right">Document Link</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {docs.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-4 py-8 text-center text-slate-500">
+                    No disclosure documents uploaded yet.
+                  </td>
+                </tr>
+              ) : (
+                docs.map((doc) => (
+                  <tr key={doc.id}>
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      {doc.code}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      <span className="inline-flex items-center gap-2">
+                        <FiFileText className="h-4 w-4 shrink-0 text-slate-400" />
+                        <span>{doc.title}</span>
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <a
+                        href={doc.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "var(--primary, #112b4f)" }}
+                        className="inline-flex items-center gap-1.5 font-semibold hover:underline"
+                      >
+                        <span>
+                          View PDF{doc.fileSizeLabel ? ` (${doc.fileSizeLabel})` : ""}
+                        </span>
+                        <FiExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Section C: Result & Academics (renders if data exists) */}
+      {(classX.length > 0 || classXII.length > 0) && (
+        <section className="space-y-4">
+          <h2 className="text-base font-bold text-slate-900">
+            C. Result &amp; Academics
+          </h2>
+          {classX.length > 0 && (
             <div
-              key={doc.id}
-              className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition"
+              style={{ borderRadius: "var(--radius, 0.5rem)" }}
+              className="overflow-x-auto border border-slate-200 bg-white"
             >
-              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                <span
-                  style={{
-                    backgroundColor: "var(--primary)",
-                    color: "var(--primary-foreground)",
-                    borderRadius: "var(--radius)",
-                  }}
-                  className="w-8 h-8 text-xs font-bold flex items-center justify-center shrink-0"
-                >
-                  {doc.code}
-                </span>
-
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900 truncate">
-                    {doc.title}
-                  </p>
-                  {doc.fileSizeLabel && (
-                    <p className="text-xs text-slate-500 mt-0.5">{doc.fileSizeLabel}</p>
-                  )}
-                </div>
+              <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold uppercase text-slate-600">
+                Result Class: X
               </div>
-
-              <a
-                href={doc.fileUrl}
-                target="_blank"
-                rel="noreferrer"
-                style={{ borderRadius: "var(--radius)" }}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-100 transition shrink-0 w-fit"
-              >
-                <FiFileText className="text-slate-600" />
-                <span>View PDF</span>
-                <FiExternalLink className="text-slate-400" />
-              </a>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Year</th>
+                    <th className="px-4 py-2.5">Registered</th>
+                    <th className="px-4 py-2.5">Passed</th>
+                    <th className="px-4 py-2.5">Pass %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {classX.map((row) => (
+                    <tr key={row.year}>
+                      <td className="px-4 py-2.5 font-medium text-slate-900">{row.year}</td>
+                      <td className="px-4 py-2.5 text-slate-700">{row.registered}</td>
+                      <td className="px-4 py-2.5 text-slate-700">{row.passed}</td>
+                      <td className="px-4 py-2.5 font-semibold text-emerald-700">
+                        {row.passPercentage}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
-        </div>
+          )}
+
+          {classXII.length > 0 && (
+            <div
+              style={{ borderRadius: "var(--radius, 0.5rem)" }}
+              className="overflow-x-auto border border-slate-200 bg-white"
+            >
+              <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold uppercase text-slate-600">
+                Result Class: XII
+              </div>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Year</th>
+                    <th className="px-4 py-2.5">Registered</th>
+                    <th className="px-4 py-2.5">Passed</th>
+                    <th className="px-4 py-2.5">Pass %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {classXII.map((row) => (
+                    <tr key={row.year}>
+                      <td className="px-4 py-2.5 font-medium text-slate-900">{row.year}</td>
+                      <td className="px-4 py-2.5 text-slate-700">{row.registered}</td>
+                      <td className="px-4 py-2.5 text-slate-700">{row.passed}</td>
+                      <td className="px-4 py-2.5 font-semibold text-emerald-700">
+                        {row.passPercentage}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
-    </section>
+
+      {/* Section D: Staff (Teaching) */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-slate-900">
+          D. Staff (Teaching)
+        </h2>
+        <div
+          style={{ borderRadius: "var(--radius, 0.5rem)" }}
+          className="overflow-x-auto border border-slate-200 bg-white"
+        >
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="w-16 px-4 py-3">S.No.</th>
+                <th className="px-4 py-3">Information</th>
+                <th className="px-4 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {staffRows.map(([label, value], i) => (
+                <tr key={label}>
+                  <td className="px-4 py-3 text-slate-500">{i + 1}</td>
+                  <td className="px-4 py-3 font-medium text-slate-700">{label}</td>
+                  <td className="px-4 py-3 text-slate-900">{String(value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Section E: School Infrastructure */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-slate-900">
+          E. School Infrastructure
+        </h2>
+        <div
+          style={{ borderRadius: "var(--radius, 0.5rem)" }}
+          className="overflow-x-auto border border-slate-200 bg-white"
+        >
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="w-16 px-4 py-3">S.No.</th>
+                <th className="px-4 py-3">Information</th>
+                <th className="px-4 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {infraRows.map(([label, value], i) => (
+                <tr key={label}>
+                  <td className="px-4 py-3 text-slate-500">{i + 1}</td>
+                  <td className="px-4 py-3 font-medium text-slate-700">{label}</td>
+                  <td className="px-4 py-3 text-slate-900">{String(value)}</td>
+                </tr>
+              ))}
+              {infra.inspectionVideoUrl && (
+                <tr>
+                  <td className="px-4 py-3 text-slate-500">{infraRows.length + 1}</td>
+                  <td className="px-4 py-3 font-medium text-slate-700">
+                    School Inspection Video (YouTube)
+                  </td>
+                  <td className="px-4 py-3">
+                    <a
+                      href={infra.inspectionVideoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "var(--primary, #112b4f)" }}
+                      className="inline-flex items-center gap-1.5 font-semibold hover:underline"
+                    >
+                      <span>Watch Video</span>
+                      <FiExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
   );
 }
 
-export default function MandatoryDisclosurePage({ params }: PageProps) {
+
+export default function DisclosurePage({ params }: PageProps) {
   return (
     <Suspense
       fallback={

@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input, Select, DateInput } from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
+import { EnquiryTimeline } from "./EnquireTimeline";
 
 interface Stage {
   id: string;
@@ -27,14 +28,6 @@ interface Lead {
   source: string;
   stageId: string | null;
   nextFollowUpAt: string | null;
-  createdAt: string;
-}
-
-interface EnquiryLog {
-  id: string;
-  enquiryId: string;
-  action: string;
-  remark: string;
   createdAt: string;
 }
 
@@ -56,15 +49,12 @@ function toDateInputValue(iso: string | null): string {
 export default function CrmBoard() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [stages, setStages] = useState<Stage[]>([]);
-  const [logs, setLogs] = useState<EnquiryLog[]>([]);
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
-
+  const [timelineKey, setTimelineKey] = useState(0);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
-  const [remarkInput, setRemarkInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [addingLog, setAddingLog] = useState(false);
 
   const [form, setForm] = useState({
     studentName: "",
@@ -81,9 +71,10 @@ export default function CrmBoard() {
       const data = await res.json();
       setLeads(data.leads ?? []);
       setStages(
-        (data.stages ?? []).sort((a: Stage, b: Stage) => a.position - b.position)
+        (data.stages ?? []).sort(
+          (a: Stage, b: Stage) => a.position - b.position,
+        ),
       );
-      setLogs(data.logs ?? []);
     }
   }
 
@@ -93,7 +84,7 @@ export default function CrmBoard() {
 
   const stageOptions = useMemo(
     () => stages.map((st) => ({ label: st.name, value: st.id })),
-    [stages]
+    [stages],
   );
 
   const filteredLeads = useMemo(() => {
@@ -146,7 +137,7 @@ export default function CrmBoard() {
       stageId?: string;
       nextFollowUpAt?: string | null;
       remark?: string;
-    }
+    },
   ) {
     const res = await fetch("/api/admin/enquiries", {
       method: "PATCH",
@@ -155,20 +146,11 @@ export default function CrmBoard() {
     });
     if (res.ok) {
       await loadData();
+      setTimelineKey((k) => k + 1);
     }
   }
 
-  async function handleSaveRemark(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedLeadId || !remarkInput.trim()) return;
-    setAddingLog(true);
-    await handlePatchLead(selectedLeadId, { remark: remarkInput.trim() });
-    setAddingLog(false);
-    setRemarkInput("");
-  }
-
   const activeLead = leads.find((l) => l.id === selectedLeadId) ?? null;
-  const activeLeadLogs = logs.filter((log) => log.enquiryId === selectedLeadId);
 
   return (
     <div className="space-y-5">
@@ -220,7 +202,10 @@ export default function CrmBoard() {
           <tbody className="divide-y divide-slate-200">
             {filteredLeads.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
                   No matching enquiries found.
                 </td>
               </tr>
@@ -231,7 +216,9 @@ export default function CrmBoard() {
                 return (
                   <tr key={lead.id} className="hover:bg-slate-50/60">
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{lead.studentName}</p>
+                      <p className="font-semibold text-slate-900">
+                        {lead.studentName}
+                      </p>
                       <p className="text-xs text-slate-500">
                         {lead.parentName} • {lead.phone}
                       </p>
@@ -288,7 +275,7 @@ export default function CrmBoard() {
                               window.open(
                                 `https://wa.me/91${cleanPhone}`,
                                 "_blank",
-                                "noopener,noreferrer"
+                                "noopener,noreferrer",
                               );
                             },
                           },
@@ -330,13 +317,19 @@ export default function CrmBoard() {
           </>
         }
       >
-        <form id="add-enquiry-form" onSubmit={handleAddLead} className="space-y-4">
+        <form
+          id="add-enquiry-form"
+          onSubmit={handleAddLead}
+          className="space-y-4"
+        >
           <div className="grid sm:grid-cols-2 gap-4">
             <Input
               required
               label="Student Name"
               value={form.studentName}
-              onChange={(e) => setForm({ ...form, studentName: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, studentName: e.target.value })
+              }
               placeholder="Aarav Sharma"
             />
             <Input
@@ -357,7 +350,9 @@ export default function CrmBoard() {
               required
               label="Class Applying For"
               value={form.classApplyingFor}
-              onChange={(e) => setForm({ ...form, classApplyingFor: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, classApplyingFor: e.target.value })
+              }
               placeholder="Nursery / Class VI"
             />
             <Select
@@ -369,7 +364,9 @@ export default function CrmBoard() {
             <DateInput
               label="Next Follow-up Date"
               value={form.nextFollowUpAt}
-              onChange={(e) => setForm({ ...form, nextFollowUpAt: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, nextFollowUpAt: e.target.value })
+              }
             />
           </div>
         </form>
@@ -391,51 +388,9 @@ export default function CrmBoard() {
         }
         maxWidthClass="max-w-lg"
       >
-        <div className="space-y-4">
-          <form onSubmit={handleSaveRemark} className="flex items-end gap-2">
-            <div className="flex-1">
-              <Input
-                label="Add Note or Call Summary"
-                value={remarkInput}
-                onChange={(e) => setRemarkInput(e.target.value)}
-                placeholder="Spoke with parent, campus visit booked..."
-              />
-            </div>
-            <Button type="submit" loading={addingLog} className="shrink-0">
-              Add Log
-            </Button>
-          </form>
-
-          <div className="divide-y divide-slate-100 border-t border-slate-100">
-            {activeLeadLogs.length === 0 ? (
-              <p className="py-4 text-xs text-slate-400 text-center">
-                No activity logs recorded yet.
-              </p>
-            ) : (
-              activeLeadLogs.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="py-2.5 flex items-start justify-between gap-4 text-xs"
-                >
-                  <div>
-                    <span className="font-bold uppercase tracking-wider text-slate-600 mr-2">
-                      [{entry.action}]
-                    </span>
-                    <span className="text-slate-800">{entry.remark}</span>
-                  </div>
-                  <span className="text-slate-400 shrink-0">
-                    {new Date(entry.createdAt).toLocaleString("en-GB", {
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        {activeLead && (
+          <EnquiryTimeline enquiryId={activeLead.id} refreshKey={timelineKey} />
+        )}
       </Modal>
     </div>
   );

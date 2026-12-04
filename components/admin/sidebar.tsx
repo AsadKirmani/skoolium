@@ -13,7 +13,9 @@ import {
   FiLogOut,
   FiMenu,
   FiX,
+  FiFile,
 } from "react-icons/fi";
+import { AiFillTrophy } from "react-icons/ai";
 
 export interface AdminSidebarProps {
   schoolName?: string;
@@ -31,6 +33,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/admin/crm", label: "CRM", icon: FiUsers },
   { href: "/admin/cms/notices", label: "Notices", icon: FiFileText },
   { href: "/admin/cms/gallery", label: "Gallery", icon: FiImage },
+  { href: "/admin/cms/achievements", label: "Achievements", icon: AiFillTrophy },
+  { href: "/admin/cms/disclosure", label: "Disclosure", icon: FiFile },
   { href: "/admin/cms/tc", label: "TC Records", icon: FiAward },
   { href: "/admin/settings", label: "Settings", icon: FiSettings },
 ];
