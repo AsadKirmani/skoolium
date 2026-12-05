@@ -16,23 +16,45 @@ export function proxy(req: NextRequest) {
   const hostname = req.headers.get("host") || ROOT_DOMAIN;
   const pathname = url.pathname;
 
-  // Admin & Super-Admin routes ko rewrite mat karo
-  if (pathname.startsWith("/admin") || pathname.startsWith("/super-admin")) {
+  // Admin, Super-Admin, Login routes ko rewrite mat karo
+  if (
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/super-admin") ||
+    pathname.startsWith("/login")
+  ) {
     return NextResponse.next();
   }
 
-  // Root domain (e.g. localhost:3000 ya yourcms.com) -> SaaS landing ya /admin
+  const requestHeaders = new Headers(req.headers);
+
+  // 1. Root domain (e.g. skoolium.kidrauhl.in ya localhost:3000)
   if (hostname === ROOT_DOMAIN || hostname === `www.${ROOT_DOMAIN}`) {
-    return NextResponse.next();
+    // Landing page "/" normal chalega
+    if (pathname === "/") {
+      return NextResponse.next();
+    }
+
+    // Path-based demo route (e.g. /greenvalley ya /greenvalley/academics)
+    const firstSegment = pathname.split("/")[1];
+    requestHeaders.set("x-tenant-prefix", firstSegment ? `/${firstSegment}` : "");
+
+    return NextResponse.next({
+      request: { headers: requestHeaders },
+    });
   }
 
-  // Subdomain extract karo (e.g. greenvalley.localhost:3000 -> greenvalley)
-  // Ya custom domain (e.g. jjcskhairabad.in -> jjcskhairabad.in)
+  // 2. Subdomain ya Custom Domain (e.g. stxaviers.in)
   const isSubdomain = hostname.endsWith(`.${ROOT_DOMAIN}`);
   const tenantKey = isSubdomain
     ? hostname.replace(`.${ROOT_DOMAIN}`, "")
     : hostname.replace(/^www\./, "");
 
-  // Internally rewrite to app/[domain]/...
-  return NextResponse.rewrite(new URL(`/${tenantKey}${pathname}${url.search}`, req.url));
+  requestHeaders.set("x-tenant-prefix", "");
+
+  return NextResponse.rewrite(
+    new URL(`/${tenantKey}${pathname}${url.search}`, req.url),
+    {
+      request: { headers: requestHeaders },
+    },
+  );
 }
