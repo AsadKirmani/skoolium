@@ -13,7 +13,8 @@ interface SchoolRow {
   createdAt: string;
 }
 
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
+const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000"
+const PROTOCOL = ROOT_DOMAIN.startsWith("localhost") ? "http" : "https";
 
 export default function SchoolsManager() {
   const [schools, setSchools] = useState<SchoolRow[]>([]);
@@ -275,8 +276,9 @@ export default function SchoolsManager() {
               schools.map((school) => {
                 const liveUrl = school.customDomain
                   ? `https://${school.customDomain}`
-                  : `http://${school.slug}.${ROOT_DOMAIN}`;
-
+                  : `${PROTOCOL}://${ROOT_DOMAIN}/${school.slug}`;
+                const displayUrl =
+                  school.customDomain || `${ROOT_DOMAIN}/${school.slug}`;
                 return (
                   <tr key={school.id} className="hover:bg-slate-50/60">
                     <td className="px-4 py-3 font-semibold text-slate-900">
@@ -294,7 +296,7 @@ export default function SchoolsManager() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-mono text-blue-600 hover:underline"
                       >
-                        {school.customDomain || `${school.slug}.${ROOT_DOMAIN}`}
+                        { displayUrl }
                         <FiExternalLink />
                       </a>
                     </td>
