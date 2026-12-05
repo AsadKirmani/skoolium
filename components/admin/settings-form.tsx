@@ -6,8 +6,13 @@ import AppearanceTab from "@/components/admin/appearance-tab";
 import { Input, Textarea, Checkbox } from "@/components/ui/form-controls";
 import {
   getReadableForeground,
+  type SchoolType,
   type TenantThemeConfig,
 } from "@/lib/theme-tokens";
+import {
+  INSTITUTION_CAPABILITIES,
+  isModuleAllowedForType,
+} from "@/lib/institution-capabilities";
 import type { EnabledModules, SchoolTimings } from "@/types/school";
 import { Button } from "../ui/button";
 import { Tabs } from "../ui/tabs";
@@ -15,6 +20,7 @@ import { Tabs } from "../ui/tabs";
 interface SchoolSettings {
   name: string;
   slug: string;
+  schoolType: SchoolType;
   phone: string;
   email: string;
   whatsapp: string;
@@ -38,7 +44,10 @@ const DEFAULT_THEME: TenantThemeConfig = {
   },
 };
 
-function normalizeTheme(raw: unknown): TenantThemeConfig {
+function normalizeTheme(
+  raw: unknown,
+  lockedType: SchoolType = "k12",
+): TenantThemeConfig {
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
     if (obj.tokens && typeof obj.tokens === "object") {
@@ -53,7 +62,7 @@ function normalizeTheme(raw: unknown): TenantThemeConfig {
           : "k12";
 
       return {
-        school_type: schoolType,
+        school_type: lockedType,
         preset_id: typeof obj.preset_id === "string" ? obj.preset_id : "custom",
         tokens: {
           primary,
@@ -154,9 +163,11 @@ export default function SettingsForm() {
       .then((res) => res.json())
       .then((res) => {
         if (res.school) {
+          const schoolType: SchoolType = res.school.schoolType ?? "k12";
           setData({
             name: res.school.name ?? "",
             slug: res.school.slug ?? "",
+            schoolType,
             phone: res.school.phone ?? "",
             email: res.school.email ?? "",
             whatsapp: res.school.whatsapp ?? "",
@@ -167,7 +178,7 @@ export default function SettingsForm() {
               winter: res.school.timings?.winter ?? "",
               office: res.school.timings?.office ?? "",
             },
-            themeConfig: normalizeTheme(res.school.themeConfig),
+            themeConfig: normalizeTheme(res.school.themeConfig, schoolType),
             enabledModules: res.school.enabledModules,
           });
         }
@@ -211,11 +222,18 @@ export default function SettingsForm() {
       setError(result.error || "Could not save changes.");
       return;
     }
-
-    if (result.school?.themeConfig) {
+    if (result.school) {
       setData((prev) =>
         prev
-          ? { ...prev, themeConfig: normalizeTheme(result.school.themeConfig) }
+          ? {
+              ...prev,
+              themeConfig: normalizeTheme(
+                result.school.themeConfig,
+                prev.schoolType,
+              ),
+              enabledModules:
+                result.school.enabledModules ?? prev.enabledModules,
+            }
           : prev,
       );
     }
@@ -361,9 +379,14 @@ export default function SettingsForm() {
             <h2 className="text-sm font-bold text-slate-900">
               Website Sections
             </h2>
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              {INSTITUTION_CAPABILITIES[data.schoolType].label}
+            </span>
 
             <div className="grid sm:grid-cols-2 gap-3">
-              {SECTIONS.map((sec) => (
+              {SECTIONS.filter((sec) =>
+                isModuleAllowedForType(data.schoolType, sec.key),
+              ).map((sec) => (
                 <div
                   key={sec.key}
                   style={{ borderRadius: "var(--radius, 0.375rem)" }}
@@ -390,6 +413,7 @@ export default function SettingsForm() {
         </div>
       ) : (
         <AppearanceTab
+          schoolType={data.schoolType}
           value={data.themeConfig}
           schoolName={data.name}
           onChange={(nextTheme) => setData({ ...data, themeConfig: nextTheme })}

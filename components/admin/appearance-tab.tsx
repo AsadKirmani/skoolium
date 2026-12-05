@@ -16,6 +16,7 @@ interface AppearanceTabProps {
   value: TenantThemeConfig;
   onChange: (next: TenantThemeConfig) => void;
   schoolName?: string;
+  schoolType: SchoolType;
 }
 
 const PRESETS: ThemePreset[] = [
@@ -143,12 +144,6 @@ const PRESETS: ThemePreset[] = [
   },
 ];
 
-const CATEGORIES: { id: SchoolType; label: string }[] = [
-  { id: "preschool", label: "Preschool" },
-  { id: "k12", label: "K–12 School" },
-  { id: "college", label: "College" },
-];
-
 const RADIUS_OPTIONS = [
   { label: "Sharp", value: "0.125rem" },
   { label: "Balanced", value: "0.375rem" },
@@ -159,6 +154,7 @@ export default function AppearanceTab({
   value,
   onChange,
   schoolName = "Your School Name",
+  schoolType = "k12",
 }: AppearanceTabProps) {
   const [savedSnapshot] = useState<TenantThemeConfig>(() =>
     JSON.parse(JSON.stringify(value)),
@@ -172,9 +168,17 @@ export default function AppearanceTab({
     JSON.stringify(value) !== JSON.stringify(savedSnapshot);
 
   const presets = useMemo(
-    () => PRESETS.filter((p) => p.school_type === value.school_type),
-    [value.school_type],
+    () => PRESETS.filter((p) => p.school_type === schoolType),
+    [schoolType],
   );
+
+  function selectPreset(preset: ThemePreset) {
+    onChange({
+      school_type: schoolType,
+      preset_id: preset.id,
+      tokens: { ...preset.tokens },
+    });
+  }
 
   const contrast = useMemo(
     () => getContrastRatio(value.tokens.primary, "#FFFFFF"),
@@ -188,14 +192,6 @@ export default function AppearanceTab({
       school_type: type,
       preset_id: first.id,
       tokens: { ...first.tokens },
-    });
-  }
-
-  function selectPreset(preset: ThemePreset) {
-    onChange({
-      school_type: preset.school_type,
-      preset_id: preset.id,
-      tokens: { ...preset.tokens },
     });
   }
 
@@ -266,26 +262,6 @@ export default function AppearanceTab({
               <p className="text-xs font-semibold text-slate-600 mb-2">
                 School Category
               </p>
-              <div className="grid grid-cols-3 gap-2">
-                {CATEGORIES.map((cat) => {
-                  const active = value.school_type === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => selectCategory(cat.id)}
-                      style={{ borderRadius: "var(--radius, 0.375rem)" }}
-                      className={`px-3 py-2 text-xs font-semibold border outline-none focus:outline-none transition cursor-pointer text-center ${
-                        active
-                          ? "bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900/15"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 focus-visible:border-slate-400 focus-visible:ring-2 focus-visible:ring-slate-900/15"
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
             {/* Presets */}
@@ -463,7 +439,7 @@ export default function AppearanceTab({
             className="px-4 py-1.5 text-[11px] flex items-center justify-between"
           >
             <span>+91 98765 43210</span>
-            <span>TC Verification • Disclosure</span>
+            {schoolType === "k12" && <span>TC Verification • Disclosure</span>}
           </div>
 
           <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3">

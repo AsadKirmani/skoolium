@@ -16,9 +16,15 @@ import {
   FiFile,
 } from "react-icons/fi";
 import { AiFillTrophy } from "react-icons/ai";
+import type { SchoolType } from "@/lib/theme-tokens";
+import {
+  isModuleAllowedForType,
+  type SchoolModuleKey,
+} from "@/lib/institution-capabilities";
 
 export interface AdminSidebarProps {
   schoolName?: string;
+  schoolType?: SchoolType;
   userEmail?: string;
 }
 
@@ -26,21 +32,43 @@ interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  requiredModule?: SchoolModuleKey;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Overview", icon: FiHome },
-  { href: "/admin/crm", label: "CRM", icon: FiUsers },
+  {
+    href: "/admin/crm",
+    label: "CRM",
+    icon: FiUsers,
+    requiredModule: "admissionCrm",
+  },
   { href: "/admin/cms/notices", label: "Notices", icon: FiFileText },
   { href: "/admin/cms/gallery", label: "Gallery", icon: FiImage },
-  { href: "/admin/cms/achievements", label: "Achievements", icon: AiFillTrophy },
-  { href: "/admin/cms/disclosure", label: "Disclosure", icon: FiFile },
-  { href: "/admin/cms/tc", label: "TC Records", icon: FiAward },
+  {
+    href: "/admin/cms/achievements",
+    label: "Achievements",
+    icon: AiFillTrophy,
+    requiredModule: "achievements",
+  },
+  {
+    href: "/admin/cms/disclosure",
+    label: "Disclosure",
+    icon: FiFile,
+    requiredModule: "mandatoryDisclosure",
+  },
+  {
+    href: "/admin/cms/tc",
+    label: "TC Records",
+    icon: FiAward,
+    requiredModule: "tcVerification",
+  },
   { href: "/admin/settings", label: "Settings", icon: FiSettings },
 ];
 
 export default function AdminSidebar({
   schoolName = "School Admin",
+  schoolType,
   userEmail,
 }: AdminSidebarProps) {
   const pathname = usePathname();
@@ -62,6 +90,10 @@ export default function AdminSidebar({
       router.refresh();
     }
   }
+  const visibleNavItems = NAV_ITEMS.filter(
+  (item) =>
+    !item.requiredModule || !schoolType || isModuleAllowedForType(schoolType, item.requiredModule)
+);
 
   const sidebarBody = (
     <div className="flex flex-col h-full justify-between p-4">
@@ -90,7 +122,7 @@ export default function AdminSidebar({
         </div>
 
         <nav aria-label="Admin Navigation" className="space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
 

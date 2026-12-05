@@ -5,6 +5,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getSchoolByDomain } from "@/lib/tenant";
 import { buildCssVariables } from "@/lib/theme-tokens";
+import {
+  isModuleAllowedForType,
+  type SchoolModuleKey,
+} from "@/lib/institution-capabilities";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -30,8 +34,10 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
 
   if (!school) notFound();
 
-  const { themeConfig, enabledModules } = school;
+  const { themeConfig, enabledModules, schoolType } = school;
   const cssVars = buildCssVariables(themeConfig?.tokens);
+  const canShow = (mod: SchoolModuleKey) =>
+    isModuleAllowedForType(schoolType, mod) && enabledModules[mod];
 
   return (
     <div style={cssVars} className="min-h-screen flex flex-col bg-white text-slate-900">
@@ -49,12 +55,12 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
             {school.email && <span className="hidden sm:inline">{school.email}</span>}
           </div>
           <div className="flex items-center gap-4">
-            {enabledModules.tcVerification && (
+            {canShow("tcVerification") && (
               <Link href="/tc-verification" className="hover:underline underline-offset-2">
                 TC Verification
               </Link>
             )}
-            {enabledModules.mandatoryDisclosure && (
+            {canShow("mandatoryDisclosure") && (
               <Link href="/disclosure" className="hover:underline underline-offset-2">
                 Mandatory Disclosure
               </Link>
@@ -95,11 +101,11 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
             <Link href="/" className="hover:opacity-80 transition">Home</Link>
             <Link href="/#notices" className="hover:opacity-80 transition">Notices</Link>
-            {enabledModules.achievements && (
+            {canShow("achievements") && (
               <Link href="/#achievements" className="hover:opacity-80 transition">Toppers</Link>
             )}
             <Link href="/gallery" className="hover:opacity-80 transition">Gallery</Link>
-            {enabledModules.admissionCrm && (
+            {canShow("admissionCrm") && (
               <Link
                 href="/admission"
                 style={{
@@ -117,7 +123,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
       </header>
 
       {/* Optional Marquee */}
-      {enabledModules.marquee && school.marqueeText && (
+      {canShow("marquee") && school.marqueeText && (
         <div
           style={{
             backgroundColor: "var(--accent)",

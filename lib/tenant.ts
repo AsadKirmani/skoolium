@@ -8,7 +8,8 @@ import type {
   SchoolTimings,
   MandatoryDisclosureInfo,
 } from "@/types/school";
-
+import type { SchoolType } from "@/lib/theme-tokens";
+import { isModuleAllowedForType } from "@/lib/institution-capabilities";
 
 const ROOT_DOMAIN = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000")
   .toLowerCase()
@@ -35,7 +36,13 @@ export function normalizeDomainInput(rawDomain: string): string | null {
   if (cleaned.endsWith(`.${rootHost}`)) {
     const slugPart = cleaned.slice(0, -(rootHost.length + 1));
     // Reject nested/reserved platform hosts
-    if (!slugPart || slugPart.includes(".") || slugPart === "admin" || slugPart === "super-admin" || slugPart === "api") {
+    if (
+      !slugPart ||
+      slugPart.includes(".") ||
+      slugPart === "admin" ||
+      slugPart === "super-admin" ||
+      slugPart === "api"
+    ) {
       return null;
     }
     return slugPart;
@@ -52,19 +59,18 @@ export const getSchoolByDomain = cache(async (rawDomain: string) => {
   const normalized = normalizeDomainInput(rawDomain);
   if (!normalized) return null;
 
-  const school = await db.orm.public.Schools
-    .where((s) =>
-      and(
-        s.isActive.eq(true),
-        or(s.slug.eq(normalized), s.customDomain.eq(normalized))
-      )
-    )
-    .first();
+  const school = await db.orm.public.Schools.where((s) =>
+    and(
+      s.isActive.eq(true),
+      or(s.slug.eq(normalized), s.customDomain.eq(normalized)),
+    ),
+  ).first();
 
   if (!school) return null;
 
   return {
     ...school,
+    schoolType: school.schoolType as SchoolType,
     enabledModules: school.enabledModules as EnabledModules,
     themeConfig: school.themeConfig as TenantThemeConfig,
     timings: (school.timings ?? {}) as SchoolTimings,
@@ -72,10 +78,6 @@ export const getSchoolByDomain = cache(async (rawDomain: string) => {
   };
 });
 
-/**
- * Resolves an active school and calls `notFound()` if missing, inactive,
- * or if the requested feature flag in `enabledModules` is disabled.
- */
 export async function requireTenantPage(
   rawDomain: string,
   requiredModule?: SchoolModuleKey
@@ -85,7 +87,11 @@ export async function requireTenantPage(
     notFound();
   }
 
-  if (requiredModule && !school.enabledModules[requiredModule]) {
+  if (
+    requiredModule &&
+    (!isModuleAllowedForType(school.schoolType, requiredModule) ||
+      !school.enabledModules[requiredModule])
+  ) {
     notFound();
   }
 

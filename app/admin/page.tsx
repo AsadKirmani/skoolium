@@ -14,16 +14,18 @@ async function AdminOverviewContent() {
 
   const schoolId = session.schoolId!;
 
-  const [school, leadsRes, liveNoticesRes, galleryRes] = await Promise.all([
+  const [school, leadsRows, liveNoticesRows, galleryRows] = await Promise.all([
     db.orm.public.Schools.where({ id: schoolId }).first(),
-    db.orm.public.AdmissionEnquiries.where({ schoolId }).count(),
-    db.orm.public.Notices.where({ schoolId, isPublished: true }).count(),
-    db.orm.public.GalleryItems.where({ schoolId }).count(),
+    db.orm.public.AdmissionEnquiries.select("id").where({ schoolId }).all(),
+    db.orm.public.Notices.select("id")
+      .where({ schoolId, isPublished: true })
+      .all(),
+    db.orm.public.GalleryItems.select("id").where({ schoolId }).all(),
   ]);
 
-  const leadsCount = Number(leadsRes ?? leadsRes ?? 0);
-  const liveNoticesCount = Number(liveNoticesRes ?? liveNoticesRes ?? 0);
-  const galleryCount = Number(galleryRes ?? galleryRes ?? 0);
+  const leadsCount = leadsRows.length;
+  const liveNoticesCount = liveNoticesRows.length;
+  const galleryCount = galleryRows.length;
 
   const cards = [
     {

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/prisma/db";
-import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens"; // Apne types ka sahi path check karein
+import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens";
+import { getDefaultEnabledModules } from "@/lib/institution-capabilities";
 import { getSession } from "@/lib/auth";
 
 const RESERVED_SLUGS = new Set([
@@ -60,8 +61,7 @@ const createSchoolSchema = z
       .string()
       .min(10, "Admin password must be at least 10 characters")
       .max(128),
-    school_type: z.enum(["preschool", "k12", "college"]).optional(),
-    preset: z.string().optional(),
+    schoolType: z.enum(["preschool", "k12", "college"]).default("k12"),
   })
   .strict();
 
@@ -159,17 +159,13 @@ export async function POST(req: Request) {
     customDomain,
     adminEmail,
     adminPassword,
-    school_type,
-    preset,
+    schoolType,
   } = parsed.data;
   const adminName = parsed.data.adminName || `${name} Admin`;
-  const schoolType: SchoolType =
-    school_type ?? (preset === "preschool" ? "preschool" : "k12");
 
   try {
     const passwordHash = await bcrypt.hash(adminPassword, 12);
     const themeConfig = buildInitialTheme(schoolType);
-    const isPreschool = schoolType === "preschool";
 
     const createdSchool = await db.transaction(async (tx) => {
       const school = await tx.orm.public.Schools.create({
@@ -177,16 +173,9 @@ export async function POST(req: Request) {
         slug,
         customDomain,
         schoolType,
-        marqueeText: `Admissions Open for Session 2026–27 at ${name}`,
+        marqueeText: `Admissions Open for Session 2027–28 at ${name}`,
         themeConfig,
-        enabledModules: {
-          marquee: true,
-          achievements: !isPreschool,
-          mandatoryDisclosure: !isPreschool,
-          tcVerification: !isPreschool,
-          videoGallery: !isPreschool,
-          admissionCrm: true,
-        },
+        enabledModules: getDefaultEnabledModules(schoolType)
       });
 
       await tx.orm.public.Users.create({

@@ -1,6 +1,11 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { db } from "@/prisma/db"; // Apne prisma/db.ts ka sahi path check karein
+import { db } from "@/prisma/db";
+import type { SchoolType } from "@/lib/theme-tokens";
+import {
+  isModuleAllowedForType,
+  type SchoolModuleKey,
+} from "@/lib/institution-capabilities";
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
@@ -8,7 +13,7 @@ function getJwtSecret(): Uint8Array {
   if (process.env.NODE_ENV === "production") {
     if (!secret || secret.trim().length < 32) {
       throw new Error(
-        "CRITICAL: JWT_SECRET must be set and at least 32 characters in production."
+        "CRITICAL: JWT_SECRET must be set and at least 32 characters in production.",
       );
     }
   }
@@ -16,7 +21,7 @@ function getJwtSecret(): Uint8Array {
   return new TextEncoder().encode(
     secret && secret.trim().length > 0
       ? secret.trim()
-      : "dev-only-secret-change-in-prod"
+      : "dev-only-secret-change-in-prod",
   );
 }
 const COOKIE_NAME = "school_cms_session";
@@ -26,6 +31,7 @@ export type UserRole = "super_admin" | "school_admin" | "clerk" | "counselor";
 export interface SessionPayload {
   userId: string;
   schoolId: string | null;
+  schoolType?: SchoolType | null;
   role: UserRole;
   name: string;
   email: string;
@@ -58,25 +64,27 @@ export async function getSession(): Promise<SessionPayload | null> {
     const claims = payload as unknown as SessionPayload;
     if (!claims?.userId) return null;
 
-    // Live DB check: user active hai ya nahi (Prisma ORM 8)
-    const dbUser = await db.orm.public.Users
-      .where({ id: claims.userId })
-      .first();
+    const dbUser = await db.orm.public.Users.where({
+      id: claims.userId,
+    }).first();
 
     if (!dbUser || !dbUser.isActive) return null;
 
-    // Agar school-scoped user hai toh school bhi active hona chahiye
+    let schoolType: SchoolType | null = null;
+
     if (dbUser.schoolId) {
-      const school = await db.orm.public.Schools
-        .where({ id: dbUser.schoolId })
-        .first();
+      const school = await db.orm.public.Schools.where({
+        id: dbUser.schoolId,
+      }).first();
 
       if (!school || !school.isActive) return null;
+      schoolType = school.schoolType as SchoolType;
     }
 
     return {
       userId: dbUser.id,
       schoolId: dbUser.schoolId,
+      schoolType,
       role: dbUser.role as UserRole,
       name: dbUser.name,
       email: dbUser.email,
@@ -91,16 +99,38 @@ export async function clearSession() {
   cookieStore.delete(COOKIE_NAME);
 }
 
-export async function requireSchoolAuth(allowedRoles?: UserRole[]) {
+export async function requireSchoolAuth(
+  allowedRoles?: UserRole[],
+  requiredModule?: SchoolModuleKey,
+) {
   const session = await getSession();
   if (!session) {
     return { error: "Unauthorized", status: 401 as const, session: null };
   }
   if (!session.schoolId) {
-    return { error: "School context missing", status: 403 as const, session: null };
+    return {
+      error: "School context missing",
+      status: 403 as const,
+      session: null,
+    };
   }
   if (allowedRoles && !allowedRoles.includes(session.role)) {
-    return { error: "Forbidden for your role", status: 403 as const, session: null };
+    return {
+      error: "Forbidden for your role",
+      status: 403 as const,
+      session: null,
+    };
+  }
+  if (
+    requiredModule &&
+    (!session.schoolType ||
+      !isModuleAllowedForType(session.schoolType, requiredModule))
+  ) {
+    return {
+      error: "This module is not available for your institution type",
+      status: 403 as const,
+      session: null,
+    };
   }
   return { error: null, status: 200 as const, session };
 }
