@@ -16,6 +16,24 @@ async function AcademicsContent({ params }: PageProps) {
     .orderBy([(p) => p.displayOrder.asc(), (p) => p.createdAt.desc()])
     .all();
 
+    const COPY = {
+    preschool: {
+      eyebrow: "Early Years Learning",
+      title: "Preschool Programmes",
+      subtitle: "Explore Playgroup, Nursery, LKG, and UKG programmes at",
+    },
+    k12: {
+      eyebrow: "Academics & Admissions",
+      title: "Classes, Eligibility & Fee Structure",
+      subtitle: "Explore academic wings, admission criteria, and fee summaries at",
+    },
+    college: {
+      eyebrow: "Higher Education",
+      title: "Courses & Programmes",
+      subtitle: "Explore UG, PG, Diploma, and Certificate courses at",
+    },
+  }[school.schoolType];
+
   const grouped = new Map<string, typeof programs>();
   for (const item of programs) {
     const list = grouped.get(item.category) ?? [];
@@ -30,16 +48,16 @@ async function AcademicsContent({ params }: PageProps) {
           style={{ color: "var(--accent)" }}
           className="text-xs font-bold uppercase tracking-[0.2em]"
         >
-          Academics &amp; Admissions
+          {COPY.eyebrow}
         </span>
         <h1
           style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
           className="text-3xl sm:text-4xl font-bold mt-1"
         >
-          Classes, Eligibility &amp; Fee Structure
+          {COPY.title}
         </h1>
         <p className="text-sm text-slate-600 mt-2">
-          Explore academic wings, admission criteria, and fee summaries at{" "}
+          {COPY.subtitle}{" "}
           <strong className="text-slate-900">{school.name}</strong>.
         </p>
       </div>

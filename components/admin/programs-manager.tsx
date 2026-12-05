@@ -2,6 +2,44 @@
 
 import { useState } from "react";
 import { FiBookOpen, FiEye, FiEyeOff, FiTrash2 } from "react-icons/fi";
+import type { SchoolType } from "@/types/school";
+
+const TYPE_CONFIG: Record<
+  SchoolType,
+  {
+    defaultCategory: string;
+    categoryPlaceholder: string;
+    titlePlaceholder: string;
+    eligibilityPlaceholder: string;
+    durationPlaceholder: string;
+    ctaLabel: string;
+  }
+> = {
+  preschool: {
+    defaultCategory: "Early Years",
+    categoryPlaceholder: "Group (e.g. Early Years, Foundation)",
+    titlePlaceholder: "Programme (e.g. Playgroup, Nursery, LKG, UKG)",
+    eligibilityPlaceholder: "Age Eligibility (e.g. 2.5 to 3.5 Years)",
+    durationPlaceholder: "Timings / Duration (e.g. 9:00 AM – 12:00 PM)",
+    ctaLabel: "Add Programme",
+  },
+  k12: {
+    defaultCategory: "Primary",
+    categoryPlaceholder: "Wing (e.g. Primary, Senior Secondary)",
+    titlePlaceholder: "Class / Stream (e.g. Class XI — Science)",
+    eligibilityPlaceholder: "Eligibility (e.g. Min 75% in Class X)",
+    durationPlaceholder: "Age / Duration (optional)",
+    ctaLabel: "Add Class / Stream",
+  },
+  college: {
+    defaultCategory: "UG",
+    categoryPlaceholder: "Level (e.g. UG, PG, Diploma, Certificate)",
+    titlePlaceholder: "Course (e.g. B.Sc. Computer Science)",
+    eligibilityPlaceholder: "Eligibility (e.g. 10+2 with Maths, min 50%)",
+    durationPlaceholder: "Duration (e.g. 3 Years / 6 Semesters)",
+    ctaLabel: "Add Course",
+  },
+};
 
 export interface ProgramItem {
   id: string;
@@ -18,18 +56,21 @@ export interface ProgramItem {
 }
 
 export function ProgramsManager({
+  schoolType,
   initialItems,
   canManage,
 }: {
+  schoolType: SchoolType;
   initialItems: ProgramItem[];
   canManage: boolean;
 }) {
   const [items, setItems] = useState<ProgramItem[]>(initialItems);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cfg = TYPE_CONFIG[schoolType];
 
   const [form, setForm] = useState({
-    category: "Primary",
+    category: cfg.defaultCategory,
     title: "",
     eligibility: "",
     durationOrAge: "",
@@ -66,7 +107,7 @@ export function ProgramsManager({
       if (!res.ok) throw new Error(data.error || "Failed to add class/program");
 
       setItems((prev) =>
-        [data.program, ...prev].sort((a, b) => a.displayOrder - b.displayOrder)
+        [data.program, ...prev].sort((a, b) => a.displayOrder - b.displayOrder),
       );
       setForm({
         category: form.category,
@@ -95,16 +136,19 @@ export function ProgramsManager({
     if (res.ok) {
       setItems((prev) =>
         prev.map((x) =>
-          x.id === item.id ? { ...x, isPublished: !x.isPublished } : x
-        )
+          x.id === item.id ? { ...x, isPublished: !x.isPublished } : x,
+        ),
       );
     }
   }
 
   async function handleDelete(id: string) {
-    const res = await fetch(`/api/admin/programs?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+    const res = await fetch(
+      `/api/admin/programs?id=${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+      },
+    );
     if (res.ok) {
       setItems((prev) => prev.filter((x) => x.id !== id));
     }
@@ -119,21 +163,21 @@ export function ProgramsManager({
         <input
           value={form.category}
           onChange={(e) => setForm({ ...form, category: e.target.value })}
-          placeholder="Wing (e.g. Primary, Senior Secondary)"
+          placeholder={cfg.categoryPlaceholder}
           required
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <input
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
-          placeholder="Class / Stream (e.g. Class XI — Science)"
+          placeholder={cfg.titlePlaceholder}
           required
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <input
           value={form.eligibility}
           onChange={(e) => setForm({ ...form, eligibility: e.target.value })}
-          placeholder="Eligibility (e.g. Min 75% in Class X)"
+          placeholder={cfg.eligibilityPlaceholder}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <input
@@ -145,7 +189,7 @@ export function ProgramsManager({
         <input
           value={form.durationOrAge}
           onChange={(e) => setForm({ ...form, durationOrAge: e.target.value })}
-          placeholder="Age / Duration (optional)"
+          placeholder={cfg.durationPlaceholder}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <input
@@ -183,7 +227,7 @@ export function ProgramsManager({
             disabled={saving}
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
           >
-            {saving ? "Saving..." : "Add Class / Stream"}
+            {saving ? "Saving..." : cfg.ctaLabel}
           </button>
         </div>
       </form>
@@ -205,17 +249,27 @@ export function ProgramsManager({
                     <FiBookOpen className="h-3 w-3" />
                     {item.category}
                   </span>
-                  <span className="text-xs text-slate-400">#{item.displayOrder}</span>
+                  <span className="text-xs text-slate-400">
+                    #{item.displayOrder}
+                  </span>
                 </div>
-                <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {item.title}
+                </h3>
                 {item.feeSummary && (
-                  <p className="text-xs font-semibold text-emerald-700">{item.feeSummary}</p>
+                  <p className="text-xs font-semibold text-emerald-700">
+                    {item.feeSummary}
+                  </p>
                 )}
                 {item.eligibility && (
-                  <p className="text-xs text-slate-600">Eligibility: {item.eligibility}</p>
+                  <p className="text-xs text-slate-600">
+                    Eligibility: {item.eligibility}
+                  </p>
                 )}
                 {item.description && (
-                  <p className="text-xs text-slate-500 line-clamp-2">{item.description}</p>
+                  <p className="text-xs text-slate-500 line-clamp-2">
+                    {item.description}
+                  </p>
                 )}
               </div>
 
@@ -235,7 +289,11 @@ export function ProgramsManager({
                       onClick={() => handleTogglePublish(item)}
                       className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                     >
-                      {item.isPublished ? <FiEyeOff className="h-3.5 w-3.5" /> : <FiEye className="h-3.5 w-3.5" />}
+                      {item.isPublished ? (
+                        <FiEyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <FiEye className="h-3.5 w-3.5" />
+                      )}
                       {item.isPublished ? "Hide" : "Publish"}
                     </button>
                     <button

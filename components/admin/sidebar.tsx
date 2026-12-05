@@ -22,6 +22,7 @@ import { AiFillTrophy } from "react-icons/ai";
 import type { SchoolType } from "@/lib/theme-tokens";
 import {
   isModuleAllowedForType,
+  MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 
@@ -148,6 +149,13 @@ export default function AdminSidebar({
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
+            const resolvedLabel =
+              schoolType &&
+              (item.requiredModule === "programs" ||
+                item.requiredModule === "faculty" ||
+                item.requiredModule === "campusLife")
+                ? MODULE_LABELS[schoolType][item.requiredModule]
+                : item.label;
 
             return (
               <Link
@@ -164,7 +172,7 @@ export default function AdminSidebar({
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span>{resolvedLabel}</span>
               </Link>
             );
           })}

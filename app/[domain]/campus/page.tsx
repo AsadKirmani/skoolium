@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { FiExternalLink, FiFileText } from "react-icons/fi";
+import { FiExternalLink, FiFileText, FiShield } from "react-icons/fi";
 import { requireTenantPage } from "@/lib/tenant";
+import { AgeCalculator } from "@/components/public/age-calculator";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -9,6 +10,351 @@ interface PageProps {
 async function CampusContent({ params }: PageProps) {
   const { domain } = await params;
   const school = await requireTenantPage(domain, "campusLife");
+  if (school.schoolType === "preschool") {
+    const pre = school.institutionContent?.preschool ?? {};
+    const testimonials = pre.parentTestimonials ?? [];
+
+    return (
+      <section className="py-14 max-w-6xl mx-auto px-4 space-y-10">
+        <div>
+          <span
+            style={{ color: "var(--accent)" }}
+            className="text-xs font-bold uppercase tracking-[0.2em]"
+          >
+            Care, Safety &amp; Early Learning
+          </span>
+          <h1
+            style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+            className="text-3xl sm:text-4xl font-bold mt-1"
+          >
+            Daycare, Safety &amp; Curriculum
+          </h1>
+          <div className="flex flex-wrap gap-3 mt-3 text-xs font-semibold text-slate-700">
+            {pre.teacherChildRatio && (
+              <span className="px-3 py-1 rounded-full bg-slate-100">
+                Teacher–Child Ratio: {pre.teacherChildRatio}
+              </span>
+            )}
+            {pre.daycareTimings && (
+              <span className="px-3 py-1 rounded-full bg-slate-100">
+                Daycare: {pre.daycareTimings}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Interactive Age Calculator */}
+        <AgeCalculator rules={pre.ageCriteria ?? []} />
+
+        {/* Curriculum & Daycare */}
+        <div className="grid gap-5 md:grid-cols-2">
+          {pre.curriculumApproach && (
+            <div
+              style={{ borderRadius: "var(--radius)" }}
+              className="bg-white border border-slate-200 p-6 space-y-2"
+            >
+              <h2 className="text-base font-bold text-slate-900">
+                Play-Based / Montessori Curriculum
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {pre.curriculumApproach}
+              </p>
+            </div>
+          )}
+
+          {pre.daycareDetails && (
+            <div
+              style={{ borderRadius: "var(--radius)" }}
+              className="bg-white border border-slate-200 p-6 space-y-2"
+            >
+              <h2 className="text-base font-bold text-slate-900">
+                Daycare &amp; Extended Care
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {pre.daycareDetails}
+              </p>
+            </div>
+          )}
+
+          {pre.safetyAndCctvPolicy && (
+            <div
+              style={{ borderRadius: "var(--radius)" }}
+              className="bg-white border border-slate-200 p-6 space-y-2"
+            >
+              <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
+                <FiShield style={{ color: "var(--primary)" }} className="w-4 h-4" />
+                <span>Safety, Hygiene &amp; CCTV Policy</span>
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {pre.safetyAndCctvPolicy}
+              </p>
+            </div>
+          )}
+
+          {pre.transportInfo && (
+            <div
+              style={{ borderRadius: "var(--radius)" }}
+              className="bg-white border border-slate-200 p-6 space-y-2"
+            >
+              <h2 className="text-base font-bold text-slate-900">
+                Transport &amp; Pickup-Drop
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {pre.transportInfo}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {pre.holidayCalendarUrl && (
+          <div>
+            <a
+              href={pre.holidayCalendarUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ borderRadius: "var(--radius)" }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition"
+            >
+              <FiFileText className="w-4 h-4 text-slate-600" />
+              <span>View Holiday Calendar</span>
+              <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+            </a>
+          </div>
+        )}
+
+        {testimonials.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">Parent Testimonials</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {testimonials.map((t, idx) => (
+                <blockquote
+                  key={idx}
+                  style={{ borderRadius: "var(--radius)" }}
+                  className="bg-white border border-slate-200 p-5 space-y-3"
+                >
+                  <p className="text-sm text-slate-700 italic leading-relaxed">
+                    &ldquo;{t.quote}&rdquo;
+                  </p>
+                  <footer className="text-xs font-semibold text-slate-900">
+                    {t.parentName}
+                    {t.childProgram && (
+                      <span className="font-normal text-slate-500">
+                        {" "}— {t.childProgram} Parent
+                      </span>
+                    )}
+                  </footer>
+                </blockquote>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (school.schoolType === "college") {
+    const col = school.institutionContent?.college ?? {};
+    const stats = col.placementStats ?? [];
+    const recruiters = col.topRecruiters ?? [];
+    const committees = col.committees ?? [];
+    const docs = col.accreditationDocs ?? [];
+
+    return (
+      <section className="py-14 max-w-6xl mx-auto px-4 space-y-12">
+        <div>
+          <span
+            style={{ color: "var(--accent)" }}
+            className="text-xs font-bold uppercase tracking-[0.2em]"
+          >
+            Placements, Accreditation &amp; Governance
+          </span>
+          <h1
+            style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+            className="text-3xl sm:text-4xl font-bold mt-1"
+          >
+            Campus, Placements &amp; NAAC
+          </h1>
+          {col.affiliationDetails && (
+            <p className="text-sm text-slate-600 mt-2">{col.affiliationDetails}</p>
+          )}
+          <div className="flex flex-wrap gap-2 mt-3 text-xs font-semibold">
+            {col.naacGrade && (
+              <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800">
+                NAAC Grade: {col.naacGrade}
+              </span>
+            )}
+            {col.nirfRank && (
+              <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800">
+                NIRF: {col.nirfRank}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Prospectus & Calendar */}
+        {(col.prospectusUrl || col.academicCalendarUrl) && (
+          <div className="flex flex-wrap gap-3">
+            {col.prospectusUrl && (
+              <a
+                href={col.prospectusUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  backgroundColor: "var(--primary)",
+                  color: "var(--primary-foreground)",
+                  borderRadius: "var(--radius)",
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold hover:opacity-90 transition"
+              >
+                <FiFileText className="w-4 h-4" />
+                <span>Download Prospectus</span>
+                <FiExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {col.academicCalendarUrl && (
+              <a
+                href={col.academicCalendarUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ borderRadius: "var(--radius)" }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition"
+              >
+                <FiFileText className="w-4 h-4 text-slate-600" />
+                <span>Academic Calendar</span>
+                <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* Placements & Recruiters */}
+        {(col.placementOverview || stats.length > 0 || recruiters.length > 0) && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Placements &amp; Internships
+            </h2>
+            {col.placementOverview && (
+              <p className="text-sm text-slate-600 leading-relaxed max-w-3xl">
+                {col.placementOverview}
+              </p>
+            )}
+            {stats.length > 0 && (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {stats.map((s, idx) => (
+                  <div
+                    key={idx}
+                    style={{ borderRadius: "var(--radius)" }}
+                    className="bg-white border border-slate-200 p-5"
+                  >
+                    <p
+                      style={{ color: "var(--primary)" }}
+                      className="text-2xl font-bold"
+                    >
+                      {s.value}
+                    </p>
+                    <p className="text-xs text-slate-600 mt-1">{s.label}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {recruiters.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {recruiters.map((r, idx) => (
+                  <span
+                    key={idx}
+                    style={{ borderRadius: "var(--radius)" }}
+                    className="px-3 py-1.5 text-xs font-semibold bg-slate-100 text-slate-800"
+                  >
+                    {r}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Scholarships */}
+        {col.scholarshipInfo && (
+          <div
+            style={{ borderRadius: "var(--radius)" }}
+            className="bg-white border border-slate-200 p-6 space-y-2"
+          >
+            <h2 className="text-base font-bold text-slate-900">
+              Scholarships &amp; Financial Aid
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {col.scholarshipInfo}
+            </p>
+          </div>
+        )}
+
+        {/* Statutory Committees */}
+        {committees.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Anti-Ragging, Grievance &amp; Statutory Committees
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {committees.map((c, idx) => (
+                <div
+                  key={idx}
+                  style={{ borderRadius: "var(--radius)" }}
+                  className="bg-white border border-slate-200 p-5 space-y-1.5"
+                >
+                  <h3 className="text-sm font-bold text-slate-900">{c.name}</h3>
+                  {c.contactOrUrl && (
+                    <p className="text-xs font-semibold text-slate-700">
+                      {c.contactOrUrl}
+                    </p>
+                  )}
+                  {c.description && (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {c.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* NAAC / NIRF Disclosures */}
+        {docs.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              NAAC / NIRF &amp; Accreditation Disclosures
+            </h2>
+            <div
+              style={{ borderRadius: "var(--radius)" }}
+              className="bg-white border border-slate-200 divide-y divide-slate-200"
+            >
+              {docs.map((doc, idx) => (
+                <div
+                  key={idx}
+                  className="p-4 flex items-center justify-between gap-4"
+                >
+                  <span className="text-sm font-semibold text-slate-900">
+                    {doc.title}
+                  </span>
+                  <a
+                    href={doc.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ borderRadius: "var(--radius)" }}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition shrink-0"
+                  >
+                    <FiFileText className="w-3.5 h-3.5 text-slate-600" />
+                    <span>View PDF</span>
+                    <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  </a>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  }
   const k12 = school.institutionContent?.k12 ?? {};
 
   const docLinks = [

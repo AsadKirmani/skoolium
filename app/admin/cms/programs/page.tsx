@@ -6,6 +6,20 @@ import { ProgramsManager } from "@/components/admin/programs-manager";
 
 export default async function ProgramsPage() {
   const session = await getSession();
+  const PAGE_COPY = {
+  preschool: {
+    title: "Preschool Programmes",
+    subtitle: "Manage Playgroup, Nursery, LKG, and UKG programmes, age criteria, and fee summaries.",
+  },
+  k12: {
+    title: "Classes, Eligibility & Fee Structure",
+    subtitle: "Manage class-wise admission criteria, subjects, and fee summaries shown on your public website.",
+  },
+  college: {
+    title: "Courses & Programmes",
+    subtitle: "Manage UG, PG, Diploma, and Certificate courses with duration, eligibility, intake, and syllabus.",
+  },
+}[session?.schoolType];
 
   if (!session || !session.schoolId || !session.schoolType) {
     redirect("/login");
@@ -48,6 +62,7 @@ export default async function ProgramsPage() {
       </div>
 
       <ProgramsManager
+        schoolType={session.schoolType}
         initialItems={items}
         canManage={session.role === "school_admin"}
       />

@@ -14,7 +14,14 @@ export const INSTITUTION_CAPABILITIES: Record<
 > = {
   preschool: {
     label: "Preschool / Playschool",
-    allowedModules: ["marquee", "videoGallery", "admissionCrm"],
+    allowedModules: [
+      "marquee",
+      "videoGallery",
+      "admissionCrm",
+      "programs",
+      "faculty",
+      "campusLife",
+    ],
     defaultEnabledModules: {
       marquee: true,
       achievements: false,
@@ -54,7 +61,15 @@ export const INSTITUTION_CAPABILITIES: Record<
   },
   college: {
     label: "College / Higher Education",
-    allowedModules: ["marquee", "achievements", "videoGallery", "admissionCrm"],
+    allowedModules: [
+      "marquee",
+      "achievements",
+      "videoGallery",
+      "admissionCrm",
+      "programs",
+      "faculty",
+      "campusLife",
+    ],
     defaultEnabledModules: {
       marquee: true,
       achievements: true,
@@ -117,3 +132,28 @@ export function sanitizeEnabledModules(
     campusLife: allowed.has("campusLife") ? Boolean(modules.campusLife) : false,
   };
 }
+
+export const MODULE_LABELS: Record<
+  SchoolType,
+  {
+    programs: string;
+    faculty: string;
+    campusLife: string;
+  }
+> = {
+  preschool: {
+    programs: "Programmes",
+    faculty: "Teachers",
+    campusLife: "Daycare & Safety",
+  },
+  k12: {
+    programs: "Classes & Fees",
+    faculty: "Faculty",
+    campusLife: "Campus & Info",
+  },
+  college: {
+    programs: "Courses",
+    faculty: "Faculty",
+    campusLife: "Placements & NAAC",
+  },
+};

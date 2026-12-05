@@ -7,6 +7,7 @@ import { getSchoolByDomain } from "@/lib/tenant";
 import { buildCssVariables } from "@/lib/theme-tokens";
 import {
   isModuleAllowedForType,
+  MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 
@@ -124,17 +125,17 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
             </Link>
             {canShow("programs") && (
               <Link href="/academics" className="hover:opacity-80 transition">
-                Academics
+                {MODULE_LABELS[schoolType].programs}
               </Link>
             )}
             {canShow("faculty") && (
               <Link href="/faculty" className="hover:opacity-80 transition">
-                Faculty
+                {MODULE_LABELS[schoolType].faculty}
               </Link>
             )}
             {canShow("campusLife") && (
               <Link href="/campus" className="hover:opacity-80 transition">
-                Campus
+                {MODULE_LABELS[schoolType].campusLife}
               </Link>
             )}
             {canShow("achievements") && (

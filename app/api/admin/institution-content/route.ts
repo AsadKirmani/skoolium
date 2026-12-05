@@ -9,8 +9,7 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const school = await db.orm.public.Schools
-    .select("institutionContent")
+  const school = await db.orm.public.Schools.select("institutionContent")
     .where({ id: auth.session.schoolId! })
     .first();
 
@@ -30,18 +29,23 @@ export async function PATCH(req: Request) {
   }
 
   const parsed = institutionContentSchema.safeParse(
-    await req.json().catch(() => null)
+    await req.json().catch(() => null),
   );
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid content payload" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
-  const updated = await db.orm.public.Schools
-    .where({ id: auth.session.schoolId! })
-    .update({ institutionContent: parsed.data });
+  const schoolType = auth.session.schoolType!;
+  const scopedPayload = {
+    [schoolType]: parsed.data[schoolType] ?? {},
+  };
+
+  const updated = await db.orm.public.Schools.where({
+    id: auth.session.schoolId!,
+  }).update({ institutionContent: scopedPayload });
 
   if (!updated) {
     return NextResponse.json({ error: "School not found" }, { status: 404 });
