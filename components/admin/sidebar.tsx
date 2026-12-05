@@ -14,6 +14,9 @@ import {
   FiMenu,
   FiX,
   FiFile,
+  FiBookOpen,
+  FiUserCheck,
+  FiCompass,
 } from "react-icons/fi";
 import { AiFillTrophy } from "react-icons/ai";
 import type { SchoolType } from "@/lib/theme-tokens";
@@ -45,6 +48,24 @@ const NAV_ITEMS: NavItem[] = [
   },
   { href: "/admin/cms/notices", label: "Notices", icon: FiFileText },
   { href: "/admin/cms/gallery", label: "Gallery", icon: FiImage },
+  {
+    href: "/admin/cms/programs",
+    label: "Classes & Fees",
+    icon: FiBookOpen,
+    requiredModule: "programs",
+  },
+  {
+    href: "/admin/cms/faculty",
+    label: "Faculty",
+    icon: FiUserCheck,
+    requiredModule: "faculty",
+  },
+  {
+    href: "/admin/cms/campus-life",
+    label: "Campus & Info",
+    icon: FiCompass,
+    requiredModule: "campusLife",
+  },
   {
     href: "/admin/cms/achievements",
     label: "Achievements",
@@ -91,9 +112,11 @@ export default function AdminSidebar({
     }
   }
   const visibleNavItems = NAV_ITEMS.filter(
-  (item) =>
-    !item.requiredModule || !schoolType || isModuleAllowedForType(schoolType, item.requiredModule)
-);
+    (item) =>
+      !item.requiredModule ||
+      !schoolType ||
+      isModuleAllowedForType(schoolType, item.requiredModule),
+  );
 
   const sidebarBody = (
     <div className="flex flex-col h-full justify-between p-4">

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
-import { DisclosureInfoForm } from "@/components/admin/DisclosureInfoForm";
+import { DisclosureInfoForm } from "@/components/admin/disclosure-info-form";
 import { DisclosureManager } from "@/components/admin/disclosure-manager";
 import type { MandatoryDisclosureInfo } from "@/types/school";
 

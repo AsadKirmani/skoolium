@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input, Select, DateInput } from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
-import { EnquiryTimeline } from "./EnquireTimeline";
+import { EnquiryTimeline } from "./enquiry-timeline";
 
 interface Stage {
   id: string;

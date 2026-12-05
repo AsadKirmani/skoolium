@@ -149,6 +149,21 @@ const SECTIONS: {
     title: "Video Gallery",
     subtitle: "Include school event videos alongside photos",
   },
+  {
+    key: "programs",
+    title: "Classes & Fee Structure",
+    subtitle: "Publish class-wise eligibility, subjects, and fee summaries",
+  },
+  {
+    key: "faculty",
+    title: "Faculty Directory",
+    subtitle: "Showcase teachers, departments, and qualifications",
+  },
+  {
+    key: "campusLife",
+    title: "Campus, Transport & Academics",
+    subtitle: "Show board affiliation, calendar, bus routes, facilities, and clubs",
+  },
 ];
 
 export default function SettingsForm() {

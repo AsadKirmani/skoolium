@@ -66,6 +66,9 @@ export const enabledModulesSchema = z
     tcVerification: z.boolean(),
     videoGallery: z.boolean(),
     admissionCrm: z.boolean(),
+    programs: z.boolean().default(false),
+    faculty: z.boolean().default(false),
+    campusLife: z.boolean().default(false),
   })
   .strict();
 
@@ -258,3 +261,92 @@ export const disclosureInfoSchema = z.object({
     })
     .optional(),
 });
+
+
+// ==========================================
+// 4. PROGRAMS, FACULTY & INSTITUTION CONTENT
+// ==========================================
+
+export const createProgramSchema = z
+  .object({
+    category: z.string().trim().min(1, "Category is required").max(60).default("General"),
+    title: z.string().trim().min(2, "Title is required").max(140),
+    eligibility: z.string().trim().max(240).optional().or(z.literal("")).nullable(),
+    durationOrAge: z.string().trim().max(100).optional().or(z.literal("")).nullable(),
+    feeSummary: z.string().trim().max(160).optional().or(z.literal("")).nullable(),
+    intake: z.string().trim().max(60).optional().or(z.literal("")).nullable(),
+    description: z.string().trim().max(800).optional().or(z.literal("")).nullable(),
+    syllabusUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
+    displayOrder: z.coerce.number().int().min(0).max(999).default(0),
+    isPublished: z.boolean().default(true),
+  })
+  .strict();
+
+export const updateProgramSchema = createProgramSchema
+  .partial()
+  .extend({ id: z.string().uuid("Invalid program ID") })
+  .strict();
+
+export const createFacultySchema = z
+  .object({
+    name: z.string().trim().min(2, "Name is required").max(120),
+    designation: z.string().trim().min(2, "Designation is required").max(120),
+    department: z.string().trim().max(100).optional().or(z.literal("")).nullable(),
+    qualification: z.string().trim().max(160).optional().or(z.literal("")).nullable(),
+    experience: z.string().trim().max(60).optional().or(z.literal("")).nullable(),
+    photoUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
+    bio: z.string().trim().max(500).optional().or(z.literal("")).nullable(),
+    displayOrder: z.coerce.number().int().min(0).max(999).default(0),
+    isPublished: z.boolean().default(true),
+  })
+  .strict();
+
+export const updateFacultySchema = createFacultySchema
+  .partial()
+  .extend({ id: z.string().uuid("Invalid faculty ID") })
+  .strict();
+
+export const institutionContentSchema = z
+  .object({
+    k12: z
+      .object({
+        boardName: z.string().trim().max(100).optional(),
+        affiliationNumber: z.string().trim().max(60).optional(),
+        curriculumOverview: z.string().trim().max(1000).optional(),
+        academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+        examScheduleUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+        handbookUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+        reportCardNote: z.string().trim().max(400).optional(),
+        transportRoutes: z
+          .array(
+            z.object({
+              routeName: z.string().trim().min(1).max(100),
+              stops: z.string().trim().max(300),
+              timing: z.string().trim().max(80).optional(),
+            })
+          )
+          .max(30)
+          .optional(),
+        facilities: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(100),
+              description: z.string().trim().max(300).optional(),
+            })
+          )
+          .max(25)
+          .optional(),
+        clubsAndHouses: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(100),
+              type: z.enum(["club", "house", "activity"]).default("club"),
+              description: z.string().trim().max(300).optional(),
+            })
+          )
+          .max(25)
+          .optional(),
+      })
+      .optional(),
+  })
+  .strict();

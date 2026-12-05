@@ -20,6 +20,9 @@ namespace public {
     createdAt          DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
     disclosureInfo     Json(storage: jsonb)?                      @default(json`{}`) @map("disclosure_info")
     schoolType         pg.enum(SchoolType)                        @default("k12") @map("school_type")
+    institutionContent Json(storage: jsonb)? @default(json`{}`) @map("institution_content")
+    programs           Programs[]
+    faculty            Faculty[]
     achievements       Achievements[]
     admissionEnquiries AdmissionEnquiries[]
     crmStages          CrmStages[]
@@ -176,6 +179,44 @@ namespace public {
 
     @@index([schoolId, tcNumber], map: "tc_school_number_idx", unique: true)
     @@map("tc_records")
+  }
+  model Programs {
+    id            Uuid                                       @id(map: "programs_pkey") @default(sql`gen_random_uuid()`)
+    schoolId      Uuid                                       @map("school_id")
+    category      String                                     @default("General")
+    title         String
+    eligibility   String?
+    durationOrAge String?                                    @map("duration_or_age")
+    feeSummary    String?                                    @map("fee_summary")
+    intake        String?
+    description   String?
+    syllabusUrl   String?                                    @map("syllabus_url")
+    displayOrder  Int                                        @default(0) @map("display_order")
+    isPublished   Boolean                                    @default(true) @map("is_published")
+    createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school        Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "programs_school_id_schools_id_fk", index: "programs_school_cat_idx")
+
+    @@index([schoolId, category], map: "programs_school_cat_idx")
+    @@map("programs")
+  }
+
+  model Faculty {
+    id            Uuid                                       @id(map: "faculty_pkey") @default(sql`gen_random_uuid()`)
+    schoolId      Uuid                                       @map("school_id")
+    name          String
+    designation   String
+    department    String?
+    qualification String?
+    experience    String?
+    photoUrl      String?                                    @map("photo_url")
+    bio           String?
+    displayOrder  Int                                        @default(0) @map("display_order")
+    isPublished   Boolean                                    @default(true) @map("is_published")
+    createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school        Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "faculty_school_id_schools_id_fk", index: "faculty_school_idx")
+
+    @@index([schoolId], map: "faculty_school_idx")
+    @@map("faculty")
   }
 
   extension pg_stat_statements {

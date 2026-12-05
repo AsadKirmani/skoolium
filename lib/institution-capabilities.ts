@@ -22,6 +22,9 @@ export const INSTITUTION_CAPABILITIES: Record<
       tcVerification: false,
       videoGallery: false,
       admissionCrm: true,
+      programs: true,
+      faculty: true,
+      campusLife: true,
     },
   },
   k12: {
@@ -33,6 +36,9 @@ export const INSTITUTION_CAPABILITIES: Record<
       "tcVerification",
       "videoGallery",
       "admissionCrm",
+      "programs",
+      "faculty",
+      "campusLife",
     ],
     defaultEnabledModules: {
       marquee: true,
@@ -41,6 +47,9 @@ export const INSTITUTION_CAPABILITIES: Record<
       tcVerification: true,
       videoGallery: false,
       admissionCrm: true,
+      programs: true,
+      faculty: true,
+      campusLife: true,
     },
   },
   college: {
@@ -53,19 +62,24 @@ export const INSTITUTION_CAPABILITIES: Record<
       tcVerification: false,
       videoGallery: false,
       admissionCrm: true,
+      programs: true,
+      faculty: true,
+      campusLife: true,
     },
   },
 };
 
 export function isModuleAllowedForType(
   schoolType: SchoolType,
-  moduleKey: SchoolModuleKey
+  moduleKey: SchoolModuleKey,
 ): boolean {
-  return INSTITUTION_CAPABILITIES[schoolType].allowedModules.includes(moduleKey);
+  return INSTITUTION_CAPABILITIES[schoolType].allowedModules.includes(
+    moduleKey,
+  );
 }
 
 export function getDefaultEnabledModules(
-  schoolType: SchoolType
+  schoolType: SchoolType,
 ): EnabledModules {
   return { ...INSTITUTION_CAPABILITIES[schoolType].defaultEnabledModules };
 }
@@ -77,7 +91,7 @@ export function getDefaultEnabledModules(
  */
 export function sanitizeEnabledModules(
   schoolType: SchoolType,
-  modules: EnabledModules
+  modules: EnabledModules,
 ): EnabledModules {
   const allowed = new Set(INSTITUTION_CAPABILITIES[schoolType].allowedModules);
 
@@ -98,5 +112,8 @@ export function sanitizeEnabledModules(
     admissionCrm: allowed.has("admissionCrm")
       ? Boolean(modules.admissionCrm)
       : false,
+    programs: allowed.has("programs") ? Boolean(modules.programs) : false,
+    faculty: allowed.has("faculty") ? Boolean(modules.faculty) : false,
+    campusLife: allowed.has("campusLife") ? Boolean(modules.campusLife) : false,
   };
 }

@@ -7,6 +7,7 @@ import type {
   TenantThemeConfig,
   SchoolTimings,
   MandatoryDisclosureInfo,
+  InstitutionContent
 } from "@/types/school";
 import type { SchoolType } from "@/lib/theme-tokens";
 import { isModuleAllowedForType } from "@/lib/institution-capabilities";
@@ -75,6 +76,7 @@ export const getSchoolByDomain = cache(async (rawDomain: string) => {
     themeConfig: school.themeConfig as TenantThemeConfig,
     timings: (school.timings ?? {}) as SchoolTimings,
     disclosureInfo: (school.disclosureInfo ?? {}) as MandatoryDisclosureInfo,
+    institutionContent: (school.institutionContent ?? {}) as InstitutionContent,
   };
 });
 

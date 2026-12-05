@@ -15,7 +15,9 @@ interface LayoutProps {
   params: Promise<{ domain: string }>;
 }
 
-export async function generateMetadata({ params }: LayoutProps): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: LayoutProps): Promise<Metadata> {
   await connection();
   const { domain } = await params;
   const school = await getSchoolByDomain(domain);
@@ -40,7 +42,10 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
     isModuleAllowedForType(schoolType, mod) && enabledModules[mod];
 
   return (
-    <div style={cssVars} className="min-h-screen flex flex-col bg-white text-slate-900">
+    <div
+      style={cssVars}
+      className="min-h-screen flex flex-col bg-white text-slate-900"
+    >
       {/* Top Info Bar */}
       <div
         style={{
@@ -52,16 +57,24 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
         <div className="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-4">
             {school.phone && <span>{school.phone}</span>}
-            {school.email && <span className="hidden sm:inline">{school.email}</span>}
+            {school.email && (
+              <span className="hidden sm:inline">{school.email}</span>
+            )}
           </div>
           <div className="flex items-center gap-4">
             {canShow("tcVerification") && (
-              <Link href="/tc-verification" className="hover:underline underline-offset-2">
+              <Link
+                href="/tc-verification"
+                className="hover:underline underline-offset-2"
+              >
                 TC Verification
               </Link>
             )}
             {canShow("mandatoryDisclosure") && (
-              <Link href="/disclosure" className="hover:underline underline-offset-2">
+              <Link
+                href="/disclosure"
+                className="hover:underline underline-offset-2"
+              >
                 Mandatory Disclosure
               </Link>
             )}
@@ -74,7 +87,11 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3">
             {school.logoUrl ? (
-              <img src={school.logoUrl} alt={school.name} className="w-10 h-10 object-contain" />
+              <img
+                src={school.logoUrl}
+                alt={school.name}
+                className="w-10 h-10 object-contain"
+              />
             ) : (
               <div
                 style={{
@@ -99,12 +116,38 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
-            <Link href="/" className="hover:opacity-80 transition">Home</Link>
-            <Link href="/#notices" className="hover:opacity-80 transition">Notices</Link>
-            {canShow("achievements") && (
-              <Link href="/#achievements" className="hover:opacity-80 transition">Toppers</Link>
+            <Link href="/" className="hover:opacity-80 transition">
+              Home
+            </Link>
+            <Link href="/#notices" className="hover:opacity-80 transition">
+              Notices
+            </Link>
+            {canShow("programs") && (
+              <Link href="/academics" className="hover:opacity-80 transition">
+                Academics
+              </Link>
             )}
-            <Link href="/gallery" className="hover:opacity-80 transition">Gallery</Link>
+            {canShow("faculty") && (
+              <Link href="/faculty" className="hover:opacity-80 transition">
+                Faculty
+              </Link>
+            )}
+            {canShow("campusLife") && (
+              <Link href="/campus" className="hover:opacity-80 transition">
+                Campus
+              </Link>
+            )}
+            {canShow("achievements") && (
+              <Link
+                href="/#achievements"
+                className="hover:opacity-80 transition"
+              >
+                Toppers
+              </Link>
+            )}
+            <Link href="/gallery" className="hover:opacity-80 transition">
+              Gallery
+            </Link>
             {canShow("admissionCrm") && (
               <Link
                 href="/admission"
@@ -154,17 +197,31 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
             >
               {school.name}
             </h3>
-            {school.address && <p className="mt-2 opacity-85">{school.address}</p>}
+            {school.address && (
+              <p className="mt-2 opacity-85">{school.address}</p>
+            )}
           </div>
           <div>
-            <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">Timings</h4>
-            {school.timings?.summer && <p className="opacity-85">Summer: {school.timings.summer}</p>}
-            {school.timings?.winter && <p className="opacity-85">Winter: {school.timings.winter}</p>}
+            <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">
+              Timings
+            </h4>
+            {school.timings?.summer && (
+              <p className="opacity-85">Summer: {school.timings.summer}</p>
+            )}
+            {school.timings?.winter && (
+              <p className="opacity-85">Winter: {school.timings.winter}</p>
+            )}
           </div>
           <div>
-            <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">Contact</h4>
-            {school.phone && <p className="opacity-85">Phone: {school.phone}</p>}
-            {school.email && <p className="opacity-85">Email: {school.email}</p>}
+            <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">
+              Contact
+            </h4>
+            {school.phone && (
+              <p className="opacity-85">Phone: {school.phone}</p>
+            )}
+            {school.email && (
+              <p className="opacity-85">Email: {school.email}</p>
+            )}
           </div>
         </div>
       </footer>

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:push": "prisma contract emit && prisma db push",
+    "db:push": "prisma contract emit && prisma db update",
     "db:migrate": "prisma migration plan && prisma db migrate && prisma contract emit",
     "db:studio": "prisma studio",
     "db:seed": "tsx --env-file=.env.local prisma/seed.ts"
