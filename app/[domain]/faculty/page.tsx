@@ -6,21 +6,43 @@ interface PageProps {
   params: Promise<{ domain: string }>;
 }
 
+const HONORIFICS = new Set([
+  "prof",
+  "dr",
+  "mr",
+  "mrs",
+  "ms",
+  "miss",
+  "er",
+  "shri",
+  "smt",
+  "md",
+  "sir",
+]);
+
 function getInitials(name: string) {
-  return name
+  const parts = name
+    .replace(/[().]/g, " ")
     .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && !HONORIFICS.has(p.toLowerCase()));
+
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+
+  const first = parts[0][0] ?? "";
+  const last = parts[parts.length - 1][0] ?? "";
+  return (first + last).toUpperCase();
 }
 
 async function FacultyContent({ params }: PageProps) {
   const { domain } = await params;
   const school = await requireTenantPage(domain, "faculty");
 
-  const members = await db.orm.public.Faculty
-    .where({ schoolId: school.id, isPublished: true })
+  const members = await db.orm.public.Faculty.where({
+    schoolId: school.id,
+    isPublished: true,
+  })
     .orderBy([(f) => f.displayOrder.asc(), (f) => f.createdAt.desc()])
     .all();
 
@@ -34,7 +56,10 @@ async function FacultyContent({ params }: PageProps) {
           Our Educators
         </span>
         <h1
-          style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+          style={{
+            fontFamily: `var(--font-heading), serif`,
+            color: "var(--primary)",
+          }}
           className="text-3xl sm:text-4xl font-bold mt-1"
         >
           Faculty Directory
@@ -90,19 +115,25 @@ async function FacultyContent({ params }: PageProps) {
                     {member.designation}
                   </p>
                   {member.department && (
-                    <p className="text-xs text-slate-500">{member.department}</p>
+                    <p className="text-xs text-slate-500">
+                      {member.department}
+                    </p>
                   )}
                 </div>
               </div>
 
               {(member.qualification || member.experience) && (
                 <p className="text-xs text-slate-600 border-t border-slate-100 pt-2.5">
-                  {[member.qualification, member.experience].filter(Boolean).join(" • ")}
+                  {[member.qualification, member.experience]
+                    .filter(Boolean)
+                    .join(" • ")}
                 </p>
               )}
 
               {member.bio && (
-                <p className="text-xs text-slate-500 leading-relaxed">{member.bio}</p>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  {member.bio}
+                </p>
               )}
             </article>
           ))}
@@ -114,7 +145,13 @@ async function FacultyContent({ params }: PageProps) {
 
 export default function FacultyPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-sm text-slate-500">Loading faculty...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-20 text-center text-sm text-slate-500">
+          Loading faculty...
+        </div>
+      }
+    >
       <FacultyContent params={params} />
     </Suspense>
   );

@@ -50,12 +50,9 @@ export default async function CampusLifePage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">
-          Campus, Academics &amp; Transport
+          {PAGE_COPY.title}
         </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Manage board affiliation, academic calendar, transport routes,
-          facilities, and clubs.
-        </p>
+        <p className="mt-1 text-sm text-slate-500">{PAGE_COPY.subtitle}</p>
       </div>
 
       {session.schoolType === "preschool" ? (

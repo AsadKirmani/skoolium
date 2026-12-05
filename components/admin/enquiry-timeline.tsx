@@ -44,9 +44,6 @@ export function EnquiryTimeline({ enquiryId, refreshKey = 0 }: { enquiryId: stri
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-
     fetch(`/api/admin/enquiries/${encodeURIComponent(enquiryId)}/logs`)
       .then(async (res) => {
         const data = await res.json();

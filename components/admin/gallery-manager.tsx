@@ -26,6 +26,8 @@ export default function GalleryManager() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState<GalleryItem | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "",
     category: "Events",
@@ -42,7 +44,30 @@ export default function GalleryManager() {
   }
 
   useEffect(() => {
-    loadGallery();
+    let active = true;
+    fetch("/api/admin/gallery")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load notices");
+        return data;
+      })
+      .then((data) => {
+        if (active) setItems(data.items ?? []);
+        setError(null);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load notices",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleCreate(e: React.FormEvent) {
@@ -79,6 +104,11 @@ export default function GalleryManager() {
 
   return (
     <div className="space-y-5">
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+          {error}
+        </div>
+      )}
       <div className="flex justify-end">
         <Button
           onClick={() => setAddModalOpen(true)}
@@ -87,13 +117,15 @@ export default function GalleryManager() {
           Add Photo
         </Button>
       </div>
-
-      {items.length === 0 ? (
+      {loading ? (
+        <p>Loading enquiries...</p>
+      ) : items.length === 0 ? (
         <div
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
           className="bg-white border border-slate-200 p-8 text-center text-sm text-slate-400"
         >
-          No gallery photos added yet. Click &ldquo;Add Photo&rdquo; to upload one.
+          No gallery photos added yet. Click &ldquo;Add Photo&rdquo; to upload
+          one.
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -174,7 +206,11 @@ export default function GalleryManager() {
           </>
         }
       >
-        <form id="add-gallery-form" onSubmit={handleCreate} className="space-y-4">
+        <form
+          id="add-gallery-form"
+          onSubmit={handleCreate}
+          className="space-y-4"
+        >
           <Input
             required
             label="Photo Title"

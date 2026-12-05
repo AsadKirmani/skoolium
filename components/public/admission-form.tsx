@@ -4,16 +4,65 @@ import { useState } from "react";
 import { FiCheckCircle } from "react-icons/fi";
 import { Input, Textarea } from "@/components/ui/form-controls";
 import { Button } from "../ui/button";
+import type { SchoolType } from "@/types/school";
 
 interface AdmissionFormProps {
   schoolId: string;
   schoolName: string;
+  schoolType?: SchoolType;
 }
+
+const FORM_COPY: Record<
+  SchoolType,
+  {
+    studentLabel: string;
+    studentPlaceholder: string;
+    parentLabel: string;
+    parentPlaceholder: string;
+    programLabel: string;
+    programPlaceholder: string;
+    notesPlaceholder: string;
+  }
+> = {
+  preschool: {
+    studentLabel: "Child's Name",
+    studentPlaceholder: "Enter child's name",
+    parentLabel: "Parent / Guardian Name",
+    parentPlaceholder: "Enter parent or guardian name",
+    programLabel: "Programme Applying For",
+    programPlaceholder: "Playgroup, Nursery, LKG, UKG, Daycare...",
+    notesPlaceholder:
+      "Any questions regarding daycare timings, age criteria, or pickup-drop...",
+  },
+  k12: {
+    studentLabel: "Student Name",
+    studentPlaceholder: "Enter student name",
+    parentLabel: "Parent / Guardian Name",
+    parentPlaceholder: "Enter parent or guardian name",
+    programLabel: "Class Applying For",
+    programPlaceholder: "Nursery, Class I, Class VI, Class XI...",
+    notesPlaceholder:
+      "Any questions regarding transport, timings, or admission process...",
+  },
+  college: {
+    studentLabel: "Applicant Name",
+    studentPlaceholder: "Enter applicant's full name",
+    parentLabel: "Father / Guardian Name",
+    parentPlaceholder: "Enter father or guardian name",
+    programLabel: "Course Applying For",
+    programPlaceholder: "B.Tech CSE, BCA, BBA, MBA...",
+    notesPlaceholder:
+      "Any questions regarding hostel, scholarships, or entrance eligibility...",
+  },
+};
 
 export default function AdmissionForm({
   schoolId,
   schoolName,
+  schoolType = "k12",
 }: AdmissionFormProps) {
+  const copy = FORM_COPY[schoolType];
+
   const [form, setForm] = useState({
     studentName: "",
     parentName: "",
@@ -130,18 +179,18 @@ export default function AdmissionForm({
       <div className="grid sm:grid-cols-2 gap-4">
         <Input
           required
-          label="Student Name"
+          label={copy.studentLabel}
           value={form.studentName}
           onChange={(e) => setForm({ ...form, studentName: e.target.value })}
-          placeholder="Enter student name"
+          placeholder={copy.studentPlaceholder}
         />
 
         <Input
           required
-          label="Parent / Guardian Name"
+          label={copy.parentLabel}
           value={form.parentName}
           onChange={(e) => setForm({ ...form, parentName: e.target.value })}
-          placeholder="Enter parent or guardian name"
+          placeholder={copy.parentPlaceholder}
         />
 
         <Input
@@ -155,12 +204,12 @@ export default function AdmissionForm({
 
         <Input
           required
-          label="Class Applying For"
+          label={copy.programLabel}
           value={form.classApplyingFor}
           onChange={(e) =>
             setForm({ ...form, classApplyingFor: e.target.value })
           }
-          placeholder="Nursery, Class I, Class VI..."
+          placeholder={copy.programPlaceholder}
         />
       </div>
 
@@ -169,7 +218,7 @@ export default function AdmissionForm({
         label="Additional Notes (Optional)"
         value={form.notes}
         onChange={(e) => setForm({ ...form, notes: e.target.value })}
-        placeholder="Any questions regarding transport, timings, or admission process..."
+        placeholder={copy.notesPlaceholder}
       />
 
       <Button type="submit" loading={submitting} className="w-full">

@@ -185,16 +185,6 @@ export default function AppearanceTab({
     [value.tokens.primary],
   );
 
-  function selectCategory(type: SchoolType) {
-    const first = PRESETS.find((p) => p.school_type === type);
-    if (!first) return;
-    onChange({
-      school_type: type,
-      preset_id: first.id,
-      tokens: { ...first.tokens },
-    });
-  }
-
   function updateColor(field: "primary" | "accent", hex: string) {
     const fgField =
       field === "primary" ? "primary_foreground" : "accent_foreground";

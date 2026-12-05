@@ -38,7 +38,7 @@ async function AdmissionContent({ params }: PageProps) {
         style={{ borderRadius: "var(--radius)" }}
         className="bg-white border border-slate-200 p-6 shadow-2xs"
       >
-        <AdmissionForm schoolId={school.id} schoolName={school.name} />
+        <AdmissionForm schoolId={school.id} schoolName={school.name} schoolType={school.schoolType} />
       </div>
     </section>
   );

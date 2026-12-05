@@ -19,7 +19,8 @@ export default function SchoolsManager() {
   const [schools, setSchools] = useState<SchoolRow[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({
     name: "",
     slug: "",
@@ -39,7 +40,30 @@ export default function SchoolsManager() {
   }
 
   useEffect(() => {
-    loadSchools();
+    let active = true;
+    fetch("/api/super-admin/schools")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load schools");
+        return data;
+      })
+      .then((data) => {
+        if (active) setSchools(data.notices ?? []);
+        setError(null);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load schools",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleOnboard(e: React.FormEvent) {
@@ -238,55 +262,66 @@ export default function SchoolsManager() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {schools.map((school) => {
-              const liveUrl = school.customDomain
-                ? `https://${school.customDomain}`
-                : `http://${school.slug}.${ROOT_DOMAIN}`;
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
+                  Loading schools...
+                </td>
+              </tr>
+            ) : (
+              schools.map((school) => {
+                const liveUrl = school.customDomain
+                  ? `https://${school.customDomain}`
+                  : `http://${school.slug}.${ROOT_DOMAIN}`;
 
-              return (
-                <tr key={school.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-3 font-semibold text-slate-900">
-                    {school.name}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                      {school.schoolType}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <a
-                      href={liveUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-mono text-blue-600 hover:underline"
-                    >
-                      {school.customDomain || `${school.slug}.${ROOT_DOMAIN}`}
-                      <FiExternalLink />
-                    </a>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                        school.isActive
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-700"
-                      }`}
-                    >
-                      {school.isActive ? "Active" : "Suspended"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => handleToggleActive(school)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
-                    >
-                      <FiPower />
-                      {school.isActive ? "Suspend" : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+                return (
+                  <tr key={school.id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      {school.name}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                        {school.schoolType}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <a
+                        href={liveUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-mono text-blue-600 hover:underline"
+                      >
+                        {school.customDomain || `${school.slug}.${ROOT_DOMAIN}`}
+                        <FiExternalLink />
+                      </a>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                          school.isActive
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {school.isActive ? "Active" : "Suspended"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        onClick={() => handleToggleActive(school)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
+                      >
+                        <FiPower />
+                        {school.isActive ? "Suspend" : "Activate"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>

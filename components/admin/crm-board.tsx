@@ -55,6 +55,8 @@ export default function CrmBoard() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     studentName: "",
@@ -65,22 +67,56 @@ export default function CrmBoard() {
     nextFollowUpAt: "",
   });
 
-  async function loadData() {
-    const res = await fetch("/api/admin/enquiries");
-    if (res.ok) {
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/enquiries")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load data");
+        return data;
+      })
+      .then((data) => {
+        if (active) {
+          setLeads(data.leads ?? []);
+          setStages(
+            (data.stages ?? []).sort(
+              (a: Stage, b: Stage) => a.position - b.position,
+            ),
+          );
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load CRM data",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function refreshLeads() {
+    try {
+      const res = await fetch("/api/admin/enquiries");
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load data");
       setLeads(data.leads ?? []);
       setStages(
         (data.stages ?? []).sort(
           (a: Stage, b: Stage) => a.position - b.position,
         ),
       );
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load CRM data");
     }
   }
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const stageOptions = useMemo(
     () => stages.map((st) => ({ label: st.name, value: st.id })),
@@ -115,7 +151,6 @@ export default function CrmBoard() {
           : null,
       }),
     });
-
     setSubmitting(false);
     if (res.ok) {
       setForm({
@@ -127,7 +162,7 @@ export default function CrmBoard() {
         nextFollowUpAt: "",
       });
       setAddModalOpen(false);
-      loadData();
+      await refreshLeads();
     }
   }
 
@@ -145,8 +180,8 @@ export default function CrmBoard() {
       body: JSON.stringify({ id: leadId, ...payload }),
     });
     if (res.ok) {
-      await loadData();
       setTimelineKey((k) => k + 1);
+      await refreshLeads();
     }
   }
 
@@ -154,6 +189,11 @@ export default function CrmBoard() {
 
   return (
     <div className="space-y-5">
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+          {error}
+        </div>
+      )}
       {/* Top Toolbar: Search + Stage Filter + Add Lead */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
@@ -200,7 +240,16 @@ export default function CrmBoard() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {filteredLeads.length === 0 ? (
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
+                  Loading enquiries...
+                </td>
+              </tr>
+            ) : filteredLeads.length === 0 ? (
               <tr>
                 <td
                   colSpan={5}
@@ -389,7 +438,7 @@ export default function CrmBoard() {
         maxWidthClass="max-w-lg"
       >
         {activeLead && (
-          <EnquiryTimeline enquiryId={activeLead.id} refreshKey={timelineKey} />
+          <EnquiryTimeline key={activeLead.id} enquiryId={activeLead.id} refreshKey={timelineKey} />
         )}
       </Modal>
     </div>

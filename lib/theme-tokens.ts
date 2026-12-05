@@ -87,7 +87,7 @@ export function getReadableForeground(bgHex: string): "#FFFFFF" | "#0F172A" {
 
 // Darkens a hex color step-by-step until contrast against #FFFFFF >= targetRatio (default 4.5)
 export function autoFixContrastOnWhite(hex: string, targetRatio = 4.5): string {
-  let current = normalizeHex(hex);
+  const current = normalizeHex(hex);
   if (getContrastRatio(current, "#FFFFFF") >= targetRatio) {
     return current;
   }

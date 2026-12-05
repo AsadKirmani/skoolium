@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import { FiPlus, FiTrash2, FiExternalLink } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
-import { Input, Select, DateInput, Toggle } from "@/components/ui/form-controls";
+import {
+  Input,
+  Select,
+  DateInput,
+  Toggle,
+} from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
 
 interface Notice {
@@ -27,7 +32,8 @@ export default function NoticesManager() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const [form, setForm] = useState({
     title: "",
@@ -46,7 +52,30 @@ export default function NoticesManager() {
   }
 
   useEffect(() => {
-    loadNotices();
+    let active = true;
+    fetch("/api/admin/notices")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load notices");
+        return data;
+      })
+      .then((data) => {
+        if (active) setNotices(data.notices ?? []);
+        setError(null);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load notices",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleCreate(e: React.FormEvent) {
@@ -89,8 +118,8 @@ export default function NoticesManager() {
     if (res.ok) {
       setNotices((prev) =>
         prev.map((item) =>
-          item.id === notice.id ? { ...item, isPublished: nextState } : item
-        )
+          item.id === notice.id ? { ...item, isPublished: nextState } : item,
+        ),
       );
     }
   }
@@ -138,17 +167,32 @@ export default function NoticesManager() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {notices.length === 0 ? (
+            {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                  No notices published yet. Click &ldquo;New Notice&rdquo; to create one.
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
+                  Loading notices...
+                </td>
+              </tr>
+            ) : notices.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
+                  No notices published yet. Click &ldquo;New Notice&rdquo; to
+                  create one.
                 </td>
               </tr>
             ) : (
               notices.map((notice) => (
                 <tr key={notice.id} className="hover:bg-slate-50/60">
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">{notice.title}</p>
+                    <p className="font-semibold text-slate-900">
+                      {notice.title}
+                    </p>
                     {notice.attachmentUrl && (
                       <a
                         href={notice.attachmentUrl}
@@ -178,7 +222,9 @@ export default function NoticesManager() {
                   <td className="px-4 py-3">
                     <Toggle
                       checked={notice.isPublished}
-                      onChange={(checked) => handleTogglePublish(notice, checked)}
+                      onChange={(checked) =>
+                        handleTogglePublish(notice, checked)
+                      }
                       label={notice.isPublished ? "Live" : "Hidden"}
                     />
                   </td>
@@ -195,7 +241,7 @@ export default function NoticesManager() {
                                   window.open(
                                     notice.attachmentUrl!,
                                     "_blank",
-                                    "noopener,noreferrer"
+                                    "noopener,noreferrer",
                                   );
                                 },
                               },
@@ -244,7 +290,11 @@ export default function NoticesManager() {
           </>
         }
       >
-        <form id="add-notice-form" onSubmit={handleCreate} className="space-y-4">
+        <form
+          id="add-notice-form"
+          onSubmit={handleCreate}
+          className="space-y-4"
+        >
           {error && (
             <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
               {error}
@@ -277,7 +327,9 @@ export default function NoticesManager() {
           <Input
             label="PDF or Circular Link (Optional)"
             value={form.attachmentUrl}
-            onChange={(e) => setForm({ ...form, attachmentUrl: e.target.value })}
+            onChange={(e) =>
+              setForm({ ...form, attachmentUrl: e.target.value })
+            }
             placeholder="https://... or /docs/circular.pdf"
           />
 

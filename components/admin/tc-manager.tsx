@@ -23,7 +23,8 @@ export default function TcManager() {
   const [query, setQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const [form, setForm] = useState({
     tcNumber: "",
@@ -45,7 +46,30 @@ export default function TcManager() {
   }
 
   useEffect(() => {
-    loadRecords();
+    let active = true;
+    fetch("/api/admin/tc")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load records");
+        return data;
+      })
+      .then((data) => {
+        if (active) setRecords(data.records ?? []);
+        setError(null);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load records",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredRecords = useMemo(() => {
@@ -56,7 +80,7 @@ export default function TcManager() {
         r.tcNumber.toLowerCase().includes(q) ||
         r.admissionNo.toLowerCase().includes(q) ||
         r.studentName.toLowerCase().includes(q) ||
-        r.fatherName.toLowerCase().includes(q)
+        r.fatherName.toLowerCase().includes(q),
     );
   }, [records, query]);
 
@@ -103,8 +127,8 @@ export default function TcManager() {
     if (res.ok) {
       setRecords((prev) =>
         prev.map((item) =>
-          item.id === record.id ? { ...item, isVerified: nextVerified } : item
-        )
+          item.id === record.id ? { ...item, isVerified: nextVerified } : item,
+        ),
       );
     }
   }
@@ -125,6 +149,11 @@ export default function TcManager() {
 
   return (
     <div className="space-y-5">
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+          {error}
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative w-full sm:w-72">
           <Input
@@ -162,9 +191,21 @@ export default function TcManager() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {filteredRecords.length === 0 ? (
+            {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
+                  Loading records...
+                </td>
+              </tr>
+            ) : filteredRecords.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
                   No Transfer Certificate records found.
                 </td>
               </tr>
@@ -175,12 +216,18 @@ export default function TcManager() {
                     <p className="font-mono text-xs font-bold text-slate-900">
                       {rec.tcNumber}
                     </p>
-                    <p className="text-xs text-slate-500">Adm: {rec.admissionNo}</p>
+                    <p className="text-xs text-slate-500">
+                      Adm: {rec.admissionNo}
+                    </p>
                   </td>
 
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">{rec.studentName}</p>
-                    <p className="text-xs text-slate-500">S/o, D/o {rec.fatherName}</p>
+                    <p className="font-semibold text-slate-900">
+                      {rec.studentName}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      S/o, D/o {rec.fatherName}
+                    </p>
                   </td>
 
                   <td className="px-4 py-3 text-xs text-slate-700">
@@ -205,7 +252,11 @@ export default function TcManager() {
                                 label: "Open TC Document",
                                 icon: <FiExternalLink />,
                                 onClick: () => {
-                                  window.open(rec.fileUrl!, "_blank", "noopener,noreferrer");
+                                  window.open(
+                                    rec.fileUrl!,
+                                    "_blank",
+                                    "noopener,noreferrer",
+                                  );
                                 },
                               },
                             ]
@@ -242,24 +293,13 @@ export default function TcManager() {
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              form="add-tc-form"
-              loading={saving}
-            >
+            <Button type="submit" size="sm" form="add-tc-form" loading={saving}>
               Save TC Record
             </Button>
           </>
         }
       >
         <form id="add-tc-form" onSubmit={handleCreate} className="space-y-4">
-          {error && (
-            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-              {error}
-            </div>
-          )}
-
           <div className="grid sm:grid-cols-2 gap-4">
             <Input
               required
@@ -272,14 +312,18 @@ export default function TcManager() {
               required
               label="Admission Number"
               value={form.admissionNo}
-              onChange={(e) => setForm({ ...form, admissionNo: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, admissionNo: e.target.value })
+              }
               placeholder="ADM-101"
             />
             <Input
               required
               label="Student Name"
               value={form.studentName}
-              onChange={(e) => setForm({ ...form, studentName: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, studentName: e.target.value })
+              }
               placeholder="Riya Verma"
             />
             <Input
@@ -293,7 +337,9 @@ export default function TcManager() {
               required
               label="Class Last Studied"
               value={form.classLastStudied}
-              onChange={(e) => setForm({ ...form, classLastStudied: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, classLastStudied: e.target.value })
+              }
               placeholder="Class X"
             />
             <DateInput

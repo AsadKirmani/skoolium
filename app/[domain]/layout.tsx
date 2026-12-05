@@ -10,6 +10,10 @@ import {
   MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
+import {
+  PublicMobileNav,
+  type PublicNavLink,
+} from "@/components/public/mobile-nav";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -41,6 +45,26 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
   const cssVars = buildCssVariables(themeConfig?.tokens);
   const canShow = (mod: SchoolModuleKey) =>
     isModuleAllowedForType(schoolType, mod) && enabledModules[mod];
+  const navLinks: PublicNavLink[] = [
+    { href: "/", label: "Home" },
+    { href: "/#notices", label: "Notices" },
+    ...(canShow("programs")
+      ? [{ href: "/academics", label: MODULE_LABELS[schoolType].programs }]
+      : []),
+    ...(canShow("faculty")
+      ? [{ href: "/faculty", label: MODULE_LABELS[schoolType].faculty }]
+      : []),
+    ...(canShow("campusLife")
+      ? [{ href: "/campus", label: MODULE_LABELS[schoolType].campusLife }]
+      : []),
+    ...(canShow("achievements")
+      ? [{ href: "/#achievements", label: "Toppers" }]
+      : []),
+    { href: "/gallery", label: "Gallery" },
+    ...(canShow("admissionCrm")
+      ? [{ href: "/admission", label: "Admissions", isPrimary: true }]
+      : []),
+  ];
 
   return (
     <div
@@ -163,6 +187,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
               </Link>
             )}
           </nav>
+          <PublicMobileNav links={navLinks} />
         </div>
       </header>
 
