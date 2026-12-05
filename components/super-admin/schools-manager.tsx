@@ -48,7 +48,7 @@ export default function SchoolsManager() {
         return data;
       })
       .then((data) => {
-        if (active) setSchools(data.notices ?? []);
+        if (active) setSchools(data.schools ?? []);
         setError(null);
       })
       .catch((err) => {
