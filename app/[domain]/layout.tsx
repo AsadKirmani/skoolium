@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getSchoolByDomain } from "@/lib/tenant";
@@ -37,32 +38,40 @@ export async function generateMetadata({
 
 async function SchoolLayoutContent({ children, params }: LayoutProps) {
   const { domain } = await params;
-  const school = await getSchoolByDomain(domain);
+  const [school, headersList] = await Promise.all([
+    getSchoolByDomain(domain),
+    headers(),
+  ]);
 
   if (!school) notFound();
+
+  const basePath = headersList.get("x-tenant-prefix") ?? "";
+  const to = (path: string) =>
+    path === "/" ? basePath || "/" : `${basePath}${path}`;
 
   const { themeConfig, enabledModules, schoolType } = school;
   const cssVars = buildCssVariables(themeConfig?.tokens);
   const canShow = (mod: SchoolModuleKey) =>
     isModuleAllowedForType(schoolType, mod) && enabledModules[mod];
+
   const navLinks: PublicNavLink[] = [
-    { href: "/", label: "Home" },
-    { href: "/#notices", label: "Notices" },
+    { href: to("/"), label: "Home" },
+    { href: to("/#notices"), label: "Notices" },
     ...(canShow("programs")
-      ? [{ href: "/academics", label: MODULE_LABELS[schoolType].programs }]
+      ? [{ href: to("/academics"), label: MODULE_LABELS[schoolType].programs }]
       : []),
     ...(canShow("faculty")
-      ? [{ href: "/faculty", label: MODULE_LABELS[schoolType].faculty }]
+      ? [{ href: to("/faculty"), label: MODULE_LABELS[schoolType].faculty }]
       : []),
     ...(canShow("campusLife")
-      ? [{ href: "/campus", label: MODULE_LABELS[schoolType].campusLife }]
+      ? [{ href: to("/campus"), label: MODULE_LABELS[schoolType].campusLife }]
       : []),
     ...(canShow("achievements")
-      ? [{ href: "/#achievements", label: "Toppers" }]
+      ? [{ href: to("/#achievements"), label: "Toppers" }]
       : []),
-    { href: "/gallery", label: "Gallery" },
+    { href: to("/gallery"), label: "Gallery" },
     ...(canShow("admissionCrm")
-      ? [{ href: "/admission", label: "Admissions", isPrimary: true }]
+      ? [{ href: to("/admission"), label: "Admissions", isPrimary: true }]
       : []),
   ];
 
@@ -89,7 +98,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
           <div className="flex items-center gap-4">
             {canShow("tcVerification") && (
               <Link
-                href="/tc-verification"
+                href={to("/tc-verification")}
                 className="hover:underline underline-offset-2"
               >
                 TC Verification
@@ -97,7 +106,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
             )}
             {canShow("mandatoryDisclosure") && (
               <Link
-                href="/disclosure"
+                href={to("/disclosure")}
                 className="hover:underline underline-offset-2"
               >
                 Mandatory Disclosure
@@ -110,7 +119,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
       {/* Main Navbar */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-3">
+          <Link href={to("/")} className="flex items-center gap-3">
             {school.logoUrl ? (
               <img
                 src={school.logoUrl}
@@ -141,52 +150,32 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
-            <Link href="/" className="hover:opacity-80 transition">
-              Home
-            </Link>
-            <Link href="/#notices" className="hover:opacity-80 transition">
-              Notices
-            </Link>
-            {canShow("programs") && (
-              <Link href="/academics" className="hover:opacity-80 transition">
-                {MODULE_LABELS[schoolType].programs}
-              </Link>
-            )}
-            {canShow("faculty") && (
-              <Link href="/faculty" className="hover:opacity-80 transition">
-                {MODULE_LABELS[schoolType].faculty}
-              </Link>
-            )}
-            {canShow("campusLife") && (
-              <Link href="/campus" className="hover:opacity-80 transition">
-                {MODULE_LABELS[schoolType].campusLife}
-              </Link>
-            )}
-            {canShow("achievements") && (
-              <Link
-                href="/#achievements"
-                className="hover:opacity-80 transition"
-              >
-                Toppers
-              </Link>
-            )}
-            <Link href="/gallery" className="hover:opacity-80 transition">
-              Gallery
-            </Link>
-            {canShow("admissionCrm") && (
-              <Link
-                href="/admission"
-                style={{
-                  backgroundColor: "var(--primary)",
-                  color: "var(--primary-foreground)",
-                  borderRadius: "var(--radius)",
-                }}
-                className="px-4 py-2 text-xs font-bold uppercase tracking-wider hover:opacity-90 transition"
-              >
-                Admissions
-              </Link>
+            {navLinks.map((item) =>
+              item.isPrimary ? (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  style={{
+                    backgroundColor: "var(--primary)",
+                    color: "var(--primary-foreground)",
+                    borderRadius: "var(--radius)",
+                  }}
+                  className="px-4 py-2 text-xs font-bold uppercase tracking-wider hover:opacity-90 transition"
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="hover:opacity-80 transition"
+                >
+                  {item.label}
+                </Link>
+              ),
             )}
           </nav>
+
           <PublicMobileNav links={navLinks} />
         </div>
       </header>
