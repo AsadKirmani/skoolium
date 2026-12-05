@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { MandatoryDisclosureInfo } from "@/db/schema";
+import type { MandatoryDisclosureInfo } from "@/types/school";
 
 export function DisclosureInfoForm({
   initialInfo,

@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { createSession } from "@/lib/auth";
+import { db } from "@/prisma/db";
+import { createSession, type UserRole } from "@/lib/auth";
 import {
   getClientIp,
   checkLoginLockout,
@@ -62,11 +60,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1);
+  const user = await db.orm.public.Users
+    .where({ email })
+    .first();
 
   if (!user || !user.isActive) {
     recordLoginFailure(ip, email);
@@ -84,7 +80,7 @@ export async function POST(req: Request) {
   await createSession({
     userId: user.id,
     schoolId: user.schoolId,
-    role: user.role,
+    role: user.role as UserRole,
     name: user.name,
     email: user.email,
   });

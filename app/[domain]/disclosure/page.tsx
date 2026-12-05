@@ -1,12 +1,50 @@
 import { notFound } from "next/navigation";
-import { and, asc, eq, or } from "drizzle-orm";
 import { FiExternalLink, FiFileText } from "react-icons/fi";
-import { db } from "@/db";
-import { disclosureDocs, schools } from "@/db/schema";
+import { db } from "@/prisma/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Suspense } from "react";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
+}
+
+interface DisclosureInfo {
+  general?: {
+    affiliationNo?: string;
+    schoolCode?: string;
+    principalName?: string;
+    principalQualification?: string;
+  };
+  staff?: {
+    principalCount?: number;
+    totalTeachers?: number;
+    pgt?: number;
+    tgt?: number;
+    prt?: number;
+    teacherSectionRatio?: string;
+    specialEducator?: string;
+    counsellor?: string;
+  };
+  infrastructure?: {
+    campusAreaSqMtr?: string | number;
+    classroomsCount?: string | number;
+    labsCount?: string | number;
+    internetFacility?: boolean;
+    girlsToilets?: number;
+    boysToilets?: number;
+    inspectionVideoUrl?: string;
+  };
+  academics?: {
+    classXResults?: ResultRow[];
+    classXIIResults?: ResultRow[];
+  };
+}
+
+interface ResultRow {
+  year: string | number;
+  registered: string | number;
+  passed: string | number;
+  passPercentage: string | number;
 }
 
 async function DisclosureContent({
@@ -15,42 +53,43 @@ async function DisclosureContent({
   const { domain } = await params;
   const normalized = decodeURIComponent(domain).toLowerCase();
 
-  const [school] = await db
-    .select({
-      id: schools.id,
-      name: schools.name,
-      address: schools.address,
-      phone: schools.phone,
-      email: schools.email,
-      enabledModules: schools.enabledModules,
-      disclosureInfo: schools.disclosureInfo,
-    })
-    .from(schools)
-    .where(
+  const school = await db.orm.public.Schools
+    .select(
+      "id",
+      "name",
+      "address",
+      "phone",
+      "email",
+      "enabledModules",
+      "disclosureInfo"
+    )
+    .where((s) =>
       and(
-        eq(schools.isActive, true),
-        or(eq(schools.slug, normalized), eq(schools.customDomain, normalized))
+        s.isActive.eq(true),
+        or(s.slug.eq(normalized), s.customDomain.eq(normalized))
       )
     )
-    .limit(1);
+    .first();
 
-  if (!school || !school.enabledModules?.mandatoryDisclosure) {
+  if (
+    !school ||
+    typeof school.enabledModules !== "object" ||
+    school.enabledModules === null ||
+    !("mandatoryDisclosure" in school.enabledModules) ||
+    !school.enabledModules.mandatoryDisclosure
+  ) {
     notFound();
   }
 
-  const docs = await db
-    .select({
-      id: disclosureDocs.id,
-      code: disclosureDocs.code,
-      title: disclosureDocs.title,
-      fileUrl: disclosureDocs.fileUrl,
-      fileSizeLabel: disclosureDocs.fileSizeLabel,
-    })
-    .from(disclosureDocs)
-    .where(eq(disclosureDocs.schoolId, school.id))
-    .orderBy(asc(disclosureDocs.displayOrder), asc(disclosureDocs.code));
+  const docs = await db.orm.public.DisclosureDocs
+    .select("id", "code", "title", "fileUrl", "fileSizeLabel")
+    .where({ schoolId: school.id })
+    .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
+    .all();
 
-  const info = school.disclosureInfo ?? {};
+
+
+  const info = (school.disclosureInfo ?? {}) as DisclosureInfo;
   const general = info.general ?? {};
   const staff = info.staff ?? {};
   const infra = info.infrastructure ?? {};

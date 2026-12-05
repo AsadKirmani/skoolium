@@ -1,8 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { users, schools } from "@/db/schema";
+import { db } from "@/prisma/db"; // Apne prisma/db.ts ka sahi path check karein
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
@@ -60,29 +58,18 @@ export async function getSession(): Promise<SessionPayload | null> {
     const claims = payload as unknown as SessionPayload;
     if (!claims?.userId) return null;
 
-    // Live DB check: user active hai ya nahi
-    const [dbUser] = await db
-      .select({
-        id: users.id,
-        schoolId: users.schoolId,
-        role: users.role,
-        name: users.name,
-        email: users.email,
-        isActive: users.isActive,
-      })
-      .from(users)
-      .where(eq(users.id, claims.userId))
-      .limit(1);
+    // Live DB check: user active hai ya nahi (Prisma ORM 8)
+    const dbUser = await db.orm.public.Users
+      .where({ id: claims.userId })
+      .first();
 
     if (!dbUser || !dbUser.isActive) return null;
 
     // Agar school-scoped user hai toh school bhi active hona chahiye
     if (dbUser.schoolId) {
-      const [school] = await db
-        .select({ isActive: schools.isActive })
-        .from(schools)
-        .where(eq(schools.id, dbUser.schoolId))
-        .limit(1);
+      const school = await db.orm.public.Schools
+        .where({ id: dbUser.schoolId })
+        .first();
 
       if (!school || !school.isActive) return null;
     }
@@ -90,7 +77,7 @@ export async function getSession(): Promise<SessionPayload | null> {
     return {
       userId: dbUser.id,
       schoolId: dbUser.schoolId,
-      role: dbUser.role,
+      role: dbUser.role as UserRole,
       name: dbUser.name,
       email: dbUser.email,
     };

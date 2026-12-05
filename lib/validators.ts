@@ -3,12 +3,18 @@ import { z } from "zod";
 const hexColorSchema = z
   .string()
   .trim()
-  .regex(/^#[0-9a-fA-F]{6}$/, "Must be a valid 6-digit hex color (e.g. #112b4f)");
+  .regex(
+    /^#[0-9a-fA-F]{6}$/,
+    "Must be a valid 6-digit hex color (e.g. #112b4f)",
+  );
 
 const cssLengthSchema = z
   .string()
   .trim()
-  .regex(/^\d+(\.\d+)?(rem|px|em)$/, "Must be a valid CSS length like 1rem or 0.375rem");
+  .regex(
+    /^\d+(\.\d+)?(rem|px|em)$/,
+    "Must be a valid CSS length like 1rem or 0.375rem",
+  );
 
 const safeUrlOrPathSchema = z
   .string()
@@ -24,7 +30,7 @@ const safeUrlOrPathSchema = z
         return false;
       }
     },
-    { message: "Must be a valid http(s) URL or relative /path" }
+    { message: "Must be a valid http(s) URL or relative /path" },
   );
 
 // ==========================================
@@ -42,9 +48,11 @@ export const themeTokensSchema = z
   })
   .strict();
 
+export const schoolTypeSchema = z.enum(["preschool", "k12", "college"]);
+
 export const themeConfigSchema = z
   .object({
-    school_type: z.enum(["preschool", "k12", "college"]),
+    school_type: schoolTypeSchema.optional(),
     preset_id: z.string().trim().min(1).max(60),
     tokens: themeTokensSchema,
   })
@@ -167,7 +175,11 @@ export const publicEnquirySchema = z
   .object({
     schoolId: z.string().uuid("Invalid school reference"),
     studentName: z.string().trim().min(2, "Student name is required").max(100),
-    parentName: z.string().trim().min(2, "Parent/Guardian name is required").max(100),
+    parentName: z
+      .string()
+      .trim()
+      .min(2, "Parent/Guardian name is required")
+      .max(100),
     phone: z
       .string()
       .trim()
@@ -178,13 +190,13 @@ export const publicEnquirySchema = z
   })
   .strict();
 
-  const safeFileUrl = z
+const safeFileUrl = z
   .string()
   .trim()
   .min(1, "Document URL is required")
   .refine(
     (val) => val.startsWith("https://") || val.startsWith("/"),
-    "URL must start with https:// or /"
+    "URL must start with https:// or /",
   );
 
 export const createDisclosureDocSchema = z.object({
@@ -195,9 +207,11 @@ export const createDisclosureDocSchema = z.object({
   displayOrder: z.coerce.number().int().min(0).max(999).default(0),
 });
 
-export const updateDisclosureDocSchema = createDisclosureDocSchema.partial().extend({
-  id: z.string().uuid("Invalid document ID"),
-});
+export const updateDisclosureDocSchema = createDisclosureDocSchema
+  .partial()
+  .extend({
+    id: z.string().uuid("Invalid document ID"),
+  });
 const resultRowSchema = z.object({
   year: z.string().trim().min(4).max(10),
   registered: z.coerce.number().int().min(0),

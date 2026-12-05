@@ -8,7 +8,7 @@ import {
   getReadableForeground,
   type TenantThemeConfig,
 } from "@/lib/theme-tokens";
-import type { EnabledModules, SchoolTimings } from "@/db/schema";
+import type { EnabledModules, SchoolTimings } from "@/types/school";
 import { Button } from "../ui/button";
 import { Tabs } from "../ui/tabs";
 

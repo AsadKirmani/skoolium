@@ -1,6 +1,6 @@
 export type SchoolType = "preschool" | "k12" | "college";
 
-export interface ThemeTokens {
+export type ThemeTokens = {
   primary: string;
   primary_foreground: string;
   accent: string;
@@ -9,7 +9,7 @@ export interface ThemeTokens {
   font_heading: string;
 }
 
-export interface TenantThemeConfig {
+export type TenantThemeConfig = {
   school_type: SchoolType;
   preset_id: string;
   tokens: ThemeTokens;

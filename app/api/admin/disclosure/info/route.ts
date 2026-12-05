@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { schools } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { disclosureInfoSchema } from "@/lib/validators";
 
@@ -23,11 +21,10 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [school] = await db
-    .select({ disclosureInfo: schools.disclosureInfo })
-    .from(schools)
-    .where(eq(schools.id, schoolId))
-    .limit(1);
+  const school = await db.orm.public.Schools
+    .select("disclosureInfo")
+    .where({ id: schoolId })
+    .first();
 
   return NextResponse.json({ info: school?.disclosureInfo ?? {} });
 }
@@ -51,11 +48,9 @@ export async function PUT(req: Request) {
     );
   }
 
-  const [updated] = await db
-    .update(schools)
-    .set({ disclosureInfo: parsed.data })
-    .where(eq(schools.id, schoolId))
-    .returning({ disclosureInfo: schools.disclosureInfo });
+  const updated = await db.orm.public.Schools
+    .where({ id: schoolId })
+    .update({ disclosureInfo: parsed.data });
 
   if (!updated) {
     return NextResponse.json({ error: "School not found" }, { status: 404 });

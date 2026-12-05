@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { achievements } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 
 const safeUrlSchema = z
@@ -39,11 +37,10 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const items = await db
-    .select()
-    .from(achievements)
-    .where(eq(achievements.schoolId, auth.session.schoolId!))
-    .orderBy(asc(achievements.displayOrder), desc(achievements.createdAt));
+  const items = await db.orm.public.Achievements
+    .where({ schoolId: auth.session.schoolId! })
+    .orderBy([(a) => a.displayOrder.asc(), (a) => a.createdAt.desc()])
+    .all();
 
   return NextResponse.json({ achievements: items });
 }
@@ -64,19 +61,16 @@ export async function POST(req: Request) {
     );
   }
 
-  const [created] = await db
-    .insert(achievements)
-    .values({
-      schoolId: auth.session.schoolId!,
-      groupLabel: parsed.data.groupLabel,
-      session: parsed.data.session,
-      studentName: parsed.data.studentName,
-      scoreOrTitle: parsed.data.scoreOrTitle,
-      rankBadge: parsed.data.rankBadge || null,
-      imageUrl: parsed.data.imageUrl ?? null,
-      displayOrder: parsed.data.displayOrder,
-    })
-    .returning();
+  const created = await db.orm.public.Achievements.create({
+    schoolId: auth.session.schoolId!,
+    groupLabel: parsed.data.groupLabel,
+    session: parsed.data.session,
+    studentName: parsed.data.studentName,
+    scoreOrTitle: parsed.data.scoreOrTitle,
+    rankBadge: parsed.data.rankBadge || null,
+    imageUrl: parsed.data.imageUrl ?? null,
+    displayOrder: parsed.data.displayOrder,
+  });
 
   return NextResponse.json({ achievement: created }, { status: 201 });
 }
@@ -98,16 +92,12 @@ export async function PATCH(req: Request) {
   }
 
   const { id, ...updates } = parsed.data;
-  const [updated] = await db
-    .update(achievements)
-    .set(updates)
-    .where(
-      and(
-        eq(achievements.id, id),
-        eq(achievements.schoolId, auth.session.schoolId!)
-      )
-    )
-    .returning();
+  const updated = await db.orm.public.Achievements
+    .where({
+      id,
+      schoolId: auth.session.schoolId!,
+    })
+    .update(updates);
 
   if (!updated) {
     return NextResponse.json(
@@ -134,15 +124,12 @@ export async function DELETE(req: Request) {
     );
   }
 
-  const [deleted] = await db
-    .delete(achievements)
-    .where(
-      and(
-        eq(achievements.id, id),
-        eq(achievements.schoolId, auth.session.schoolId!)
-      )
-    )
-    .returning({ id: achievements.id });
+  const deleted = await db.orm.public.Achievements
+    .where({
+      id,
+      schoolId: auth.session.schoolId!,
+    })
+    .delete();
 
   if (!deleted) {
     return NextResponse.json(

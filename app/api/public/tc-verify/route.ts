@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { schools, tcRecords } from "@/db/schema";
+import { db } from "@/prisma/db";
+import { and } from "@prisma/orm-postgres/orm-client";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 
 const tcVerifyQuerySchema = z.object({
@@ -51,38 +50,37 @@ export async function GET(req: Request) {
 
   const { schoolId, tcNumber, admissionNo } = parsed.data;
 
-  const [school] = await db
-    .select({ id: schools.id, enabledModules: schools.enabledModules })
-    .from(schools)
-    .where(and(eq(schools.id, schoolId), eq(schools.isActive, true)))
-    .limit(1);
+  const school = await db.orm.public.Schools
+    .select("id", "enabledModules")
+    .where({ id: schoolId, isActive: true })
+    .first();
 
-  if (!school || !school.enabledModules.tcVerification) {
+  const enabledModules = school?.enabledModules as { tcVerification?: boolean } | null;
+  if (!school || !enabledModules?.tcVerification) {
     return NextResponse.json(
       { error: "TC verification is currently unavailable for this school" },
       { status: 403 }
     );
   }
 
-  const [record] = await db
-    .select({
-      tcNumber: tcRecords.tcNumber,
-      studentName: tcRecords.studentName,
-      classLastStudied: tcRecords.classLastStudied,
-      issueDate: tcRecords.issueDate,
-      fileUrl: tcRecords.fileUrl,
-      isVerified: tcRecords.isVerified,
-    })
-    .from(tcRecords)
-    .where(
+  const record = await db.orm.public.TcRecords
+    .select(
+      "tcNumber",
+      "studentName",
+      "classLastStudied",
+      "issueDate",
+      "fileUrl",
+      "isVerified"
+    )
+    .where((t) =>
       and(
-        eq(tcRecords.schoolId, school.id),
-        eq(tcRecords.isVerified, true),
-        sql`lower(${tcRecords.tcNumber}) = lower(${tcNumber})`,
-        sql`lower(${tcRecords.admissionNo}) = lower(${admissionNo})`
+        t.schoolId.eq(school.id),
+        t.isVerified.eq(true),
+        t.tcNumber.ilike(tcNumber),
+        t.admissionNo.ilike(admissionNo)
       )
     )
-    .limit(1);
+    .first();
 
   if (!record) {
     return NextResponse.json(

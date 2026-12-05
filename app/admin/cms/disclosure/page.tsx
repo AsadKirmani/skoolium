@@ -1,10 +1,9 @@
 import { redirect } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { disclosureDocs, schools } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { DisclosureInfoForm } from "@/components/admin/DisclosureInfoForm";
 import { DisclosureManager } from "@/components/admin/disclosure-manager";
+import type { MandatoryDisclosureInfo } from "@/types/school";
 
 export default async function DisclosurePage() {
   const session = await getSession();
@@ -17,26 +16,21 @@ export default async function DisclosurePage() {
     redirect("/admin");
   }
 
-  const [[school], docs] = await Promise.all([
-    db
-      .select({
-        disclosureInfo: schools.disclosureInfo,
-      })
-      .from(schools)
-      .where(eq(schools.id, session.schoolId))
-      .limit(1),
-    db
-      .select({
-        id: disclosureDocs.id,
-        code: disclosureDocs.code,
-        title: disclosureDocs.title,
-        fileUrl: disclosureDocs.fileUrl,
-        fileSizeLabel: disclosureDocs.fileSizeLabel,
-        displayOrder: disclosureDocs.displayOrder,
-      })
-      .from(disclosureDocs)
-      .where(eq(disclosureDocs.schoolId, session.schoolId))
-      .orderBy(asc(disclosureDocs.displayOrder), asc(disclosureDocs.code)),
+  const [school, docs] = await Promise.all([
+    db.orm.public.Schools.select("disclosureInfo")
+      .where({ id: session.schoolId })
+      .first(),
+    db.orm.public.DisclosureDocs.select(
+      "id",
+      "code",
+      "title",
+      "fileUrl",
+      "fileSizeLabel",
+      "displayOrder",
+    )
+      .where({ schoolId: session.schoolId })
+      .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
+      .all(),
   ]);
 
   const isAdmin = session.role === "school_admin";
@@ -48,7 +42,8 @@ export default async function DisclosurePage() {
           Mandatory Disclosure
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Manage statutory school details, staff counts, infrastructure, and official PDF documents.
+          Manage statutory school details, staff counts, infrastructure, and
+          official PDF documents.
         </p>
       </div>
 
@@ -59,7 +54,8 @@ export default async function DisclosurePage() {
             B. Documents &amp; Information (PDFs)
           </h2>
           <p className="text-xs text-slate-500">
-            Affiliation certificates, NOCs, fee structure, and academic calendar.
+            Affiliation certificates, NOCs, fee structure, and academic
+            calendar.
           </p>
         </div>
         <DisclosureManager initialDocs={docs} canDelete={isAdmin} />
@@ -79,7 +75,11 @@ export default async function DisclosurePage() {
               : "View-only for clerks. Only a school admin can save changes here."}
           </p>
         </div>
-        <DisclosureInfoForm initialInfo={school?.disclosureInfo ?? {}} />
+        <DisclosureInfoForm
+          initialInfo={
+            (school?.disclosureInfo ?? {}) as MandatoryDisclosureInfo
+          }
+        />
       </section>
     </div>
   );

@@ -1,9 +1,7 @@
 import { Suspense } from "react";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { schools } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
-import { buildCssVariables } from "@/lib/theme-tokens";
+import { buildCssVariables, type TenantThemeConfig } from "@/lib/theme-tokens";
 import AdminSidebar from "@/components/admin/sidebar";
 
 async function AdminShell({ children }: { children: React.ReactNode }) {
@@ -17,21 +15,17 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
   let schoolName = "School Admin";
 
   if (session.schoolId) {
-    const [school] = await db
-      .select({
-        name: schools.name,
-        themeConfig: schools.themeConfig,
-      })
-      .from(schools)
-      .where(eq(schools.id, session.schoolId))
-      .limit(1);
+    const school = await db.orm.public.Schools.select("name", "themeConfig")
+      .where({ id: session.schoolId })
+      .first();
 
     if (school?.name) {
       schoolName = school.name;
     }
 
-    if (school?.themeConfig?.tokens) {
-      cssVars = buildCssVariables(school.themeConfig.tokens);
+    const themeConfig = school?.themeConfig as TenantThemeConfig | null;
+    if (themeConfig?.tokens) {
+      cssVars = buildCssVariables(themeConfig.tokens);
     }
   }
 

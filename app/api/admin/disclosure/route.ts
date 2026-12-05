@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { disclosureDocs } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import {
   createDisclosureDocSchema,
@@ -26,11 +24,10 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const docs = await db
-    .select()
-    .from(disclosureDocs)
-    .where(eq(disclosureDocs.schoolId, schoolId))
-    .orderBy(asc(disclosureDocs.displayOrder), asc(disclosureDocs.code));
+  const docs = await db.orm.public.DisclosureDocs
+    .where({ schoolId })
+    .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
+    .all();
 
   return NextResponse.json({ docs });
 }
@@ -51,17 +48,14 @@ export async function POST(req: Request) {
     );
   }
 
-  const [created] = await db
-    .insert(disclosureDocs)
-    .values({
-      schoolId,
-      code: parsed.data.code,
-      title: parsed.data.title,
-      fileUrl: parsed.data.fileUrl,
-      fileSizeLabel: parsed.data.fileSizeLabel ?? null,
-      displayOrder: parsed.data.displayOrder,
-    })
-    .returning();
+  const created = await db.orm.public.DisclosureDocs.create({
+    schoolId,
+    code: parsed.data.code,
+    title: parsed.data.title,
+    fileUrl: parsed.data.fileUrl,
+    fileSizeLabel: parsed.data.fileSizeLabel ?? null,
+    displayOrder: parsed.data.displayOrder,
+  });
 
   return NextResponse.json({ doc: created }, { status: 201 });
 }
@@ -86,11 +80,9 @@ export async function PATCH(req: Request) {
   }
 
   const { id, ...updates } = parsed.data;
-  const [updated] = await db
-    .update(disclosureDocs)
-    .set(updates)
-    .where(and(eq(disclosureDocs.id, id), eq(disclosureDocs.schoolId, schoolId)))
-    .returning();
+  const updated = await db.orm.public.DisclosureDocs
+    .where({ id, schoolId })
+    .update(updates);
 
   if (!updated) {
     return NextResponse.json({ error: "Document not found" }, { status: 404 });
@@ -115,10 +107,9 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Document ID is required" }, { status: 400 });
   }
 
-  const [deleted] = await db
-    .delete(disclosureDocs)
-    .where(and(eq(disclosureDocs.id, id), eq(disclosureDocs.schoolId, schoolId)))
-    .returning({ id: disclosureDocs.id });
+  const deleted = await db.orm.public.DisclosureDocs
+    .where({ id, schoolId })
+    .delete();
 
   if (!deleted) {
     return NextResponse.json({ error: "Document not found" }, { status: 404 });

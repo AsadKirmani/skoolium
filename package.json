@@ -7,19 +7,27 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio",
-    "db:seed": "tsx --env-file=.env.local db/seed.ts"
+    "db:push": "prisma contract emit && prisma db push",
+    "db:migrate": "prisma migration plan && prisma db migrate && prisma contract emit",
+    "db:studio": "prisma studio",
+    "db:seed": "tsx --env-file=.env.local prisma/seed.ts"
   },
   "dependencies": {
+    "@prisma/orm-family-sql": "^8.0.0-rc.28",
+    "@prisma/orm-framework": "^8.0.0-rc.28",
+    "@prisma/orm-postgres": "^8.0.0-rc.28",
+    "@prisma/orm-target-postgres": "^8.0.0-rc.28",
+    "@prisma/orm-toolchain": "^8.0.0-rc.28",
+    "@types/pg": "^8.23.1",
     "bcryptjs": "^3.0.3",
-    "drizzle-orm": "^0.45.4",
     "jose": "^6.2.19",
     "next": "16.5.0",
+    "pg": "^8.23.1",
     "postgres": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
+    "temporal-polyfill": "^1.0.9",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -29,9 +37,9 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^18.0.10",
-    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "prisma": "^8.0.0-rc.40",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"

@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { admissionEnquiries, enquiryLogs, users } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 
 const createLogSchema = z
@@ -29,23 +27,20 @@ interface RouteContext {
 
 //   const schoolId = auth.session.schoolId!;
 
-//   const logs = await db
-//     .select({
-//       id: enquiryLogs.id,
-//       action: enquiryLogs.action,
-//       remark: enquiryLogs.remark,
-//       createdAt: enquiryLogs.createdAt,
-//       actorName: users.name,
-//     })
-//     .from(enquiryLogs)
-//     .leftJoin(users, eq(enquiryLogs.userId, users.id))
-//     .where(
-//       and(
-//         eq(enquiryLogs.enquiryId, enquiryId),
-//         eq(enquiryLogs.schoolId, schoolId),
-//       ),
-//     )
-//     .orderBy(desc(enquiryLogs.createdAt));
+//   const rawLogs = await db.orm.public.EnquiryLogs
+//     .select("id", "action", "remark", "createdAt")
+//     .include({ user: (u) => u.select("name") })
+//     .where({ enquiryId, schoolId })
+//     .orderBy((l) => l.createdAt.desc())
+//     .all();
+
+//   const logs = rawLogs.map((l) => ({
+//     id: l.id,
+//     action: l.action,
+//     remark: l.remark,
+//     createdAt: l.createdAt,
+//     actorName: l.user?.name ?? null,
+//   }));
 
 //   return NextResponse.json({ logs });
 // }
@@ -72,31 +67,22 @@ export async function POST(req: Request, context: RouteContext) {
   const schoolId = auth.session.schoolId!;
   const userId = auth.session.userId;
 
-  const [enquiry] = await db
-    .select({ id: admissionEnquiries.id })
-    .from(admissionEnquiries)
-    .where(
-      and(
-        eq(admissionEnquiries.id, enquiryId),
-        eq(admissionEnquiries.schoolId, schoolId),
-      ),
-    )
-    .limit(1);
+  const enquiry = await db.orm.public.AdmissionEnquiries
+    .select("id")
+    .where({ id: enquiryId, schoolId })
+    .first();
 
   if (!enquiry) {
     return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
   }
 
-  const [created] = await db
-    .insert(enquiryLogs)
-    .values({
-      schoolId,
-      enquiryId,
-      userId,
-      action: parsed.data.action,
-      remark: parsed.data.remark,
-    })
-    .returning();
+  const created = await db.orm.public.EnquiryLogs.create({
+    schoolId,
+    enquiryId,
+    userId,
+    action: parsed.data.action,
+    remark: parsed.data.remark,
+  });
 
   return NextResponse.json(
     {

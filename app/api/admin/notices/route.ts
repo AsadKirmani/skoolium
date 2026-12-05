@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, and, desc } from "drizzle-orm";
-import { db } from "@/db";
-import { notices } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 import {
   createNoticeSchema,
@@ -15,11 +13,10 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const rows = await db
-    .select()
-    .from(notices)
-    .where(eq(notices.schoolId, auth.session.schoolId!))
-    .orderBy(desc(notices.createdAt));
+  const rows = await db.orm.public.Notices
+    .where({ schoolId: auth.session.schoolId! })
+    .orderBy((n) => n.createdAt.desc())
+    .all();
 
   return NextResponse.json({ notices: rows });
 }
@@ -38,17 +35,14 @@ export async function POST(req: Request) {
     );
   }
 
-  const [created] = await db
-    .insert(notices)
-    .values({
-      schoolId: auth.session.schoolId!,
-      title: parsed.data.title,
-      category: parsed.data.category,
-      noticeDate: parsed.data.noticeDate,
-      attachmentUrl: parsed.data.attachmentUrl ? parsed.data.attachmentUrl : null,
-      isPublished: parsed.data.isPublished,
-    })
-    .returning();
+  const created = await db.orm.public.Notices.create({
+    schoolId: auth.session.schoolId!,
+    title: parsed.data.title,
+    category: parsed.data.category,
+    noticeDate: parsed.data.noticeDate,
+    attachmentUrl: parsed.data.attachmentUrl ? parsed.data.attachmentUrl : null,
+    isPublished: parsed.data.isPublished,
+  });
 
   return NextResponse.json(created, { status: 201 });
 }
@@ -67,16 +61,12 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const [updated] = await db
-    .update(notices)
-    .set({ isPublished: parsed.data.isPublished })
-    .where(
-      and(
-        eq(notices.id, parsed.data.id),
-        eq(notices.schoolId, auth.session.schoolId!)
-      )
-    )
-    .returning();
+  const updated = await db.orm.public.Notices
+    .where({
+      id: parsed.data.id,
+      schoolId: auth.session.schoolId!,
+    })
+    .update({ isPublished: parsed.data.isPublished });
 
   if (!updated) {
     return NextResponse.json({ error: "Notice not found" }, { status: 404 });
@@ -96,9 +86,12 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Invalid notice ID" }, { status: 400 });
   }
 
-  await db
-    .delete(notices)
-    .where(and(eq(notices.id, parsed.data.id), eq(notices.schoolId, auth.session.schoolId!)));
+  await db.orm.public.Notices
+    .where({
+      id: parsed.data.id,
+      schoolId: auth.session.schoolId!,
+    })
+    .delete();
 
   return NextResponse.json({ ok: true });
 }

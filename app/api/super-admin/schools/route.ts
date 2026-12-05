@@ -1,15 +1,8 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import {
-  schools,
-  users,
-  crmStages,
-  type SchoolType,
-  type TenantThemeConfig,
-} from "@/db/schema";
+import { db } from "@/prisma/db";
+import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens"; // Apne types ka sahi path check karein
 import { getSession } from "@/lib/auth";
 
 const RESERVED_SLUGS = new Set([
@@ -139,10 +132,9 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const allSchools = await db
-    .select()
-    .from(schools)
-    .orderBy(desc(schools.createdAt));
+  const allSchools = await db.orm.public.Schools
+    .orderBy((s) => s.createdAt.desc())
+    .all();
 
   return NextResponse.json({ schools: allSchools });
 }
@@ -180,26 +172,24 @@ export async function POST(req: Request) {
     const isPreschool = schoolType === "preschool";
 
     const createdSchool = await db.transaction(async (tx) => {
-      const [school] = await tx
-        .insert(schools)
-        .values({
-          name,
-          slug,
-          customDomain,
-          marqueeText: `Admissions Open for Session 2026–27 at ${name}`,
-          themeConfig,
-          enabledModules: {
-            marquee: true,
-            achievements: !isPreschool,
-            mandatoryDisclosure: !isPreschool,
-            tcVerification: !isPreschool,
-            videoGallery: !isPreschool,
-            admissionCrm: true,
-          },
-        })
-        .returning();
+      const school = await tx.orm.public.Schools.create({
+        name,
+        slug,
+        customDomain,
+        schoolType,
+        marqueeText: `Admissions Open for Session 2026–27 at ${name}`,
+        themeConfig,
+        enabledModules: {
+          marquee: true,
+          achievements: !isPreschool,
+          mandatoryDisclosure: !isPreschool,
+          tcVerification: !isPreschool,
+          videoGallery: !isPreschool,
+          admissionCrm: true,
+        },
+      });
 
-      await tx.insert(users).values({
+      await tx.orm.public.Users.create({
         schoolId: school.id,
         name: adminName,
         email: adminEmail,
@@ -207,20 +197,21 @@ export async function POST(req: Request) {
         role: "school_admin",
       });
 
-      await tx.insert(crmStages).values(
+            await tx.orm.public.CrmStages.createAll(
         DEFAULT_STAGES.map((stage) => ({
           ...stage,
           schoolId: school.id,
         })),
       );
 
+
       return school;
     });
 
     return NextResponse.json({ school: createdSchool }, { status: 201 });
   } catch (err: unknown) {
-    const pgError = err as { code?: string };
-    if (pgError?.code === "23505") {
+    const pgError = err as { code?: string; cause?: { code?: string } };
+    if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
         { error: "Slug, custom domain, or admin email already exists" },
         { status: 409 },
@@ -250,11 +241,9 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const [updated] = await db
-    .update(schools)
-    .set({ isActive: parsed.data.isActive })
-    .where(eq(schools.id, parsed.data.id))
-    .returning();
+  const updated = await db.orm.public.Schools
+    .where({ id: parsed.data.id })
+    .update({ isActive: parsed.data.isActive });
 
   if (!updated) {
     return NextResponse.json({ error: "School not found" }, { status: 404 });

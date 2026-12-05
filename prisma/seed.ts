@@ -1,7 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { db } from "./index";
-import { schools, users, crmStages, notices } from "./schema";
+import { db } from "@/prisma/db";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to seed demo data in production.");
@@ -21,23 +20,31 @@ async function seed() {
   const passwordHash = await bcrypt.hash(bootstrapPassword, 12);
 
   // 1. Platform Super Admin
-  await db
-    .insert(users)
-    .values({
+  const existingSuperAdmin = await db.orm.public.Users
+    .select("id")
+    .where({ email: "superadmin@schoolcms.in" })
+    .first();
+
+  if (!existingSuperAdmin) {
+    await db.orm.public.Users.create({
       schoolId: null,
       name: "Platform Super Admin",
       email: "superadmin@schoolcms.in",
       passwordHash,
       role: "super_admin",
-    })
-    .onConflictDoNothing();
+    });
+  }
 
   // 2. K-12 School Tenant
-  const [k12School] = await db
-    .insert(schools)
-    .values({
+  let k12School = await db.orm.public.Schools
+    .where({ slug: "greenvalley" })
+    .first();
+
+  if (!k12School) {
+    k12School = await db.orm.public.Schools.create({
       name: "Green Valley Public School",
       slug: "greenvalley",
+      schoolType: "k12",
       phone: "+91 98765 43210",
       email: "info@greenvalley.in",
       whatsapp: "919876543210",
@@ -67,28 +74,21 @@ async function seed() {
         videoGallery: true,
         admissionCrm: true,
       },
-    })
-    .onConflictDoNothing()
-    .returning();
+    });
 
-  if (k12School) {
-    await db
-      .insert(users)
-      .values({
-        schoolId: k12School.id,
-        name: "Green Valley Admin",
-        email: "admin@greenvalley.in",
-        passwordHash,
-        role: "school_admin",
-      })
-      .onConflictDoNothing();
+    await db.orm.public.Users.create({
+      schoolId: k12School.id,
+      name: "Green Valley Admin",
+      email: "admin@greenvalley.in",
+      passwordHash,
+      role: "school_admin",
+    });
 
-    await db
-      .insert(crmStages)
-      .values(DEFAULT_STAGES.map((s) => ({ ...s, schoolId: k12School.id })))
-      .onConflictDoNothing();
+    await db.orm.public.CrmStages.createAll(
+      DEFAULT_STAGES.map((s) => ({ ...s, schoolId: k12School!.id }))
+    );
 
-    await db.insert(notices).values({
+    await db.orm.public.Notices.create({
       schoolId: k12School.id,
       title: "Admission Enquiry Desk Open for 2026–27 Session",
       category: "Admissions",
@@ -98,11 +98,15 @@ async function seed() {
   }
 
   // 3. Preschool Tenant
-  const [preSchool] = await db
-    .insert(schools)
-    .values({
+  let preSchool = await db.orm.public.Schools
+    .where({ slug: "littlebuds" })
+    .first();
+
+  if (!preSchool) {
+    preSchool = await db.orm.public.Schools.create({
       name: "Little Buds Preschool",
       slug: "littlebuds",
+      schoolType: "preschool",
       phone: "+91 98111 22233",
       email: "hello@littlebuds.in",
       whatsapp: "919811122233",
@@ -132,26 +136,19 @@ async function seed() {
         videoGallery: false,
         admissionCrm: true,
       },
-    })
-    .onConflictDoNothing()
-    .returning();
+    });
 
-  if (preSchool) {
-    await db
-      .insert(users)
-      .values({
-        schoolId: preSchool.id,
-        name: "Little Buds Admin",
-        email: "admin@littlebuds.in",
-        passwordHash,
-        role: "school_admin",
-      })
-      .onConflictDoNothing();
+    await db.orm.public.Users.create({
+      schoolId: preSchool.id,
+      name: "Little Buds Admin",
+      email: "admin@littlebuds.in",
+      passwordHash,
+      role: "school_admin",
+    });
 
-    await db
-      .insert(crmStages)
-      .values(DEFAULT_STAGES.map((s) => ({ ...s, schoolId: preSchool.id })))
-      .onConflictDoNothing();
+    await db.orm.public.CrmStages.createAll(
+      DEFAULT_STAGES.map((s) => ({ ...s, schoolId: preSchool!.id }))
+    );
   }
 
   console.log("Seed completed.");

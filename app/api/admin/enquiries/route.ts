@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { admissionEnquiries, crmStages, enquiryLogs } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 
 const followUpDateSchema = z
@@ -58,18 +56,16 @@ export async function GET() {
   const schoolId = auth.session.schoolId!;
 
   const [leads, stages, logs] = await Promise.all([
-    db
-      .select()
-      .from(admissionEnquiries)
-      .where(eq(admissionEnquiries.schoolId, schoolId))
-      .orderBy(desc(admissionEnquiries.createdAt)),
-    db.select().from(crmStages).where(eq(crmStages.schoolId, schoolId)),
-    db
-      .select()
-      .from(enquiryLogs)
-      .where(eq(enquiryLogs.schoolId, schoolId))
-      .orderBy(desc(enquiryLogs.createdAt))
-      .limit(100),
+    db.orm.public.AdmissionEnquiries
+      .where({ schoolId })
+      .orderBy((e) => e.createdAt.desc())
+      .all(),
+    db.orm.public.CrmStages.where({ schoolId }).all(),
+    db.orm.public.EnquiryLogs
+      .where({ schoolId })
+      .orderBy((l) => l.createdAt.desc())
+      .limit(100)
+      .all(),
   ]);
 
   return NextResponse.json({ leads, stages, logs });
@@ -96,13 +92,10 @@ export async function POST(req: Request) {
   // Verify stageId belongs to this school or fallback to position 1
   let validStageId: string | null = null;
   if (data.stageId) {
-    const [st] = await db
-      .select({ id: crmStages.id })
-      .from(crmStages)
-      .where(
-        and(eq(crmStages.id, data.stageId), eq(crmStages.schoolId, schoolId)),
-      )
-      .limit(1);
+    const st = await db.orm.public.CrmStages
+      .select("id")
+      .where({ id: data.stageId, schoolId })
+      .first();
     if (!st) {
       return NextResponse.json(
         { error: "Invalid pipeline stage" },
@@ -111,31 +104,27 @@ export async function POST(req: Request) {
     }
     validStageId = st.id;
   } else {
-    const [firstStage] = await db
-      .select({ id: crmStages.id })
-      .from(crmStages)
-      .where(and(eq(crmStages.schoolId, schoolId), eq(crmStages.position, 1)))
-      .limit(1);
+    const firstStage = await db.orm.public.CrmStages
+      .select("id")
+      .where({ schoolId, position: 1 })
+      .first();
     validStageId = firstStage?.id ?? null;
   }
 
   const created = await db.transaction(async (tx) => {
-    const [lead] = await tx
-      .insert(admissionEnquiries)
-      .values({
-        schoolId,
-        studentName: data.studentName,
-        parentName: data.parentName,
-        phone: data.phone,
-        classApplyingFor: data.classApplyingFor,
-        source: data.source,
-        stageId: validStageId,
-        nextFollowUpAt: data.nextFollowUpAt,
-        notes: data.notes ?? null,
-      })
-      .returning();
+    const lead = await tx.orm.public.AdmissionEnquiries.create({
+      schoolId,
+      studentName: data.studentName,
+      parentName: data.parentName,
+      phone: data.phone,
+      classApplyingFor: data.classApplyingFor,
+      source: data.source,
+      stageId: validStageId,
+      nextFollowUpAt: data.nextFollowUpAt,
+      notes: data.notes ?? null,
+    });
 
-    await tx.insert(enquiryLogs).values({
+    await tx.orm.public.EnquiryLogs.create({
       schoolId,
       enquiryId: lead.id,
       userId,
@@ -167,16 +156,9 @@ export async function PATCH(req: Request) {
   const userId = auth.session.userId;
   const { id, stageId, nextFollowUpAt, remark } = parsed.data;
 
-  const [existing] = await db
-    .select()
-    .from(admissionEnquiries)
-    .where(
-      and(
-        eq(admissionEnquiries.id, id),
-        eq(admissionEnquiries.schoolId, schoolId),
-      ),
-    )
-    .limit(1);
+  const existing = await db.orm.public.AdmissionEnquiries
+    .where({ id, schoolId })
+    .first();
 
   if (!existing) {
     return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
@@ -184,11 +166,10 @@ export async function PATCH(req: Request) {
 
   let nextStageName: string | null = null;
   if (stageId) {
-    const [targetStage] = await db
-      .select({ id: crmStages.id, name: crmStages.name })
-      .from(crmStages)
-      .where(and(eq(crmStages.id, stageId), eq(crmStages.schoolId, schoolId)))
-      .limit(1);
+    const targetStage = await db.orm.public.CrmStages
+      .select("id", "name")
+      .where({ id: stageId, schoolId })
+      .first();
 
     if (!targetStage) {
       return NextResponse.json(
@@ -199,7 +180,11 @@ export async function PATCH(req: Request) {
     nextStageName = targetStage.name;
   }
 
-  const updates: Partial<typeof admissionEnquiries.$inferInsert> = {
+  const updates: {
+    updatedAt: Date;
+    stageId?: string;
+    nextFollowUpAt?: Date | null;
+  } = {
     updatedAt: new Date(),
   };
 
@@ -207,16 +192,9 @@ export async function PATCH(req: Request) {
   if (nextFollowUpAt !== undefined) updates.nextFollowUpAt = nextFollowUpAt;
 
   const updated = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(admissionEnquiries)
-      .set(updates)
-      .where(
-        and(
-          eq(admissionEnquiries.id, id),
-          eq(admissionEnquiries.schoolId, schoolId),
-        ),
-      )
-      .returning();
+    const row = await tx.orm.public.AdmissionEnquiries
+      .where({ id, schoolId })
+      .update(updates);
 
     const logParts: string[] = [];
     if (nextStageName && stageId !== existing.stageId) {
@@ -224,7 +202,7 @@ export async function PATCH(req: Request) {
     }
     if (nextFollowUpAt !== undefined) {
       logParts.push(
-        row.nextFollowUpAt
+        row?.nextFollowUpAt
           ? `Follow-up set for ${row.nextFollowUpAt.toLocaleDateString("en-GB")}`
           : "Follow-up cleared",
       );
@@ -233,8 +211,8 @@ export async function PATCH(req: Request) {
       logParts.push(remark);
     }
     const stageChanged = Boolean(nextStageName && stageId !== existing.stageId);
-    if (logParts.length > 0) {
-      await tx.insert(enquiryLogs).values({
+    if (logParts.length > 0 && row) {
+      await tx.orm.public.EnquiryLogs.create({
         schoolId,
         enquiryId: row.id,
         userId,

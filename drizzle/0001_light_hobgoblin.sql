@@ -1,1 +1,0 @@
-ALTER TABLE "schools" ADD COLUMN "disclosureInfo" jsonb DEFAULT '{}'::jsonb;

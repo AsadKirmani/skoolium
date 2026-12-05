@@ -1,7 +1,5 @@
 import { Suspense } from "react";
-import { eq, desc } from "drizzle-orm";
-import { db } from "@/db";
-import { galleryItems } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
@@ -12,11 +10,9 @@ async function PublicGalleryContent({ params }: PageProps) {
   const { domain } = await params;
   const school = await requireTenantPage(domain);
 
-  const items = await db
-    .select()
-    .from(galleryItems)
-    .where(eq(galleryItems.schoolId, school.id))
-    .orderBy(desc(galleryItems.createdAt));
+  const items = await db.orm.public.GalleryItems.where({ schoolId: school.id })
+    .orderBy((g) => g.createdAt.desc())
+    .all();
 
   return (
     <section className="py-14 max-w-6xl mx-auto px-4 space-y-8">
@@ -65,12 +61,16 @@ async function PublicGalleryContent({ params }: PageProps) {
               </div>
               <div className="p-4">
                 <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider">
-                  <span style={{ color: "var(--accent)" }}>{item.category}</span>
+                  <span style={{ color: "var(--accent)" }}>
+                    {item.category}
+                  </span>
                   {item.eventDate && (
                     <span className="text-slate-400">{item.eventDate}</span>
                   )}
                 </div>
-                <p className="font-semibold text-slate-900 mt-1">{item.title}</p>
+                <p className="font-semibold text-slate-900 mt-1">
+                  {item.title}
+                </p>
               </div>
             </div>
           ))}

@@ -1,7 +1,5 @@
 import { redirect } from "next/navigation";
-import { asc, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { achievements } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { AchievementsManager } from "@/components/admin/achievements-manager";
 
@@ -16,20 +14,21 @@ export default async function AchievementsPage() {
     redirect("/admin");
   }
 
-  const items = await db
-    .select({
-      id: achievements.id,
-      groupLabel: achievements.groupLabel,
-      session: achievements.session,
-      studentName: achievements.studentName,
-      scoreOrTitle: achievements.scoreOrTitle,
-      rankBadge: achievements.rankBadge,
-      imageUrl: achievements.imageUrl,
-      displayOrder: achievements.displayOrder,
-    })
-    .from(achievements)
-    .where(eq(achievements.schoolId, session.schoolId))
-    .orderBy(asc(achievements.displayOrder), desc(achievements.createdAt));
+  const items = await db.orm.public.Achievements
+    .select(
+      "id",
+      "groupLabel",
+      "session",
+      "studentName",
+      "scoreOrTitle",
+      "rankBadge",
+      "imageUrl",
+      "displayOrder"
+    )
+    .where({ schoolId: session.schoolId })
+    .orderBy([(a) => a.displayOrder.asc(), (a) => a.createdAt.desc()])
+    .all();
+
 
   return (
     <div className="space-y-6">

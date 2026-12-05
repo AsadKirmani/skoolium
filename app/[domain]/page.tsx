@@ -1,8 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { eq, and, desc, asc } from "drizzle-orm";
-import { db } from "@/db";
-import { notices, achievements, galleryItems } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
@@ -15,28 +13,28 @@ async function SchoolHomeContent({ params }: PageProps) {
   const { enabledModules } = school;
 
   const [schoolNotices, schoolAchievements, schoolGallery] = await Promise.all([
-    db
-      .select()
-      .from(notices)
-      .where(and(eq(notices.schoolId, school.id), eq(notices.isPublished, true)))
-      .orderBy(desc(notices.createdAt))
-      .limit(5),
+    db.orm.public.Notices
+      .where({
+        schoolId: school.id,
+        isPublished: true,
+      })
+      .orderBy((n) => n.createdAt.desc())
+      .limit(5)
+      .all(),
 
     enabledModules.achievements
-      ? db
-          .select()
-          .from(achievements)
-          .where(eq(achievements.schoolId, school.id))
-          .orderBy(asc(achievements.displayOrder))
+      ? db.orm.public.Achievements
+          .where({ schoolId: school.id })
+          .orderBy((a) => a.displayOrder.asc())
           .limit(8)
+          .all()
       : Promise.resolve([]),
 
-    db
-      .select()
-      .from(galleryItems)
-      .where(eq(galleryItems.schoolId, school.id))
-      .orderBy(desc(galleryItems.createdAt))
-      .limit(4),
+    db.orm.public.GalleryItems
+      .where({ schoolId: school.id })
+      .orderBy((g) => g.createdAt.desc())
+      .limit(4)
+      .all(),
   ]);
 
   return (

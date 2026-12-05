@@ -1,0 +1,210 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+
+namespace public {
+  model Schools {
+    id                 Uuid                                       @id(map: "schools_pkey") @default(sql`gen_random_uuid()`)
+    name               String
+    slug               String
+    customDomain       String?                                    @map("custom_domain")
+    logoUrl            String?                                    @map("logo_url")
+    phone              String?
+    email              String?
+    whatsapp           String?
+    address            String?
+    marqueeText        String?                                    @map("marquee_text")
+    timings            Json(storage: jsonb)?                      @default(json`{}`)
+    themeConfig        Json(storage: jsonb)                       @map("theme_config")
+    enabledModules     Json(storage: jsonb)                       @map("enabled_modules")
+    isActive           Boolean                                    @default(true) @map("is_active")
+    createdAt          DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    disclosureInfo     Json(storage: jsonb)?                      @default(json`{}`) @map("disclosure_info")
+    schoolType         pg.enum(SchoolType)                        @default("k12") @map("school_type")
+    achievements       Achievements[]
+    admissionEnquiries AdmissionEnquiries[]
+    crmStages          CrmStages[]
+    disclosureDocs     DisclosureDocs[]
+    enquiryLogs        EnquiryLogs[]
+    galleryItems       GalleryItems[]
+    notices            Notices[]
+    tcRecords          TcRecords[]
+    users              Users[]
+
+    @@index([customDomain], map: "schools_domain_idx", unique: true)
+    @@index([slug], map: "schools_slug_idx", unique: true)
+    @@map("schools")
+  }
+
+  model Achievements {
+    id           Uuid                                       @id(map: "achievements_pkey") @default(sql`gen_random_uuid()`)
+    schoolId     Uuid                                       @map("school_id")
+    groupLabel   String                                     @map("group_label")
+    session      String
+    studentName  String                                     @map("student_name")
+    scoreOrTitle String                                     @map("score_or_title")
+    rankBadge    String?                                    @map("rank_badge")
+    imageUrl     String?                                    @map("image_url")
+    displayOrder Int                                        @default(0) @map("display_order")
+    createdAt    DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school       Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "achievements_school_id_schools_id_fk", index: "achievements_school_group_idx")
+
+    @@index([schoolId, groupLabel], map: "achievements_school_group_idx")
+    @@map("achievements")
+  }
+
+  model AdmissionEnquiries {
+    id               Uuid                                        @id(map: "admission_enquiries_pkey") @default(sql`gen_random_uuid()`)
+    schoolId         Uuid                                        @map("school_id")
+    stageId          Uuid?                                       @map("stage_id")
+    assignedTo       Uuid?                                       @map("assigned_to")
+    studentName      String                                      @map("student_name")
+    parentName       String                                      @map("parent_name")
+    phone            String
+    classApplyingFor String                                      @map("class_applying_for")
+    source           pg.enum(LeadSource)                         @default("website")
+    nextFollowUpAt   DateTime(storage: timestamp, precision: 6)? @map("next_follow_up_at")
+    notes            String?
+    createdAt        DateTime(storage: timestamp, precision: 6)  @default(now()) @map("created_at")
+    updatedAt        DateTime(storage: timestamp, precision: 6)  @default(now()) @map("updated_at")
+    idempotencyKey   String?                                     @unique(map: "admission_enquiries_idempotency_key_unique") @map("idempotency_key")
+    school           Schools                                     @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "admission_enquiries_school_id_schools_id_fk", index: "enquiries_followup_idx")
+
+    @@index([schoolId, nextFollowUpAt], map: "enquiries_followup_idx")
+    @@index([schoolId, stageId], map: "enquiries_school_stage_idx")
+    @@map("admission_enquiries")
+  }
+
+  model CrmStages {
+    id       Uuid    @id(map: "crm_stages_pkey") @default(sql`gen_random_uuid()`)
+    schoolId Uuid    @map("school_id")
+    name     String
+    position Int
+    isFinal  Boolean @default(false) @map("is_final")
+    school   Schools @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "crm_stages_school_id_schools_id_fk", index: false)
+
+    @@map("crm_stages")
+  }
+
+  model DisclosureDocs {
+    id            Uuid    @id(map: "disclosure_docs_pkey") @default(sql`gen_random_uuid()`)
+    schoolId      Uuid    @map("school_id")
+    code          String
+    title         String
+    fileUrl       String  @map("file_url")
+    fileSizeLabel String? @map("file_size_label")
+    displayOrder  Int     @default(0) @map("display_order")
+    school        Schools @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "disclosure_docs_school_id_schools_id_fk")
+
+    @@index([schoolId], map: "disclosure_school_idx")
+    @@map("disclosure_docs")
+  }
+
+  model Users {
+    id           Uuid                                       @id(map: "users_pkey") @default(sql`gen_random_uuid()`)
+    schoolId     Uuid?                                      @map("school_id")
+    name         String
+    email        String
+    passwordHash String                                     @map("password_hash")
+    role         pg.enum(UserRole)                          @default("clerk")
+    isActive     Boolean                                    @default(true) @map("is_active")
+    createdAt    DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    enquiryLogs  EnquiryLogs[]
+    school       Schools?                                   @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "users_school_id_schools_id_fk")
+
+    @@index([email], map: "users_email_idx", unique: true)
+    @@index([schoolId], map: "users_school_idx")
+    @@map("users")
+  }
+
+  model EnquiryLogs {
+    id        Uuid                                       @id(map: "enquiry_logs_pkey") @default(sql`gen_random_uuid()`)
+    schoolId  Uuid                                       @map("school_id")
+    enquiryId Uuid                                       @map("enquiry_id")
+    userId    Uuid?                                      @map("user_id")
+    action    String
+    remark    String
+    createdAt DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school    Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "enquiry_logs_school_id_schools_id_fk", index: false)
+    user      Users?                                     @relation(fields: [userId], references: [id], onDelete: SetNull, map: "enquiry_logs_user_id_users_id_fk", index: false)
+
+    @@index([enquiryId], map: "enquiry_logs_enquiry_idx")
+    @@map("enquiry_logs")
+  }
+
+  model GalleryItems {
+    id        Uuid                                       @id(map: "gallery_items_pkey") @default(sql`gen_random_uuid()`)
+    schoolId  Uuid                                       @map("school_id")
+    title     String
+    category  String                                     @default("Events")
+    eventDate String?                                    @map("event_date")
+    imageUrl  String                                     @map("image_url")
+    createdAt DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school    Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "gallery_items_school_id_schools_id_fk", index: "gallery_school_cat_idx")
+
+    @@index([schoolId, category], map: "gallery_school_cat_idx")
+    @@map("gallery_items")
+  }
+
+  model Notices {
+    id            Uuid                                       @id(map: "notices_pkey") @default(sql`gen_random_uuid()`)
+    schoolId      Uuid                                       @map("school_id")
+    title         String
+    category      String                                     @default("General")
+    noticeDate    String                                     @map("notice_date")
+    attachmentUrl String?                                    @map("attachment_url")
+    isPublished   Boolean                                    @default(true) @map("is_published")
+    createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school        Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "notices_school_id_schools_id_fk", index: "notices_school_pub_idx")
+
+    @@index([schoolId, isPublished], map: "notices_school_pub_idx")
+    @@map("notices")
+  }
+
+  model TcRecords {
+    id               Uuid                                       @id(map: "tc_records_pkey") @default(sql`gen_random_uuid()`)
+    schoolId         Uuid                                       @map("school_id")
+    tcNumber         String                                     @map("tc_number")
+    admissionNo      String                                     @map("admission_no")
+    studentName      String                                     @map("student_name")
+    fatherName       String                                     @map("father_name")
+    classLastStudied String                                     @map("class_last_studied")
+    issueDate        String                                     @map("issue_date")
+    fileUrl          String?                                    @map("file_url")
+    isVerified       Boolean                                    @default(true) @map("is_verified")
+    createdAt        DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school           Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "tc_records_school_id_schools_id_fk", index: "tc_school_number_idx")
+
+    @@index([schoolId, tcNumber], map: "tc_school_number_idx", unique: true)
+    @@map("tc_records")
+  }
+
+  extension pg_stat_statements {
+  }
+
+  extension prisma_postgres {
+  }
+
+  native_enum LeadSource {
+    website = "website"
+    whatsapp = "whatsapp"
+    walk_in = "walk_in"
+    call = "call"
+    referral = "referral"
+    @@map("lead_source")
+  }
+
+  native_enum SchoolType {
+    preschool = "preschool"
+    k12 = "k12"
+    college = "college"
+    @@map("school_type")
+  }
+
+  native_enum UserRole {
+    super_admin = "super_admin"
+    school_admin = "school_admin"
+    clerk = "clerk"
+    counselor = "counselor"
+    @@map("user_role")
+  }
+}

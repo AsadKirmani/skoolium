@@ -1,10 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { eq, and, count } from "drizzle-orm";
 import { FiUsers, FiFileText, FiImage, FiArrowRight } from "react-icons/fi";
-import { db } from "@/db";
-import { admissionEnquiries, notices, galleryItems, schools } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 
 async function AdminOverviewContent() {
@@ -16,40 +14,35 @@ async function AdminOverviewContent() {
 
   const schoolId = session.schoolId!;
 
-  const [[school], [leadsCount], [liveNoticesCount], [galleryCount]] = await Promise.all([
-    db.select().from(schools).where(eq(schools.id, schoolId)).limit(1),
-    db
-      .select({ value: count() })
-      .from(admissionEnquiries)
-      .where(eq(admissionEnquiries.schoolId, schoolId)),
-    db
-      .select({ value: count() })
-      .from(notices)
-      .where(and(eq(notices.schoolId, schoolId), eq(notices.isPublished, true))),
-    db
-      .select({ value: count() })
-      .from(galleryItems)
-      .where(eq(galleryItems.schoolId, schoolId)),
+  const [school, leadsRes, liveNoticesRes, galleryRes] = await Promise.all([
+    db.orm.public.Schools.where({ id: schoolId }).first(),
+    db.orm.public.AdmissionEnquiries.where({ schoolId }).count(),
+    db.orm.public.Notices.where({ schoolId, isPublished: true }).count(),
+    db.orm.public.GalleryItems.where({ schoolId }).count(),
   ]);
+
+  const leadsCount = Number(leadsRes ?? leadsRes ?? 0);
+  const liveNoticesCount = Number(liveNoticesRes ?? liveNoticesRes ?? 0);
+  const galleryCount = Number(galleryRes ?? galleryRes ?? 0);
 
   const cards = [
     {
       title: "Admission Enquiries",
-      value: leadsCount?.value ?? 0,
+      value: leadsCount ?? 0,
       href: "/admin/crm",
       cta: "Open CRM Pipeline",
       icon: FiUsers,
     },
     {
       title: "Live Notices",
-      value: liveNoticesCount?.value ?? 0,
+      value: liveNoticesCount ?? 0,
       href: "/admin/cms/notices",
       cta: "Manage Notices",
       icon: FiFileText,
     },
     {
       title: "Gallery Photos",
-      value: galleryCount?.value ?? 0,
+      value: galleryCount ?? 0,
       href: "/admin/cms/gallery",
       cta: "Manage Gallery",
       icon: FiImage,
@@ -111,7 +104,11 @@ async function AdminOverviewContent() {
 
 export default function AdminDashboardPage() {
   return (
-    <Suspense fallback={<div className="text-sm text-slate-500">Loading dashboard...</div>}>
+    <Suspense
+      fallback={
+        <div className="text-sm text-slate-500">Loading dashboard...</div>
+      }
+    >
       <AdminOverviewContent />
     </Suspense>
   );

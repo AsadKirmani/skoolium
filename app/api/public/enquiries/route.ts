@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, and } from "drizzle-orm";
-import { db } from "@/db";
-import { schools, crmStages, admissionEnquiries, enquiryLogs } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { publicEnquirySchema } from "@/lib/validators";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import crypto from "crypto";
@@ -20,7 +18,6 @@ function buildEnquiryIdempotencyKey(
     .update(`${schoolId}:${cleanPhone}:${cleanName}:${twoMinBucket}`)
     .digest("hex");
 }
-
 
 export async function POST(req: Request) {
   const ip = getClientIp(req);
@@ -61,13 +58,13 @@ export async function POST(req: Request) {
     }
 
     // 3. Verify school exists, is active, and has CRM enabled
-    const [school] = await db
-      .select({ id: schools.id, enabledModules: schools.enabledModules })
-      .from(schools)
-      .where(and(eq(schools.id, data.schoolId), eq(schools.isActive, true)))
-      .limit(1);
+    const school = await db.orm.public.Schools
+      .select("id", "enabledModules")
+      .where({ id: data.schoolId, isActive: true })
+      .first();
 
-    if (!school || !school.enabledModules.admissionCrm) {
+    const enabledModules = school?.enabledModules as { admissionCrm?: boolean } | null;
+    if (!school || !enabledModules?.admissionCrm) {
       return NextResponse.json(
         { error: "Admissions are currently closed for this school" },
         { status: 403 }
@@ -75,59 +72,69 @@ export async function POST(req: Request) {
     }
 
     // 4. Fetch initial stage for this school
-    const [firstStage] = await db
-      .select({ id: crmStages.id })
-      .from(crmStages)
-      .where(and(eq(crmStages.schoolId, school.id), eq(crmStages.position, 1)))
-      .limit(1);
+    const firstStage = await db.orm.public.CrmStages
+      .select("id")
+      .where({ schoolId: school.id, position: 1 })
+      .first();
 
     const idempotencyKey = buildEnquiryIdempotencyKey(
-  school.id,
-  parsed.data.phone,
-  parsed.data.studentName
-);
+      school.id,
+      parsed.data.phone,
+      parsed.data.studentName
+    );
 
-const result = await db.transaction(async (tx) => {
-  const [inserted] = await tx
-    .insert(admissionEnquiries)
-    .values({
-      schoolId: school.id,
-      studentName: parsed.data.studentName,
-      parentName: parsed.data.parentName,
-      phone: parsed.data.phone,
-      classApplyingFor: parsed.data.classApplyingFor,
-      source: "website",
-      stageId: firstStage?.id ?? null,
-      notes: parsed.data.notes ?? null,
-      idempotencyKey,
-    })
-    .onConflictDoNothing({ target: admissionEnquiries.idempotencyKey })
-    .returning();
+    const result = await db.transaction(async (tx) => {
+      // Check if duplicate enquiry already exists within the same 2-minute bucket
+      const existing = await tx.orm.public.AdmissionEnquiries
+        .select("id")
+        .where({ idempotencyKey })
+        .first();
 
-  if (!inserted) {
-    return { duplicate: true as const };
-  }
+      if (existing) {
+        return { duplicate: true as const };
+      }
 
-  await tx.insert(enquiryLogs).values({
-    schoolId: school.id,
-    enquiryId: inserted.id,
-    userId: null,
-    action: "created",
-    remark: "Enquiry submitted via public website form",
-  });
+      const inserted = await tx.orm.public.AdmissionEnquiries.create({
+        schoolId: school.id,
+        studentName: parsed.data.studentName,
+        parentName: parsed.data.parentName,
+        phone: parsed.data.phone,
+        classApplyingFor: parsed.data.classApplyingFor,
+        source: "website",
+        stageId: firstStage?.id ?? null,
+        notes: parsed.data.notes ?? null,
+        idempotencyKey,
+      });
 
-  return { duplicate: false as const, lead: inserted };
-});
+      await tx.orm.public.EnquiryLogs.create({
+        schoolId: school.id,
+        enquiryId: inserted.id,
+        userId: null,
+        action: "created",
+        remark: "Enquiry submitted via public website form",
+      });
 
-if (result.duplicate) {
-  return NextResponse.json(
-    { ok: true, duplicate: true, message: "Enquiry already received." },
-    { status: 200 }
-  );
-}
+      return { duplicate: false as const, lead: inserted };
+    });
+
+    if (result.duplicate) {
+      return NextResponse.json(
+        { ok: true, duplicate: true, message: "Enquiry already received." },
+        { status: 200 }
+      );
+    }
 
     return NextResponse.json({ ok: true }, { status: 201 });
-  } catch (err) {
+  } catch (err: unknown) {
+    // Handle race-condition unique constraint violation on idempotencyKey
+    const pgError = err as { code?: string; cause?: { code?: string } };
+    if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
+      return NextResponse.json(
+        { ok: true, duplicate: true, message: "Enquiry already received." },
+        { status: 200 }
+      );
+    }
+
     console.error("Public enquiry error:", err);
     return NextResponse.json(
       { error: "Something went wrong. Please try again." },

@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, and, desc } from "drizzle-orm";
-import { db } from "@/db";
-import { galleryItems } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 import { createGalleryItemSchema, deleteByIdSchema } from "@/lib/validators";
 
@@ -11,11 +9,10 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const items = await db
-    .select()
-    .from(galleryItems)
-    .where(eq(galleryItems.schoolId, auth.session.schoolId!))
-    .orderBy(desc(galleryItems.createdAt));
+  const items = await db.orm.public.GalleryItems
+    .where({ schoolId: auth.session.schoolId! })
+    .orderBy((g) => g.createdAt.desc())
+    .all();
 
   return NextResponse.json({ items });
 }
@@ -34,16 +31,13 @@ export async function POST(req: Request) {
     );
   }
 
-  const [created] = await db
-    .insert(galleryItems)
-    .values({
-      schoolId: auth.session.schoolId!,
-      title: parsed.data.title,
-      category: parsed.data.category,
-      eventDate: parsed.data.eventDate,
-      imageUrl: parsed.data.imageUrl,
-    })
-    .returning();
+  const created = await db.orm.public.GalleryItems.create({
+    schoolId: auth.session.schoolId!,
+    title: parsed.data.title,
+    category: parsed.data.category,
+    eventDate: parsed.data.eventDate,
+    imageUrl: parsed.data.imageUrl,
+  });
 
   return NextResponse.json(created, { status: 201 });
 }
@@ -59,11 +53,12 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Invalid gallery item ID" }, { status: 400 });
   }
 
-  await db
-    .delete(galleryItems)
-    .where(
-      and(eq(galleryItems.id, parsed.data.id), eq(galleryItems.schoolId, auth.session.schoolId!))
-    );
+  await db.orm.public.GalleryItems
+    .where({
+      id: parsed.data.id,
+      schoolId: auth.session.schoolId!,
+    })
+    .delete();
 
   return NextResponse.json({ ok: true });
 }

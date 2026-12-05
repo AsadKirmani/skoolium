@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { tcRecords } from "@/db/schema";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 
 const safeUrlOrPathSchema = z
@@ -70,11 +68,10 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const records = await db
-    .select()
-    .from(tcRecords)
-    .where(eq(tcRecords.schoolId, schoolId))
-    .orderBy(desc(tcRecords.createdAt));
+  const records = await db.orm.public.TcRecords
+    .where({ schoolId })
+    .orderBy((t) => t.createdAt.desc())
+    .all();
 
   return NextResponse.json({ records });
 }
@@ -102,18 +99,15 @@ export async function POST(req: Request) {
   }
 
   try {
-    const [created] = await db
-      .insert(tcRecords)
-      .values({
-        schoolId,
-        ...parsed.data,
-      })
-      .returning();
+    const created = await db.orm.public.TcRecords.create({
+      schoolId,
+      ...parsed.data,
+    });
 
     return NextResponse.json({ record: created }, { status: 201 });
   } catch (err: unknown) {
-    const pgError = err as { code?: string };
-    if (pgError?.code === "23505") {
+    const pgError = err as { code?: string; cause?: { code?: string } };
+    if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
         { error: "A Transfer Certificate with this TC Number already exists for your school" },
         { status: 409 }
@@ -127,12 +121,12 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getSession();
   const schoolId = getSchoolScope(session, ["school_admin"]);
-if (!schoolId) {
-  return NextResponse.json(
-    { error: "Only school admin can verify or delete TC records" },
-    { status: 403 }
-  );
-}
+  if (!schoolId) {
+    return NextResponse.json(
+      { error: "Only school admin can verify or delete TC records" },
+      { status: 403 }
+    );
+  }
 
   let rawBody: unknown;
   try {
@@ -149,11 +143,12 @@ if (!schoolId) {
     );
   }
 
-  const [updated] = await db
-    .update(tcRecords)
-    .set({ isVerified: parsed.data.isVerified })
-    .where(and(eq(tcRecords.id, parsed.data.id), eq(tcRecords.schoolId, schoolId)))
-    .returning();
+  const updated = await db.orm.public.TcRecords
+    .where({
+      id: parsed.data.id,
+      schoolId,
+    })
+    .update({ isVerified: parsed.data.isVerified });
 
   if (!updated) {
     return NextResponse.json({ error: "TC record not found" }, { status: 404 });
@@ -165,12 +160,12 @@ if (!schoolId) {
 export async function DELETE(req: Request) {
   const session = await getSession();
   const schoolId = getSchoolScope(session, ["school_admin"]);
-if (!schoolId) {
-  return NextResponse.json(
-    { error: "Only school admin can verify or delete TC records" },
-    { status: 403 }
-  );
-}
+  if (!schoolId) {
+    return NextResponse.json(
+      { error: "Only school admin can verify or delete TC records" },
+      { status: 403 }
+    );
+  }
 
   let rawBody: unknown;
   try {
@@ -187,10 +182,12 @@ if (!schoolId) {
     );
   }
 
-  const [deleted] = await db
-    .delete(tcRecords)
-    .where(and(eq(tcRecords.id, parsed.data.id), eq(tcRecords.schoolId, schoolId)))
-    .returning({ id: tcRecords.id });
+  const deleted = await db.orm.public.TcRecords
+    .where({
+      id: parsed.data.id,
+      schoolId,
+    })
+    .delete();
 
   if (!deleted) {
     return NextResponse.json({ error: "TC record not found" }, { status: 404 });
