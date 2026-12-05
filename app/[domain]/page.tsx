@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { db } from "@/prisma/db";
 import { requireTenantPage } from "@/lib/tenant";
 import {
@@ -14,7 +15,15 @@ interface PageProps {
 
 async function SchoolHomeContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain);
+  const [school, headersList] = await Promise.all([
+    requireTenantPage(domain),
+    headers(),
+  ]);
+
+  const basePath = headersList.get("x-tenant-prefix") ?? "";
+  const to = (path: string) =>
+    path === "/" ? basePath || "/" : `${basePath}${path}`;
+
   const { enabledModules, schoolType, institutionContent } = school;
 
   const canShow = (mod: SchoolModuleKey) =>
@@ -132,7 +141,7 @@ async function SchoolHomeContent({ params }: PageProps) {
           <div className="mt-6 flex flex-wrap gap-3">
             {canShow("admissionCrm") && (
               <Link
-                href="/admission"
+                href={to("/admission")}
                 style={{
                   backgroundColor: "var(--primary)",
                   color: "var(--primary-foreground)",
@@ -146,7 +155,7 @@ async function SchoolHomeContent({ params }: PageProps) {
 
             {schoolType === "preschool" && canShow("campusLife") ? (
               <Link
-                href="/campus"
+                href={to("/campus")}
                 style={{
                   borderColor: "var(--primary)",
                   color: "var(--primary)",
@@ -158,7 +167,7 @@ async function SchoolHomeContent({ params }: PageProps) {
               </Link>
             ) : canShow("programs") ? (
               <Link
-                href="/academics"
+                href={to("/academics")}
                 style={{
                   borderColor: "var(--primary)",
                   color: "var(--primary)",
@@ -170,7 +179,7 @@ async function SchoolHomeContent({ params }: PageProps) {
               </Link>
             ) : (
               <Link
-                href="/gallery"
+                href={to("/gallery")}
                 style={{
                   borderColor: "var(--primary)",
                   color: "var(--primary)",
@@ -232,7 +241,7 @@ async function SchoolHomeContent({ params }: PageProps) {
               </h2>
             </div>
             <Link
-              href="/academics"
+              href={to("/academics")}
               style={{ color: "var(--primary)" }}
               className="text-xs font-bold uppercase tracking-wider hover:underline"
             >
@@ -420,7 +429,7 @@ async function SchoolHomeContent({ params }: PageProps) {
               </h2>
             </div>
             <Link
-              href="/gallery"
+              href={to("/gallery")}
               style={{ color: "var(--primary)" }}
               className="text-xs font-bold uppercase tracking-wider hover:underline"
             >
