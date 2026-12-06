@@ -17,6 +17,7 @@ import {
   FiBookOpen,
   FiUserCheck,
   FiCompass,
+  FiInfo,
 } from "react-icons/fi";
 import { AiFillTrophy } from "react-icons/ai";
 import type { SchoolType } from "@/lib/theme-tokens";
@@ -47,6 +48,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: FiUsers,
     requiredModule: "admissionCrm",
   },
+  { href: "/admin/cms/about", label: "About", icon: FiInfo },
   { href: "/admin/cms/notices", label: "Notices", icon: FiFileText },
   { href: "/admin/cms/gallery", label: "Gallery", icon: FiImage },
   {
@@ -108,7 +110,7 @@ export default function AdminSidebar({
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      router.push("/admin/login");
+      router.push("/login");
       router.refresh();
     }
   }

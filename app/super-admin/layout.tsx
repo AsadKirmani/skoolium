@@ -1,14 +1,26 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { FiGrid, FiLogOut } from "react-icons/fi";
 import { getSession } from "@/lib/auth";
+import { LogoutButton } from "@/components/auth/logout-button";
+import type { Metadata } from "next";
 
+export const metadata: Metadata = {
+  title: {
+    default: "Super Admin — Skoolium",
+    template: "%s | Super Admin",
+  },
+  description: "Platform administration and multi-tenant school management.",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 async function SuperAdminGuard({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session || session.role !== "super_admin") {
-    redirect("/admin/login");
+    redirect("/login");
   }
 
   return (
@@ -17,24 +29,23 @@ async function SuperAdminGuard({ children }: { children: React.ReactNode }) {
         <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-6">
             <span className="font-bold text-sm tracking-wide">
-              SchoolCMS <span className="text-amber-400">Super Admin</span>
+              Skoolium <span className="text-amber-400">Super Admin</span>
             </span>
+            <Link
+              href="/super-admin"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white"
+            >
+              Dashboard
+            </Link>
             <Link
               href="/super-admin/schools"
               className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white"
             >
-              <FiGrid /> Schools
+              Schools
             </Link>
           </div>
 
-          <form action="/api/auth/logout" method="POST">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white cursor-pointer"
-            >
-              <FiLogOut /> Logout
-            </button>
-          </form>
+          <LogoutButton />
         </div>
       </header>
 

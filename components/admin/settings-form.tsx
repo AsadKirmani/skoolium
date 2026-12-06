@@ -25,6 +25,7 @@ interface SchoolSettings {
   email: string;
   whatsapp: string;
   address: string;
+  mapEmbedUrl: string; // <-- add
   marqueeText: string;
   timings: SchoolTimings;
   themeConfig: TenantThemeConfig;
@@ -162,7 +163,8 @@ const SECTIONS: {
   {
     key: "campusLife",
     title: "Campus, Transport & Academics",
-    subtitle: "Show board affiliation, calendar, bus routes, facilities, and clubs",
+    subtitle:
+      "Show board affiliation, calendar, bus routes, facilities, and clubs",
   },
 ];
 
@@ -187,6 +189,7 @@ export default function SettingsForm() {
             email: res.school.email ?? "",
             whatsapp: res.school.whatsapp ?? "",
             address: res.school.address ?? "",
+            mapEmbedUrl: res.school.mapEmbedUrl ?? "",
             marqueeText: res.school.marqueeText ?? "",
             timings: {
               summer: res.school.timings?.summer ?? "",
@@ -214,6 +217,7 @@ export default function SettingsForm() {
       email: data.email,
       whatsapp: data.whatsapp,
       address: data.address,
+      mapEmbedUrl: data.mapEmbedUrl,
       marqueeText: data.marqueeText,
       timings: {
         summer: data.timings.summer ?? "",
@@ -246,6 +250,7 @@ export default function SettingsForm() {
                 result.school.themeConfig,
                 prev.schoolType,
               ),
+              mapEmbedUrl: result.school.mapEmbedUrl ?? prev.mapEmbedUrl,
               enabledModules:
                 result.school.enabledModules ?? prev.enabledModules,
             }
@@ -338,6 +343,37 @@ export default function SettingsForm() {
                   placeholder="Area, City, State"
                 />
               </div>
+            </div>
+            <div className="sm:col-span-2 space-y-2">
+              <Input
+                label="Google Map Location (Contact Page & Footer)"
+                value={data.mapEmbedUrl}
+                onChange={(e) =>
+                  setData({ ...data, mapEmbedUrl: e.target.value })
+                }
+                placeholder="Paste Google Maps Share Link or Embed Code (<iframe>)"
+              />
+              <p className="text-[11px] text-slate-500">
+                Open your school on Google Maps → click <strong>Share</strong> →
+                copy the <strong>Share link</strong> or{" "}
+                <strong>Embed a map</strong> HTML and paste it here.
+              </p>
+
+              {(data.mapEmbedUrl.startsWith(
+                "https://www.google.com/maps/embed",
+              ) ||
+                data.mapEmbedUrl.startsWith(
+                  "https://maps.google.com/maps?",
+                )) && (
+                <div className="h-44 rounded-lg overflow-hidden border border-slate-200">
+                  <iframe
+                    src={data.mapEmbedUrl}
+                    title="Map Preview"
+                    className="w-full h-full border-0"
+                    loading="lazy"
+                  />
+                </div>
+              )}
             </div>
           </section>
 

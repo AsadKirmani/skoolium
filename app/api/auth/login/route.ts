@@ -88,6 +88,6 @@ export async function POST(req: Request) {
   return NextResponse.json({
     ok: true,
     role: user.role,
-    redirectTo: user.role === "super_admin" ? "/super-admin/schools" : "/admin",
+    redirectTo: user.role === "super_admin" ? "/super-admin" : "/admin",
   });
 }

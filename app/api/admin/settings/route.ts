@@ -3,6 +3,7 @@ import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 import { updateSchoolSettingsSchema } from "@/lib/validators";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
+import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
 import type { SchoolType } from "@/lib/theme-tokens";
 
 export async function GET() {
@@ -24,6 +25,7 @@ export async function GET() {
     "timings",
     "themeConfig",
     "enabledModules",
+    "institutionContent",
   )
     .where({ id: auth.session.schoolId! })
     .first();
@@ -32,7 +34,14 @@ export async function GET() {
     return NextResponse.json({ error: "School not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ school });
+  const content = (school.institutionContent ?? {}) as Record<string, unknown>;
+
+  return NextResponse.json({
+    school: {
+      ...school,
+      mapEmbedUrl: (content.mapEmbedUrl as string) ?? "",
+    },
+  });
 }
 
 export async function PATCH(req: Request) {
@@ -40,7 +49,11 @@ export async function PATCH(req: Request) {
   if (!auth.session) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
-  const current = await db.orm.public.Schools.select("schoolType")
+
+  const current = await db.orm.public.Schools.select(
+    "schoolType",
+    "institutionContent",
+  )
     .where({ id: auth.session.schoolId! })
     .first();
 
@@ -69,6 +82,26 @@ export async function PATCH(req: Request) {
   const lockedType = current.schoolType as SchoolType;
   const data = parsed.data;
 
+  let resolvedMapUrl = "";
+  if (data.mapEmbedUrl) {
+    const resolved = await resolveGoogleMapEmbedUrl(data.mapEmbedUrl);
+    if (resolved === null) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not extract location from this Google Maps link. Try typing your school name & city instead.",
+        },
+        { status: 400 },
+      );
+    }
+    resolvedMapUrl = resolved;
+  }
+
+  const existingContent = (current.institutionContent ?? {}) as Record<
+    string,
+    unknown
+  >;
+
   const updated = await db.orm.public.Schools.where({
     id: auth.session.schoolId!,
   }).update({
@@ -88,7 +121,16 @@ export async function PATCH(req: Request) {
       school_type: lockedType,
     },
     enabledModules: sanitizeEnabledModules(lockedType, data.enabledModules),
+    institutionContent: {
+      ...existingContent,
+      mapEmbedUrl: resolvedMapUrl,
+    },
   });
 
-  return NextResponse.json({ school: updated });
+  return NextResponse.json({
+    school: {
+      ...updated,
+      mapEmbedUrl: resolvedMapUrl,
+    },
+  });
 }

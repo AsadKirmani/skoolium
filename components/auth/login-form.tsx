@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AdminLoginPage() {
+export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +29,7 @@ export default function AdminLoginPage() {
       return;
     }
 
-    router.push(data.redirectTo || "/admin/crm");
+    router.push(data.redirectTo || "/admin");
     router.refresh();
   }
 

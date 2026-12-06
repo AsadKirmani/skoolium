@@ -3,6 +3,35 @@ import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { buildCssVariables, type TenantThemeConfig } from "@/lib/theme-tokens";
 import AdminSidebar from "@/components/admin/sidebar";
+import type { Metadata } from "next";
+import { connection } from "next/server";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const session = await getSession();
+
+  let schoolName = "School Admin";
+  let logoUrl: string | null = null;
+
+  if (session?.schoolId) {
+    const school = await db.orm.public.Schools.select("name", "logoUrl")
+      .where({ id: session.schoolId })
+      .first();
+
+    if (school?.name) schoolName = school.name;
+    if (school?.logoUrl) logoUrl = school.logoUrl;
+  }
+
+  return {
+    title: {
+      default: `${schoolName} — Admin`,
+      template: `%s | ${schoolName} Admin`,
+    },
+    description: `Admin dashboard for ${schoolName}`,
+    robots: { index: false, follow: false },
+    ...(logoUrl ? { icons: { icon: logoUrl } } : {}),
+  };
+}
 
 async function AdminShell({ children }: { children: React.ReactNode }) {
   const session = await getSession();

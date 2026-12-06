@@ -44,6 +44,12 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
   ]);
 
   if (!school) notFound();
+  const rawMapUrl = school.institutionContent?.mapEmbedUrl;
+  const validMapUrl =
+    rawMapUrl?.startsWith("https://www.google.com/maps/embed") ||
+    rawMapUrl?.startsWith("https://maps.google.com/maps?")
+      ? rawMapUrl
+      : null;
 
   const basePath = headersList.get("x-tenant-prefix") ?? "";
   const to = (path: string) =>
@@ -56,6 +62,8 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
 
   const navLinks: PublicNavLink[] = [
     { href: to("/"), label: "Home" },
+    { href: to("/about"), label: "About" },
+    { href: to("/contact"), label: "Contact" },
     { href: to("/#notices"), label: "Notices" },
     ...(canShow("programs")
       ? [{ href: to("/academics"), label: MODULE_LABELS[schoolType].programs }]
@@ -204,7 +212,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
         }}
         className="py-10 mt-16"
       >
-        <div className="max-w-6xl mx-auto px-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-8 text-sm">
+        <div className="max-w-6xl mx-auto px-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
           <div>
             <h3
               style={{ fontFamily: `var(--font-heading), serif` }}
@@ -238,6 +246,25 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
               <p className="opacity-85">Email: {school.email}</p>
             )}
           </div>
+          {validMapUrl && (
+            <div>
+              <h4 className="font-bold uppercase text-xs tracking-wider mb-2 opacity-90">
+                Location
+              </h4>
+              <div
+                style={{ borderRadius: "var(--radius)" }}
+                className="overflow-hidden h-32 bg-white/10"
+              >
+                <iframe
+                  src={validMapUrl}
+                  title={`${school.name} Map`}
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </footer>
     </div>

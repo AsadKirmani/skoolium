@@ -48,7 +48,7 @@ export default function GalleryManager() {
     fetch("/api/admin/gallery")
       .then(async (res) => {
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load notices");
+        if (!res.ok) throw new Error(data.error || "Failed to load items");
         return data;
       })
       .then((data) => {
@@ -58,7 +58,7 @@ export default function GalleryManager() {
       .catch((err) => {
         if (active) {
           setError(
-            err instanceof Error ? err.message : "Failed to load notices",
+            err instanceof Error ? err.message : "Failed to load items",
           );
         }
       })
@@ -118,7 +118,7 @@ export default function GalleryManager() {
         </Button>
       </div>
       {loading ? (
-        <p>Loading enquiries...</p>
+        <p>Loading items...</p>
       ) : items.length === 0 ? (
         <div
           style={{ borderRadius: "var(--radius, 0.375rem)" }}

@@ -33,6 +33,37 @@ const safeUrlOrPathSchema = z
     { message: "Must be a valid http(s) URL or relative /path" },
   );
 
+  const googleMapsEmbedSchema = z
+  .string()
+  .trim()
+  .max(1500, "Location or map link is too long")
+  .refine(
+    (val) => {
+      if (val === "") return true;
+      if (val.includes("<iframe") && val.includes("google.com/maps"))
+        return true;
+      try {
+        const parsed = new URL(val);
+        const allowedHosts = [
+          "maps.app.goo.gl",
+          "goo.gl",
+          "google.com",
+          "www.google.com",
+          "maps.google.com",
+        ];
+        return (
+          parsed.protocol === "https:" && allowedHosts.includes(parsed.hostname)
+        );
+      } catch {
+        return false;
+      }
+    },
+    {
+      message:
+        "Paste a valid Google Maps share link (maps.app.goo.gl) or Embed code",
+    },
+  );
+
 // ==========================================
 // 1. SCHOOL SETTINGS, THEME & MODULES
 // ==========================================
@@ -114,6 +145,7 @@ export const updateSchoolSettingsSchema = z
       .optional()
       .nullable()
       .transform((v) => (v ? v : null)),
+    mapEmbedUrl: googleMapsEmbedSchema.optional().or(z.literal("")),
     marqueeText: z
       .string()
       .trim()
@@ -352,8 +384,28 @@ export const updateFacultySchema = createFacultySchema
   .extend({ id: z.string().uuid("Invalid faculty ID") })
   .strict();
 
+export const aboutContentSchema = z
+  .object({
+    history: z.string().trim().max(2500).optional().or(z.literal("")),
+    vision: z.string().trim().max(1000).optional().or(z.literal("")),
+    mission: z.string().trim().max(1000).optional().or(z.literal("")),
+    principalName: z.string().trim().max(120).optional().or(z.literal("")),
+    principalTitle: z.string().trim().max(80).optional().or(z.literal("")),
+    principalPhotoUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    principalMessage: z.string().trim().max(2500).optional().or(z.literal("")),
+  })
+  .strict();
+
+export const updateAboutSchema = z
+  .object({
+    about: aboutContentSchema,
+  })
+  .strict();
+
 export const institutionContentSchema = z
   .object({
+    about: aboutContentSchema.optional(),
+    mapEmbedUrl: googleMapsEmbedSchema.optional().or(z.literal("")),
     k12: z
       .object({
         boardName: z.string().trim().max(100).optional(),
