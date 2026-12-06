@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
+import type { z } from "zod";
 import { db } from "@/prisma/db";
-import { publicEnquirySchema } from "@/lib/validators";
+import { publicEnquirySchema, type enquiryDetailsSchema } from "@/lib/validators";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
+import type { SchoolType } from "@/types/school";
 import crypto from "crypto";
+
+type EnquiryDetails = z.infer<typeof enquiryDetailsSchema>;
 
 function buildEnquiryIdempotencyKey(
   schoolId: string,
   phone: string,
-  studentName: string
+  studentName: string,
 ): string {
   const twoMinBucket = Math.floor(Date.now() / (2 * 60 * 1000));
   const cleanPhone = phone.replace(/\D/g, "").slice(-10);
@@ -19,18 +23,50 @@ function buildEnquiryIdempotencyKey(
     .digest("hex");
 }
 
+function buildEnquiryNotes(
+  schoolType: SchoolType,
+  notes: string | undefined,
+  details: EnquiryDetails | undefined,
+): string | null {
+  const lines: string[] = [];
+
+  if (schoolType === "preschool") {
+    if (details?.childDob) lines.push(`Child DOB: ${details.childDob}`);
+    if (details?.trialClassRequested) lines.push("Trial Class: Requested");
+  } else if (schoolType === "k12") {
+    if (details?.previousSchool) {
+      lines.push(`Previous School: ${details.previousSchool}`);
+    }
+  } else if (schoolType === "college") {
+    if (details?.lastQualification) {
+      lines.push(`Last Qualification: ${details.lastQualification}`);
+    }
+    if (details?.entranceScore) {
+      lines.push(`Entrance Score: ${details.entranceScore}`);
+    }
+  }
+
+  if (notes?.trim()) lines.push(notes.trim());
+
+  return lines.length > 0 ? lines.join(" | ") : null;
+}
+
 export async function POST(req: Request) {
   const ip = getClientIp(req);
 
   // 1. IP rate limit: max 10 submissions per 15 minutes
-  const ipLimit = await checkDistributedRateLimit(`public-enquiry:ip:${ip}`, 10, 15 * 60 * 1000);
+  const ipLimit = await checkDistributedRateLimit(
+    `public-enquiry:ip:${ip}`,
+    10,
+    15 * 60 * 1000,
+  );
   if (!ipLimit.allowed) {
     return NextResponse.json(
       { error: "Too many enquiries submitted. Please try again later." },
       {
         status: 429,
         headers: { "Retry-After": String(ipLimit.retryAfterSec) },
-      }
+      },
     );
   }
 
@@ -46,7 +82,7 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid form data" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -58,35 +94,59 @@ export async function POST(req: Request) {
     }
 
     // 3. Verify school exists, is active, and has CRM enabled
-    const school = await db.orm.public.Schools
-      .select("id", "enabledModules")
+    const school = await db.orm.public.Schools.select(
+      "id",
+      "enabledModules",
+      "schoolType",
+    )
       .where({ id: data.schoolId, isActive: true })
       .first();
 
-    const enabledModules = school?.enabledModules as { admissionCrm?: boolean } | null;
+    const enabledModules = school?.enabledModules as {
+      admissionCrm?: boolean;
+    } | null;
     if (!school || !enabledModules?.admissionCrm) {
       return NextResponse.json(
         { error: "Admissions are currently closed for this school" },
-        { status: 403 }
+        { status: 403 },
+      );
+    }
+
+    const schoolType = (school.schoolType ?? "k12") as SchoolType;
+
+    // 3.5 Category-specific required field validation
+    if (schoolType === "preschool" && !data.details?.childDob) {
+      return NextResponse.json(
+        { error: "Child's date of birth is required" },
+        { status: 400 },
+      );
+    }
+    if (schoolType === "college" && !data.details?.lastQualification) {
+      return NextResponse.json(
+        { error: "Last qualification is required" },
+        { status: 400 },
       );
     }
 
     // 4. Fetch initial stage for this school
-    const firstStage = await db.orm.public.CrmStages
-      .select("id")
+    const firstStage = await db.orm.public.CrmStages.select("id")
       .where({ schoolId: school.id, position: 1 })
       .first();
 
     const idempotencyKey = buildEnquiryIdempotencyKey(
       school.id,
-      parsed.data.phone,
-      parsed.data.studentName
+      data.phone,
+      data.studentName,
+    );
+
+    const formattedNotes = buildEnquiryNotes(
+      schoolType,
+      data.notes,
+      data.details,
     );
 
     const result = await db.transaction(async (tx) => {
-      // Check if duplicate enquiry already exists within the same 2-minute bucket
-      const existing = await tx.orm.public.AdmissionEnquiries
-        .select("id")
+      const existing = await tx.orm.public.AdmissionEnquiries.select("id")
         .where({ idempotencyKey })
         .first();
 
@@ -96,13 +156,13 @@ export async function POST(req: Request) {
 
       const inserted = await tx.orm.public.AdmissionEnquiries.create({
         schoolId: school.id,
-        studentName: parsed.data.studentName,
-        parentName: parsed.data.parentName,
-        phone: parsed.data.phone,
-        classApplyingFor: parsed.data.classApplyingFor,
+        studentName: data.studentName,
+        parentName: data.parentName,
+        phone: data.phone,
+        classApplyingFor: data.classApplyingFor,
         source: "website",
         stageId: firstStage?.id ?? null,
-        notes: parsed.data.notes ?? null,
+        notes: formattedNotes,
         idempotencyKey,
       });
 
@@ -120,25 +180,24 @@ export async function POST(req: Request) {
     if (result.duplicate) {
       return NextResponse.json(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200 }
+        { status: 200 },
       );
     }
 
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (err: unknown) {
-    // Handle race-condition unique constraint violation on idempotencyKey
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200 }
+        { status: 200 },
       );
     }
 
     console.error("Public enquiry error:", err);
     return NextResponse.json(
       { error: "Something went wrong. Please try again." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

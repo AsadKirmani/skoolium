@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/prisma/db";
-import { getSession } from "@/lib/auth";
+import { requireSchoolAuth } from "@/lib/auth";
 import { updateAboutSchema } from "@/lib/validators";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const school = await db.orm.public.Schools.where({
-    id: session.schoolId,
-  }).first();
+  const school = await db.orm.public.Schools.select("institutionContent")
+    .where({ id: auth.session.schoolId! })
+    .first();
 
   if (!school) {
     return NextResponse.json({ error: "School not found" }, { status: 404 });
@@ -25,14 +25,22 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = await getSession();
-  if (!session || !session.schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireSchoolAuth(["school_admin"]);
+  if (!auth.session) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const body = await req.json();
-  const parsed = updateAboutSchema.safeParse(body);
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON payload" },
+      { status: 400 },
+    );
+  }
 
+  const parsed = updateAboutSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid input" },
@@ -40,9 +48,9 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
-  const school = await db.orm.public.Schools.where({
-    id: session.schoolId,
-  }).first();
+  const school = await db.orm.public.Schools.select("institutionContent")
+    .where({ id: auth.session.schoolId! })
+    .first();
 
   if (!school) {
     return NextResponse.json({ error: "School not found" }, { status: 404 });
@@ -53,7 +61,7 @@ export async function PATCH(req: NextRequest) {
     unknown
   >;
 
-  await db.orm.public.Schools.where({ id: session.schoolId }).update({
+  await db.orm.public.Schools.where({ id: auth.session.schoolId! }).update({
     institutionContent: {
       ...existingContent,
       about: parsed.data.about,

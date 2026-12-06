@@ -16,8 +16,10 @@ const DEFAULT_STAGES = [
 ];
 
 async function seed() {
-  const bootstrapPassword =
-    process.env.SEED_ADMIN_PASSWORD || "DevBootstrap#2026";
+  const bootstrapPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!bootstrapPassword) {
+    throw new Error("SEED_ADMIN_PASSWORD must be set.");
+  }
   const passwordHash = await bcrypt.hash(bootstrapPassword, 12);
 
   // 0. Clean all existing data (Schools cascade-deletes all tenant tables)

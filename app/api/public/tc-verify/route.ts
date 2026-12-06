@@ -4,11 +4,13 @@ import { db } from "@/prisma/db";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 
-const tcVerifyQuerySchema = z.object({
-  schoolId: z.string().uuid("Invalid school reference"),
-  tcNumber: z.string().trim().min(1, "TC number is required").max(80),
-  admissionNo: z.string().trim().min(1, "Admission number is required").max(80),
-});
+const tcVerifyBodySchema = z
+  .object({
+    schoolId: z.string().uuid("Invalid school reference"),
+    tcNumber: z.string().trim().min(1, "TC number is required").max(80),
+    admissionNo: z.string().trim().min(1, "Admission number is required").max(80),
+  })
+  .strict();
 
 function maskStudentName(fullName: string): string {
   return fullName
@@ -21,71 +23,83 @@ function maskStudentName(fullName: string): string {
     .join(" ");
 }
 
-export async function GET(req: Request) {
+export async function POST(req: Request) {
   const ip = getClientIp(req);
-  const rate = await checkDistributedRateLimit(`tc-verify:ip:${ip}`, 10, 15 * 60 * 1000);
+  const rate = await checkDistributedRateLimit(
+    `tc-verify:ip:${ip}`,
+    10,
+    15 * 60 * 1000,
+  );
+
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Too many verification attempts. Please try again later." },
       {
         status: 429,
         headers: { "Retry-After": String(rate.retryAfterSec) },
-      }
+      },
     );
   }
 
-  const { searchParams } = new URL(req.url);
-  const parsed = tcVerifyQuerySchema.safeParse({
-    schoolId: searchParams.get("schoolId") ?? "",
-    tcNumber: searchParams.get("tcNumber") ?? "",
-    admissionNo: searchParams.get("admissionNo") ?? "",
-  });
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON payload" },
+      { status: 400 },
+    );
+  }
 
+  const parsed = tcVerifyBodySchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid lookup details" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   const { schoolId, tcNumber, admissionNo } = parsed.data;
 
-  const school = await db.orm.public.Schools
-    .select("id", "enabledModules")
+  const school = await db.orm.public.Schools.select("id", "enabledModules")
     .where({ id: schoolId, isActive: true })
     .first();
 
-  const enabledModules = school?.enabledModules as { tcVerification?: boolean } | null;
+  const enabledModules = school?.enabledModules as {
+    tcVerification?: boolean;
+  } | null;
+
   if (!school || !enabledModules?.tcVerification) {
     return NextResponse.json(
       { error: "TC verification is currently unavailable for this school" },
-      { status: 403 }
+      { status: 403 },
     );
   }
 
-  const record = await db.orm.public.TcRecords
-    .select(
-      "tcNumber",
-      "studentName",
-      "classLastStudied",
-      "issueDate",
-      "fileUrl",
-      "isVerified"
-    )
+  const record = await db.orm.public.TcRecords.select(
+    "tcNumber",
+    "studentName",
+    "classLastStudied",
+    "issueDate",
+    "isVerified",
+  )
     .where((t) =>
       and(
         t.schoolId.eq(school.id),
         t.isVerified.eq(true),
         t.tcNumber.ilike(tcNumber),
-        t.admissionNo.ilike(admissionNo)
-      )
+        t.admissionNo.ilike(admissionNo),
+      ),
     )
     .first();
 
   if (!record) {
     return NextResponse.json(
-      { error: "No matching verified Transfer Certificate found for the provided details." },
-      { status: 404 }
+      {
+        error:
+          "No matching verified Transfer Certificate found for the provided details.",
+      },
+      { status: 404 },
     );
   }
 
@@ -95,7 +109,6 @@ export async function GET(req: Request) {
       studentName: maskStudentName(record.studentName),
       classLastStudied: record.classLastStudied,
       issueDate: record.issueDate,
-      fileUrl: record.fileUrl,
       isVerified: record.isVerified,
     },
   });

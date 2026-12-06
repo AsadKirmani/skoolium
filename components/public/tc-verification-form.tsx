@@ -5,7 +5,6 @@ import {
   FiCheckCircle,
   FiSearch,
   FiAlertCircle,
-  FiExternalLink,
 } from "react-icons/fi";
 import { Input } from "@/components/ui/form-controls";
 
@@ -19,7 +18,6 @@ interface VerifiedTcRecord {
   studentName: string;
   classLastStudied: string;
   issueDate: string;
-  fileUrl: string | null;
   isVerified: boolean;
 }
 
@@ -42,13 +40,15 @@ export default function TcVerificationForm({
     setRecord(null);
 
     try {
-      const params = new URLSearchParams({
-        schoolId,
-        tcNumber: tcNumber.trim(),
-        admissionNo: admissionNo.trim(),
+      const res = await fetch("/api/public/tc-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schoolId,
+          tcNumber: tcNumber.trim(),
+          admissionNo: admissionNo.trim(),
+        }),
       });
-
-      const res = await fetch(`/api/public/tc-verify?${params.toString()}`);
       const data = await res.json();
 
       if (res.status === 404) {
@@ -180,25 +180,6 @@ export default function TcVerificationForm({
               </dd>
             </div>
           </dl>
-
-          {record.fileUrl && (
-            <div className="pt-1">
-              <a
-                href={record.fileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  backgroundColor: "var(--primary, #112b4f)",
-                  color: "var(--primary-foreground, #ffffff)",
-                  borderRadius: "var(--radius, 0.375rem)",
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold hover:opacity-90 transition"
-              >
-                <span>Download / View TC Document</span>
-                <FiExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          )}
         </div>
       )}
     </div>

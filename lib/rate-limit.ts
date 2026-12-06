@@ -26,7 +26,10 @@ function cleanupExpired(now: number) {
   }
   if (loginMonitors.size > 5000) {
     for (const [key, entry] of loginMonitors.entries()) {
-      if (entry.lockedUntil <= now && now - entry.lastFailureAt > 24 * 60 * 60 * 1000) {
+      if (
+        entry.lockedUntil <= now &&
+        now - entry.lastFailureAt > 24 * 60 * 60 * 1000
+      ) {
         loginMonitors.delete(key);
       }
     }
@@ -42,17 +45,19 @@ export function getClientIp(req: Request): string {
 
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    const hops = forwarded.split(",").map((s) => s.trim()).filter(Boolean);
+    const hops = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (hops.length > 0) return hops[hops.length - 1];
   }
 
   return "unknown";
 }
-
 export async function checkDistributedRateLimit(
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -64,38 +69,66 @@ export async function checkDistributedRateLimit(
   const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
   const redisKey = `rl:${key}`;
 
-  const res = await fetch(`${url}/pipeline`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify([
-      ["INCR", redisKey],
-      ["EX", redisKey, windowSec, "NX"],
-      ["TTL", redisKey],
-    ]),
-  });
+  try {
+    const res = await fetch(`${url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["INCR", redisKey],
+        ["EXPIRE", redisKey, windowSec, "NX"],
+        ["TTL", redisKey],
+      ]),
+    });
 
-  if (!res.ok) {
+    if (!res.ok) {
+      console.error(`[rate-limit] Upstash HTTP ${res.status}`);
+      return checkRateLimit(key, limit, windowMs);
+    }
+
+    const data = (await res.json()) as Array<{
+      result?: number;
+      error?: string;
+    }>;
+
+    const failedCmd = data.find((item) => item?.error);
+    if (failedCmd) {
+      console.error(`[rate-limit] Redis command error: ${failedCmd.error}`);
+      return checkRateLimit(key, limit, windowMs);
+    }
+
+    const count = Number(data[0]?.result ?? 1);
+    let ttl = Number(data[2]?.result ?? windowSec);
+
+    // Safety net: agar key par expiry missing ho (ttl === -1), toh expiry set karo
+    if (ttl < 0) {
+      await fetch(
+        `${url}/EXPIRE/${encodeURIComponent(redisKey)}/${windowSec}`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      ).catch(() => {});
+      ttl = windowSec;
+    }
+
+    if (count > limit) {
+      return { allowed: false, retryAfterSec: Math.max(1, ttl) };
+    }
+
+    return { allowed: true, retryAfterSec: 0 };
+  } catch (err) {
+    console.error("[rate-limit] Upstash fetch failed:", err);
     return checkRateLimit(key, limit, windowMs);
   }
-
-  const data = (await res.json()) as Array<{ result?: number }>;
-  const count = Number(data[0]?.result ?? 1);
-  const ttl = Number(data[2]?.result ?? windowSec);
-
-  if (count > limit) {
-    return { allowed: false, retryAfterSec: Math.max(1, ttl) };
-  }
-
-  return { allowed: true, retryAfterSec: 0 };
 }
 
 export function checkRateLimit(
   bucketKey: string,
   maxRequests: number,
-  windowMs: number
+  windowMs: number,
 ): RateLimitResult {
   const now = Date.now();
   cleanupExpired(now);
@@ -126,7 +159,10 @@ export function checkRateLimit(
   };
 }
 
-export function checkLoginLockout(ip: string, email: string): {
+export function checkLoginLockout(
+  ip: string,
+  email: string,
+): {
   blocked: boolean;
   retryAfterSec: number;
 } {
@@ -156,7 +192,8 @@ export function recordLoginFailure(ip: string, email: string): void {
   };
 
   // Reset streak if last failure was > 30 mins ago
-  const streak = now - current.lastFailureAt > 30 * 60 * 1000 ? 1 : current.failures + 1;
+  const streak =
+    now - current.lastFailureAt > 30 * 60 * 1000 ? 1 : current.failures + 1;
 
   // Lock for 15 mins after 5 consecutive failures
   const lockedUntil = streak >= 5 ? now + 15 * 60 * 1000 : current.lockedUntil;
@@ -171,7 +208,7 @@ export function recordLoginFailure(ip: string, email: string): void {
     console.warn(
       `[auth-monitor] Repeated failed login attempt | ip=${ip} | email=${normalizedEmail} | failures=${streak}${
         lockedUntil > now ? " | locked=15m" : ""
-      }`
+      }`,
     );
   }
 }

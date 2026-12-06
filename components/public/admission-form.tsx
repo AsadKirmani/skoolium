@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { FiCheckCircle } from "react-icons/fi";
-import { Input, Textarea } from "@/components/ui/form-controls";
+import { Input, Textarea, Checkbox } from "@/components/ui/form-controls";
 import { Button } from "../ui/button";
 import type { SchoolType } from "@/types/school";
 
@@ -56,6 +56,21 @@ const FORM_COPY: Record<
   },
 };
 
+const INITIAL_FORM = {
+  studentName: "",
+  parentName: "",
+  phone: "",
+  classApplyingFor: "",
+  notes: "",
+  website: "", // honeypot
+  // Category-specific
+  childDob: "",
+  trialClassRequested: false,
+  previousSchool: "",
+  lastQualification: "",
+  entranceScore: "",
+};
+
 export default function AdmissionForm({
   schoolId,
   schoolName,
@@ -63,14 +78,7 @@ export default function AdmissionForm({
 }: AdmissionFormProps) {
   const copy = FORM_COPY[schoolType];
 
-  const [form, setForm] = useState({
-    studentName: "",
-    parentName: "",
-    phone: "",
-    classApplyingFor: "",
-    notes: "",
-    website: "", // honeypot field
-  });
+  const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
@@ -79,6 +87,21 @@ export default function AdmissionForm({
     e.preventDefault();
     setSubmitting(true);
     setError("");
+
+    const details =
+      schoolType === "preschool"
+        ? {
+            childDob: form.childDob || undefined,
+            trialClassRequested: form.trialClassRequested,
+          }
+        : schoolType === "college"
+          ? {
+              lastQualification: form.lastQualification.trim() || undefined,
+              entranceScore: form.entranceScore.trim() || undefined,
+            }
+          : {
+              previousSchool: form.previousSchool.trim() || undefined,
+            };
 
     const res = await fetch("/api/public/enquiries", {
       method: "POST",
@@ -91,6 +114,7 @@ export default function AdmissionForm({
         classApplyingFor: form.classApplyingFor,
         notes: form.notes,
         website: form.website,
+        details,
       }),
     });
 
@@ -136,14 +160,7 @@ export default function AdmissionForm({
           size="sm"
           onClick={() => {
             setSubmitted(false);
-            setForm({
-              studentName: "",
-              parentName: "",
-              phone: "",
-              classApplyingFor: "",
-              notes: "",
-              website: "",
-            });
+            setForm(INITIAL_FORM);
           }}
           className="mt-2"
         >
@@ -211,6 +228,66 @@ export default function AdmissionForm({
           }
           placeholder={copy.programPlaceholder}
         />
+
+        {/* Preschool-specific fields */}
+        {schoolType === "preschool" && (
+          <>
+            <Input
+              required
+              type="date"
+              label="Child's Date of Birth"
+              value={form.childDob}
+              onChange={(e) => setForm({ ...form, childDob: e.target.value })}
+            />
+            <div className="flex items-end pb-1">
+              <Checkbox
+                checked={form.trialClassRequested}
+                onChange={(checked) =>
+                  setForm({ ...form, trialClassRequested: checked })
+                }
+                label="Request a Trial Class / Campus Tour"
+                description="Our team will schedule a parent-child visit"
+              />
+            </div>
+          </>
+        )}
+
+        {/* K-12-specific field */}
+        {schoolType === "k12" && (
+          <div className="sm:col-span-2">
+            <Input
+              label="Previous School (Optional)"
+              value={form.previousSchool}
+              onChange={(e) =>
+                setForm({ ...form, previousSchool: e.target.value })
+              }
+              placeholder="Current or last attended school"
+            />
+          </div>
+        )}
+
+        {/* College-specific fields */}
+        {schoolType === "college" && (
+          <>
+            <Input
+              required
+              label="Last Qualification & Percentage"
+              value={form.lastQualification}
+              onChange={(e) =>
+                setForm({ ...form, lastQualification: e.target.value })
+              }
+              placeholder="e.g. 10+2 PCM — 84% / BCA — 76%"
+            />
+            <Input
+              label="Entrance Exam & Score (Optional)"
+              value={form.entranceScore}
+              onChange={(e) =>
+                setForm({ ...form, entranceScore: e.target.value })
+              }
+              placeholder="e.g. JEE Main 88%ile, CUET, CAT..."
+            />
+          </>
+        )}
       </div>
 
       <Textarea

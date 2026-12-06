@@ -33,7 +33,7 @@ const safeUrlOrPathSchema = z
     { message: "Must be a valid http(s) URL or relative /path" },
   );
 
-  const googleMapsEmbedSchema = z
+const googleMapsEmbedSchema = z
   .string()
   .trim()
   .max(1500, "Location or map link is too long")
@@ -206,6 +206,24 @@ export const createGalleryItemSchema = z
 // 3. PUBLIC ADMISSION ENQUIRY
 // ==========================================
 
+export const enquiryDetailsSchema = z
+  .object({
+    // Preschool
+    childDob: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date of birth")
+      .optional()
+      .or(z.literal("")),
+    trialClassRequested: z.boolean().optional(),
+    // K-12
+    previousSchool: z.string().trim().max(140).optional().or(z.literal("")),
+    // College
+    lastQualification: z.string().trim().max(160).optional().or(z.literal("")),
+    entranceScore: z.string().trim().max(120).optional().or(z.literal("")),
+  })
+  .strict();
+
 export const publicEnquirySchema = z
   .object({
     schoolId: z.string().uuid("Invalid school reference"),
@@ -219,9 +237,14 @@ export const publicEnquirySchema = z
       .string()
       .trim()
       .regex(/^[0-9+\-\s]{10,15}$/, "Enter a valid 10-digit phone number"),
-    classApplyingFor: z.string().trim().min(1, "Please enter a class").max(40),
+    classApplyingFor: z
+      .string()
+      .trim()
+      .min(1, "Please enter a class/course")
+      .max(60),
     notes: z.string().trim().max(500).optional().or(z.literal("")),
     website: z.string().max(100).optional(),
+    details: enquiryDetailsSchema.optional(),
   })
   .strict();
 
