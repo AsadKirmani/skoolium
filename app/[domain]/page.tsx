@@ -46,7 +46,10 @@ async function SchoolHomeContent({ params }: PageProps) {
             .all()
         : Promise.resolve([]),
 
-      db.orm.public.GalleryItems.where({ schoolId: school.id })
+      db.orm.public.GalleryItems.where({
+        schoolId: school.id,
+        isPublished: true,
+      })
         .orderBy((g) => g.createdAt.desc())
         .limit(4)
         .all(),

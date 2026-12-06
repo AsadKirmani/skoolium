@@ -10,7 +10,10 @@ async function PublicGalleryContent({ params }: PageProps) {
   const { domain } = await params;
   const school = await requireTenantPage(domain);
 
-  const items = await db.orm.public.GalleryItems.where({ schoolId: school.id })
+  const items = await db.orm.public.GalleryItems.where({
+    schoolId: school.id,
+    isPublished: true,
+  })
     .orderBy((g) => g.createdAt.desc())
     .all();
 

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'3279e6639a85add1458d882196df6865657f906183221f23164c784d10e29862'>;
+  StorageHashBase<'30e17fa86f1adcb36faaffbb170205b97f42d00d7fa2333a7a623f2178c805fb'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
@@ -433,6 +433,7 @@ export namespace Models {
     eventDate: FieldOutputTypes['public']['GalleryItems']['eventDate'];
     id: FieldOutputTypes['public']['GalleryItems']['id'];
     imageUrl: FieldOutputTypes['public']['GalleryItems']['imageUrl'];
+    isPublished: FieldOutputTypes['public']['GalleryItems']['isPublished'];
     schoolId: FieldOutputTypes['public']['GalleryItems']['schoolId'];
     title: FieldOutputTypes['public']['GalleryItems']['title'];
     school: public_Schools;
@@ -1196,6 +1197,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly is_published: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
                   readonly many: false;
                 };
                 readonly school_id: {
@@ -2355,6 +2366,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly isPublished: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly schoolId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
@@ -2387,6 +2402,7 @@ type ContractBase = Omit<
                 readonly eventDate: { readonly column: 'event_date' };
                 readonly id: { readonly column: 'id' };
                 readonly imageUrl: { readonly column: 'image_url' };
+                readonly isPublished: { readonly column: 'is_published' };
                 readonly schoolId: { readonly column: 'school_id' };
                 readonly title: { readonly column: 'title' };
               };

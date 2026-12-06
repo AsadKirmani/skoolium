@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiPlus, FiTrash2, FiEye } from "react-icons/fi";
+import { FiPlus, FiTrash2, FiEye, FiEyeOff } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import { Input, Select, DateInput } from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
@@ -12,6 +12,7 @@ interface GalleryItem {
   category: string;
   eventDate: string | null;
   imageUrl: string;
+  isPublished: boolean;
 }
 
 const CATEGORY_OPTIONS = [
@@ -57,9 +58,7 @@ export default function GalleryManager() {
       })
       .catch((err) => {
         if (active) {
-          setError(
-            err instanceof Error ? err.message : "Failed to load items",
-          );
+          setError(err instanceof Error ? err.message : "Failed to load items");
         }
       })
       .finally(() => {
@@ -87,7 +86,21 @@ export default function GalleryManager() {
       loadGallery();
     }
   }
+  async function handleTogglePublish(item: GalleryItem) {
+    const res = await fetch("/api/admin/gallery", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id, isPublished: !item.isPublished }),
+    });
 
+    if (res.ok) {
+      setItems((prev) =>
+        prev.map((x) =>
+          x.id === item.id ? { ...x, isPublished: !item.isPublished } : x,
+        ),
+      );
+    }
+  }
   async function handleDelete(id: string) {
     if (!confirm("Remove this photo from gallery?")) return;
 
@@ -157,13 +170,28 @@ export default function GalleryManager() {
                 </div>
               </div>
 
-              <div className="px-3 pb-3 flex justify-end">
+              <div className="px-3 pb-3 flex items-center justify-between">
+                <span
+                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                    item.isPublished
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {item.isPublished ? "Published" : "Draft"}
+                </span>
+
                 <Menu
                   items={[
                     {
                       label: "Preview Full Photo",
                       icon: <FiEye />,
                       onClick: () => setPreviewItem(item),
+                    },
+                    {
+                      label: item.isPublished ? "Unpublish (Draft)" : "Publish",
+                      icon: item.isPublished ? <FiEyeOff /> : <FiEye />,
+                      onClick: () => handleTogglePublish(item),
                     },
                     {
                       label: "Delete Photo",

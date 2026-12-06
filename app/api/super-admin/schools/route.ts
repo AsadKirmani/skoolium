@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens";
-import { getDefaultEnabledModules } from "@/lib/institution-capabilities";
+import { getDefaultEnabledModules, sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { getSession } from "@/lib/auth";
 
 const RESERVED_SLUGS = new Set([
@@ -65,12 +65,17 @@ const createSchoolSchema = z
   })
   .strict();
 
-const toggleSchoolStatusSchema = z
+const updateSchoolAdminSchema = z
   .object({
     id: z.string().uuid("Invalid school ID"),
-    isActive: z.boolean(),
+    isActive: z.boolean().optional(),
+    schoolType: z.enum(["preschool", "k12", "college"]).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) => data.isActive !== undefined || data.schoolType !== undefined,
+    { message: "Provide at least isActive or schoolType to update" },
+  );
 
 const DEFAULT_STAGES = [
   { name: "New Enquiry", position: 1, isFinal: false },
@@ -132,9 +137,9 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const allSchools = await db.orm.public.Schools
-    .orderBy((s) => s.createdAt.desc())
-    .all();
+  const allSchools = await db.orm.public.Schools.orderBy((s) =>
+    s.createdAt.desc(),
+  ).all();
 
   return NextResponse.json({ schools: allSchools });
 }
@@ -145,22 +150,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const parsed = createSchoolSchema.safeParse(await req.json().catch(() => null));
+  const parsed = createSchoolSchema.safeParse(
+    await req.json().catch(() => null),
+  );
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid onboarding payload" },
+      {
+        error: parsed.error.issues[0]?.message || "Invalid onboarding payload",
+      },
       { status: 400 },
     );
   }
 
-  const {
-    name,
-    slug,
-    customDomain,
-    adminEmail,
-    adminPassword,
-    schoolType,
-  } = parsed.data;
+  const { name, slug, customDomain, adminEmail, adminPassword, schoolType } =
+    parsed.data;
   const adminName = parsed.data.adminName || `${name} Admin`;
 
   try {
@@ -175,7 +178,7 @@ export async function POST(req: Request) {
         schoolType,
         marqueeText: `Admissions Open for Session 2027–28 at ${name}`,
         themeConfig,
-        enabledModules: getDefaultEnabledModules(schoolType)
+        enabledModules: getDefaultEnabledModules(schoolType),
       });
 
       await tx.orm.public.Users.create({
@@ -186,13 +189,12 @@ export async function POST(req: Request) {
         role: "school_admin",
       });
 
-            await tx.orm.public.CrmStages.createAll(
+      await tx.orm.public.CrmStages.createAll(
         DEFAULT_STAGES.map((stage) => ({
           ...stage,
           schoolId: school.id,
         })),
       );
-
 
       return school;
     });
@@ -220,7 +222,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const parsed = toggleSchoolStatusSchema.safeParse(
+  const parsed = updateSchoolAdminSchema.safeParse(
     await req.json().catch(() => null),
   );
   if (!parsed.success) {
@@ -230,13 +232,40 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const updated = await db.orm.public.Schools
-    .where({ id: parsed.data.id })
-    .update({ isActive: parsed.data.isActive });
+  const { id, isActive, schoolType } = parsed.data;
 
-  if (!updated) {
+  const existing = await db.orm.public.Schools.select(
+    "id",
+    "schoolType",
+    "enabledModules",
+  )
+    .where({ id })
+    .first();
+
+  if (!existing) {
     return NextResponse.json({ error: "School not found" }, { status: 404 });
   }
+
+  const updates: {
+    isActive?: boolean;
+    schoolType?: SchoolType;
+    enabledModules?: ReturnType<typeof sanitizeEnabledModules>;
+  } = {};
+
+  if (isActive !== undefined) {
+    updates.isActive = isActive;
+  }
+
+  if (schoolType !== undefined && schoolType !== existing.schoolType) {
+    updates.schoolType = schoolType;
+    // Preserve existing institutionContent; only sanitize optional module flags
+    updates.enabledModules = sanitizeEnabledModules(
+      schoolType,
+      (existing.enabledModules ?? {}) as Record<string, boolean>,
+    );
+  }
+
+  const updated = await db.orm.public.Schools.where({ id }).update(updates);
 
   return NextResponse.json({ school: updated });
 }

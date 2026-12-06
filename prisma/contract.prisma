@@ -141,6 +141,7 @@ namespace public {
     category  String                                     @default("Events")
     eventDate String?                                    @map("event_date")
     imageUrl  String                                     @map("image_url")
+    isPublished Boolean                                    @default(true) @map("is_published")
     createdAt DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
     school    Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "gallery_items_school_id_schools_id_fk", index: "gallery_school_cat_idx")
 

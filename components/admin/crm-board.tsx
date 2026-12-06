@@ -7,6 +7,7 @@ import {
   FiPlus,
   FiClock,
   FiSearch,
+  FiDownload,
 } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import { Input, Select, DateInput } from "@/components/ui/form-controls";
@@ -19,6 +20,12 @@ interface Stage {
   position: number;
 }
 
+interface StaffMember {
+  id: string;
+  name: string;
+  role: string;
+}
+
 interface Lead {
   id: string;
   studentName: string;
@@ -27,9 +34,12 @@ interface Lead {
   classApplyingFor: string;
   source: string;
   stageId: string | null;
+  assignedTo: string | null;
   nextFollowUpAt: string | null;
   createdAt: string;
 }
+
+type QuickFilter = "all" | "mine" | "due_today" | "overdue";
 
 const SOURCE_OPTIONS = [
   { label: "Walk-in", value: "walk_in" },
@@ -46,11 +56,22 @@ function toDateInputValue(iso: string | null): string {
   return d.toISOString().slice(0, 10);
 }
 
+function getTodayDateStr(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export default function CrmBoard() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [stages, setStages] = useState<Stage[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [currentUser, setCurrentUser] = useState<{
+    id: string;
+    role: string;
+  } | null>(null);
+
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [timelineKey, setTimelineKey] = useState(0);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
@@ -66,6 +87,10 @@ export default function CrmBoard() {
     source: "walk_in",
     nextFollowUpAt: "",
   });
+
+  const canAssign =
+    currentUser?.role === "school_admin" || currentUser?.role === "counselor";
+  const canExport = currentUser?.role === "school_admin";
 
   useEffect(() => {
     let active = true;
@@ -83,6 +108,8 @@ export default function CrmBoard() {
               (a: Stage, b: Stage) => a.position - b.position,
             ),
           );
+          setStaff(data.staff ?? []);
+          setCurrentUser(data.currentUser ?? null);
         }
       })
       .catch((err) => {
@@ -93,14 +120,13 @@ export default function CrmBoard() {
         }
       })
       .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, []);
+
   async function refreshLeads() {
     try {
       const res = await fetch("/api/admin/enquiries");
@@ -112,6 +138,8 @@ export default function CrmBoard() {
           (a: Stage, b: Stage) => a.position - b.position,
         ),
       );
+      setStaff(data.staff ?? []);
+      setCurrentUser(data.currentUser ?? null);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load CRM data");
@@ -123,10 +151,51 @@ export default function CrmBoard() {
     [stages],
   );
 
+  const staffOptions = useMemo(
+    () => [
+      { label: "Unassigned", value: "" },
+      ...staff.map((u) => ({ label: u.name, value: u.id })),
+    ],
+    [staff],
+  );
+
+  const staffMap = useMemo(
+    () => new Map(staff.map((u) => [u.id, u.name])),
+    [staff],
+  );
+
+  const todayStr = getTodayDateStr();
+
+  const counts = useMemo(() => {
+    let mine = 0;
+    let dueToday = 0;
+    let overdue = 0;
+
+    for (const l of leads) {
+      if (currentUser && l.assignedTo === currentUser.id) mine++;
+      const fDate = toDateInputValue(l.nextFollowUpAt);
+      if (fDate) {
+        if (fDate === todayStr) dueToday++;
+        else if (fDate < todayStr) overdue++;
+      }
+    }
+    return { all: leads.length, mine, dueToday, overdue };
+  }, [leads, currentUser, todayStr]);
+
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((lead) => {
       if (stageFilter !== "all" && lead.stageId !== stageFilter) return false;
+
+      if (quickFilter === "mine") {
+        if (!currentUser || lead.assignedTo !== currentUser.id) return false;
+      } else if (quickFilter === "due_today") {
+        if (toDateInputValue(lead.nextFollowUpAt) !== todayStr) return false;
+      } else if (quickFilter === "overdue") {
+        const fDate = toDateInputValue(lead.nextFollowUpAt);
+        if (!fDate || fDate >= todayStr) return false;
+      }
+
       if (!q) return true;
       return (
         lead.studentName.toLowerCase().includes(q) ||
@@ -135,7 +204,7 @@ export default function CrmBoard() {
         lead.classApplyingFor.toLowerCase().includes(q)
       );
     });
-  }, [leads, search, stageFilter]);
+  }, [leads, search, stageFilter, quickFilter, currentUser, todayStr]);
 
   async function handleAddLead(e: React.FormEvent) {
     e.preventDefault();
@@ -170,6 +239,7 @@ export default function CrmBoard() {
     leadId: string,
     payload: {
       stageId?: string;
+      assignedTo?: string | null;
       nextFollowUpAt?: string | null;
       remark?: string;
     },
@@ -182,6 +252,9 @@ export default function CrmBoard() {
     if (res.ok) {
       setTimelineKey((k) => k + 1);
       await refreshLeads();
+    } else {
+      const data = await res.json().catch(() => null);
+      if (data?.error) setError(data.error);
     }
   }
 
@@ -194,7 +267,38 @@ export default function CrmBoard() {
           {error}
         </div>
       )}
-      {/* Top Toolbar: Search + Stage Filter + Add Lead */}
+
+      {/* Quick Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { key: "all", label: `All (${counts.all})` },
+            { key: "mine", label: `Assigned to Me (${counts.mine})` },
+            { key: "due_today", label: `Due Today (${counts.dueToday})` },
+            { key: "overdue", label: `Overdue (${counts.overdue})` },
+          ] as const
+        ).map((tab) => {
+          const active = quickFilter === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setQuickFilter(tab.key)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition cursor-pointer ${
+                active
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : tab.key === "overdue" && counts.overdue > 0
+                    ? "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Top Toolbar: Search + Stage Filter + Export + Add Lead */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           <div className="relative w-full sm:w-64">
@@ -216,12 +320,25 @@ export default function CrmBoard() {
           </div>
         </div>
 
-        <Button
-          onClick={() => setAddModalOpen(true)}
-          leftIcon={<FiPlus className="w-4 h-4" />}
-        >
-          Add Enquiry
-        </Button>
+        <div className="flex items-center gap-2">
+          {canExport && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                window.location.href = "/api/admin/enquiries/export";
+              }}
+              leftIcon={<FiDownload className="w-4 h-4" />}
+            >
+              Export CSV
+            </Button>
+          )}
+          <Button
+            onClick={() => setAddModalOpen(true)}
+            leftIcon={<FiPlus className="w-4 h-4" />}
+          >
+            Add Enquiry
+          </Button>
+        </div>
       </div>
 
       {/* Leads Table */}
@@ -235,6 +352,7 @@ export default function CrmBoard() {
               <th className="px-4 py-3">Student / Parent</th>
               <th className="px-4 py-3">Class</th>
               <th className="px-4 py-3">Pipeline Stage</th>
+              <th className="px-4 py-3">Assigned To</th>
               <th className="px-4 py-3">Next Follow-up</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -243,7 +361,7 @@ export default function CrmBoard() {
             {loading ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="px-4 py-8 text-center text-slate-400"
                 >
                   Loading enquiries...
@@ -252,7 +370,7 @@ export default function CrmBoard() {
             ) : filteredLeads.length === 0 ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="px-4 py-8 text-center text-slate-400"
                 >
                   No matching enquiries found.
@@ -277,7 +395,7 @@ export default function CrmBoard() {
                       {lead.classApplyingFor}
                     </td>
 
-                    <td className="px-4 py-3 w-48">
+                    <td className="px-4 py-3 w-44">
                       <Select
                         value={lead.stageId ?? ""}
                         onChange={(e) =>
@@ -289,6 +407,27 @@ export default function CrmBoard() {
                     </td>
 
                     <td className="px-4 py-3 w-44">
+                      {canAssign ? (
+                        <Select
+                          value={lead.assignedTo ?? ""}
+                          onChange={(e) =>
+                            handlePatchLead(lead.id, {
+                              assignedTo: e.target.value || null,
+                            })
+                          }
+                          options={staffOptions}
+                          className="h-9 text-xs"
+                        />
+                      ) : (
+                        <span className="text-xs text-slate-600">
+                          {(lead.assignedTo
+                            ? staffMap.get(lead.assignedTo)
+                            : null) ?? "Unassigned"}
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3 w-40">
                       <DateInput
                         value={toDateInputValue(lead.nextFollowUpAt)}
                         onChange={(e) =>
@@ -438,7 +577,11 @@ export default function CrmBoard() {
         maxWidthClass="max-w-lg"
       >
         {activeLead && (
-          <EnquiryTimeline key={activeLead.id} enquiryId={activeLead.id} refreshKey={timelineKey} />
+          <EnquiryTimeline
+            key={activeLead.id}
+            enquiryId={activeLead.id}
+            refreshKey={timelineKey}
+          />
         )}
       </Modal>
     </div>

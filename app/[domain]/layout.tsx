@@ -57,28 +57,41 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
 
   const { themeConfig, enabledModules, schoolType } = school;
   const cssVars = buildCssVariables(themeConfig?.tokens);
-  const canShow = (mod: SchoolModuleKey) =>
-    isModuleAllowedForType(schoolType, mod) && enabledModules[mod];
+  const canShowOptional = (mod: SchoolModuleKey) =>
+    isModuleAllowedForType(schoolType, mod) && Boolean(enabledModules[mod]);
+
+  const hiddenNav = new Set<string>(
+    (school.institutionContent as { hiddenNavModules?: string[] } | null)
+      ?.hiddenNavModules ?? [],
+  );
 
   const navLinks: PublicNavLink[] = [
     { href: to("/"), label: "Home" },
-    { href: to("/about"), label: "About" },
-    { href: to("/contact"), label: "Contact" },
-    { href: to("/#notices"), label: "Notices" },
-    ...(canShow("programs")
+    ...(!hiddenNav.has("about")
+      ? [{ href: to("/about"), label: "About" }]
+      : []),
+    ...(!hiddenNav.has("contact")
+      ? [{ href: to("/contact"), label: "Contact" }]
+      : []),
+    ...(!hiddenNav.has("notices")
+      ? [{ href: to("/#notices"), label: "Notices" }]
+      : []),
+    ...(!hiddenNav.has("programs")
       ? [{ href: to("/academics"), label: MODULE_LABELS[schoolType].programs }]
       : []),
-    ...(canShow("faculty")
+    ...(!hiddenNav.has("faculty")
       ? [{ href: to("/faculty"), label: MODULE_LABELS[schoolType].faculty }]
       : []),
-    ...(canShow("campusLife")
+    ...(!hiddenNav.has("campusLife")
       ? [{ href: to("/campus"), label: MODULE_LABELS[schoolType].campusLife }]
       : []),
-    ...(canShow("achievements")
+    ...(canShowOptional("achievements") && !hiddenNav.has("achievements")
       ? [{ href: to("/#achievements"), label: "Toppers" }]
       : []),
-    { href: to("/gallery"), label: "Gallery" },
-    ...(canShow("admissionCrm")
+    ...(!hiddenNav.has("gallery")
+      ? [{ href: to("/gallery"), label: "Gallery" }]
+      : []),
+    ...(!hiddenNav.has("admissionCrm")
       ? [{ href: to("/admission"), label: "Admissions", isPrimary: true }]
       : []),
   ];
@@ -104,7 +117,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
             )}
           </div>
           <div className="flex items-center gap-4">
-            {canShow("tcVerification") && (
+            {canShowOptional("tcVerification") && (
               <Link
                 href={to("/tc-verification")}
                 className="hover:underline underline-offset-2"
@@ -112,7 +125,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
                 TC Verification
               </Link>
             )}
-            {canShow("mandatoryDisclosure") && (
+            {canShowOptional("mandatoryDisclosure") && (
               <Link
                 href={to("/disclosure")}
                 className="hover:underline underline-offset-2"
@@ -188,8 +201,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
         </div>
       </header>
 
-      {/* Optional Marquee */}
-      {canShow("marquee") && school.marqueeText && (
+      {school.marqueeText && (
         <div
           style={{
             backgroundColor: "var(--accent)",

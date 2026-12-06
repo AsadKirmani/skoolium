@@ -36,6 +36,7 @@ const patchLeadSchema = z
   .object({
     id: z.string().uuid("Invalid enquiry ID"),
     stageId: z.string().uuid("Invalid stage ID").optional(),
+    assignedTo: z.string().uuid("Invalid staff ID").nullable().optional(),
     nextFollowUpAt: z
       .union([followUpDateSchema, z.literal(""), z.null()])
       .optional()
@@ -55,20 +56,27 @@ export async function GET() {
 
   const schoolId = auth.session.schoolId!;
 
-  const [leads, stages, logs] = await Promise.all([
+  const [leads, stages, staff] = await Promise.all([
     db.orm.public.AdmissionEnquiries
       .where({ schoolId })
       .orderBy((e) => e.createdAt.desc())
       .all(),
     db.orm.public.CrmStages.where({ schoolId }).all(),
-    db.orm.public.EnquiryLogs
+    db.orm.public.Users
+      .select("id", "name", "role")
       .where({ schoolId })
-      .orderBy((l) => l.createdAt.desc())
-      .limit(100)
       .all(),
   ]);
 
-  return NextResponse.json({ leads, stages, logs });
+  return NextResponse.json({
+    leads,
+    stages,
+    staff,
+    currentUser: {
+      id: auth.session.userId,
+      role: auth.session.role,
+    },
+  });
 }
 
 export async function POST(req: Request) {
@@ -154,7 +162,31 @@ export async function PATCH(req: Request) {
 
   const schoolId = auth.session.schoolId!;
   const userId = auth.session.userId;
-  const { id, stageId, nextFollowUpAt, remark } = parsed.data;
+  const { id, stageId, assignedTo, nextFollowUpAt, remark } = parsed.data;
+
+  // Rule: clerk cannot assign leads
+  if (assignedTo !== undefined && auth.session.role === "clerk") {
+    return NextResponse.json(
+      { error: "Only school admins and counselors can assign leads" },
+      { status: 403 },
+    );
+  }
+
+  let assignedStaffName: string | null = null;
+  if (assignedTo) {
+    const targetUser = await db.orm.public.Users
+      .select("id", "name")
+      .where({ id: assignedTo, schoolId })
+      .first();
+
+    if (!targetUser) {
+      return NextResponse.json(
+        { error: "Assigned staff member does not belong to this school" },
+        { status: 400 },
+      );
+    }
+    assignedStaffName = targetUser.name;
+  }
 
   const existing = await db.orm.public.AdmissionEnquiries
     .where({ id, schoolId })
@@ -184,12 +216,14 @@ export async function PATCH(req: Request) {
     updatedAt: Date;
     stageId?: string;
     nextFollowUpAt?: Date | null;
+    assignedTo?: string | null
   } = {
     updatedAt: new Date(),
   };
 
   if (stageId !== undefined) updates.stageId = stageId;
   if (nextFollowUpAt !== undefined) updates.nextFollowUpAt = nextFollowUpAt;
+  if (assignedTo !== undefined) updates.assignedTo = assignedTo;
 
   const updated = await db.transaction(async (tx) => {
     const row = await tx.orm.public.AdmissionEnquiries
@@ -205,6 +239,13 @@ export async function PATCH(req: Request) {
         row?.nextFollowUpAt
           ? `Follow-up set for ${row.nextFollowUpAt.toLocaleDateString("en-GB")}`
           : "Follow-up cleared",
+      );
+    }
+    if (assignedTo !== undefined && assignedTo !== existing.assignedTo) {
+      logParts.push(
+        assignedStaffName
+          ? `Assigned to ${assignedStaffName}`
+          : "Unassigned lead",
       );
     }
     if (remark) {

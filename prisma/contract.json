@@ -852,6 +852,13 @@
                   "kind": "scalar"
                 }
               },
+              "isPublished": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "schoolId": {
                 "nullable": false,
                 "type": {
@@ -901,6 +908,9 @@
                 },
                 "imageUrl": {
                   "column": "image_url"
+                },
+                "isPublished": {
+                  "column": "is_published"
                 },
                 "schoolId": {
                   "column": "school_id"
@@ -2560,6 +2570,15 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
+                "is_published": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nullable": false
+                },
                 "school_id": {
                   "codecId": "pg/uuid@1",
                   "dataType": "pg/uuid",
@@ -3272,7 +3291,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "3279e6639a85add1458d882196df6865657f906183221f23164c784d10e29862"
+    "storageHash": "30e17fa86f1adcb36faaffbb170205b97f42d00d7fa2333a7a623f2178c805fb"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

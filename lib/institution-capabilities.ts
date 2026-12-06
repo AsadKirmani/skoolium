@@ -2,9 +2,23 @@ import type { EnabledModules, SchoolType } from "@/types/school";
 
 export type SchoolModuleKey = keyof EnabledModules;
 
+export const COMMON_MODULES: readonly SchoolModuleKey[] = [
+  "marquee",
+  "admissionCrm",
+  "programs",
+  "faculty",
+  "campusLife",
+];
+
+export const OPTIONAL_MODULES: readonly SchoolModuleKey[] = [
+  "achievements",
+  "mandatoryDisclosure",
+  "tcVerification",
+];
+
 export interface InstitutionCapability {
   label: string;
-  allowedModules: readonly SchoolModuleKey[];
+  allowedOptionalModules: readonly SchoolModuleKey[];
   defaultEnabledModules: EnabledModules;
 }
 
@@ -14,14 +28,7 @@ export const INSTITUTION_CAPABILITIES: Record<
 > = {
   preschool: {
     label: "Preschool / Playschool",
-    allowedModules: [
-      "marquee",
-      "videoGallery",
-      "admissionCrm",
-      "programs",
-      "faculty",
-      "campusLife",
-    ],
+    allowedOptionalModules: ["achievements"],
     defaultEnabledModules: {
       marquee: true,
       achievements: false,
@@ -36,16 +43,10 @@ export const INSTITUTION_CAPABILITIES: Record<
   },
   k12: {
     label: "K–12 School",
-    allowedModules: [
-      "marquee",
+    allowedOptionalModules: [
       "achievements",
       "mandatoryDisclosure",
       "tcVerification",
-      "videoGallery",
-      "admissionCrm",
-      "programs",
-      "faculty",
-      "campusLife",
     ],
     defaultEnabledModules: {
       marquee: true,
@@ -61,15 +62,7 @@ export const INSTITUTION_CAPABILITIES: Record<
   },
   college: {
     label: "College / Higher Education",
-    allowedModules: [
-      "marquee",
-      "achievements",
-      "videoGallery",
-      "admissionCrm",
-      "programs",
-      "faculty",
-      "campusLife",
-    ],
+    allowedOptionalModules: ["achievements"],
     defaultEnabledModules: {
       marquee: true,
       achievements: true,
@@ -88,7 +81,8 @@ export function isModuleAllowedForType(
   schoolType: SchoolType,
   moduleKey: SchoolModuleKey,
 ): boolean {
-  return INSTITUTION_CAPABILITIES[schoolType].allowedModules.includes(
+  if (COMMON_MODULES.includes(moduleKey)) return true;
+  return INSTITUTION_CAPABILITIES[schoolType].allowedOptionalModules.includes(
     moduleKey,
   );
 }
@@ -100,36 +94,36 @@ export function getDefaultEnabledModules(
 }
 
 /**
- * Forces any module not allowed for this `schoolType` to `false`.
- * Use this on server writes (onboarding + settings PATCH) so clients
- * can never enable restricted modules via crafted payloads.
+ * Common modules remain enabled across all institution types.
+ * Only the 3 v1.0 optional modules are toggleable (and gated by schoolType).
  */
 export function sanitizeEnabledModules(
   schoolType: SchoolType,
-  modules: EnabledModules,
+  modules: Partial<EnabledModules>,
 ): EnabledModules {
-  const allowed = new Set(INSTITUTION_CAPABILITIES[schoolType].allowedModules);
+  const allowedOptional = new Set(
+    INSTITUTION_CAPABILITIES[schoolType].allowedOptionalModules,
+  );
 
   return {
-    marquee: allowed.has("marquee") ? Boolean(modules.marquee) : false,
-    achievements: allowed.has("achievements")
+    // Common v1.0 modules (always available)
+    marquee: true,
+    admissionCrm: true,
+    programs: true,
+    faculty: true,
+    campusLife: true,
+    // Deferred / unused in v1.0
+    videoGallery: false,
+    // Only 3 optional modules in v1.0
+    achievements: allowedOptional.has("achievements")
       ? Boolean(modules.achievements)
       : false,
-    mandatoryDisclosure: allowed.has("mandatoryDisclosure")
+    mandatoryDisclosure: allowedOptional.has("mandatoryDisclosure")
       ? Boolean(modules.mandatoryDisclosure)
       : false,
-    tcVerification: allowed.has("tcVerification")
+    tcVerification: allowedOptional.has("tcVerification")
       ? Boolean(modules.tcVerification)
       : false,
-    videoGallery: allowed.has("videoGallery")
-      ? Boolean(modules.videoGallery)
-      : false,
-    admissionCrm: allowed.has("admissionCrm")
-      ? Boolean(modules.admissionCrm)
-      : false,
-    programs: allowed.has("programs") ? Boolean(modules.programs) : false,
-    faculty: allowed.has("faculty") ? Boolean(modules.faculty) : false,
-    campusLife: allowed.has("campusLife") ? Boolean(modules.campusLife) : false,
   };
 }
 
