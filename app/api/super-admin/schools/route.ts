@@ -177,7 +177,7 @@ export async function POST(req: Request) {
         slug,
         customDomain,
         schoolType,
-        marqueeText: `Admissions Open for Session 2027–28 at ${name}`,
+        announcementText: `Admissions Open for Session 2027–28 at ${name}`,
         themeConfig,
         enabledModules: getDefaultEnabledModules(schoolType),
       });

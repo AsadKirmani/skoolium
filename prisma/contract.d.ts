@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'e16535725b8f4bb7326396670c8924441a27eb3056573bb361e4bdd94fa1414d'>;
+  StorageHashBase<'759efe85cb805ff489fba191b1500f13dc03ec9b93212ccb41bb770b559521db'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
@@ -494,6 +494,7 @@ export namespace Models {
   };
   export type public_Schools = {
     address: FieldOutputTypes['public']['Schools']['address'];
+    announcementText: FieldOutputTypes['public']['Schools']['announcementText'];
     createdAt: FieldOutputTypes['public']['Schools']['createdAt'];
     customDomain: FieldOutputTypes['public']['Schools']['customDomain'];
     disclosureInfo: FieldOutputTypes['public']['Schools']['disclosureInfo'];
@@ -503,7 +504,6 @@ export namespace Models {
     institutionContent: FieldOutputTypes['public']['Schools']['institutionContent'];
     isActive: FieldOutputTypes['public']['Schools']['isActive'];
     logoUrl: FieldOutputTypes['public']['Schools']['logoUrl'];
-    marqueeText: FieldOutputTypes['public']['Schools']['marqueeText'];
     name: FieldOutputTypes['public']['Schools']['name'];
     phone: FieldOutputTypes['public']['Schools']['phone'];
     schoolType: FieldOutputTypes['public']['Schools']['schoolType'];
@@ -1622,6 +1622,12 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly announcement_text: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly created_at: {
                   readonly dataType: 'pg/timestamp';
                   readonly codecId: 'pg/timestamp-date@1';
@@ -1689,12 +1695,6 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly logo_url: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly marquee_text: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -2823,6 +2823,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly announcementText: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -2860,10 +2864,6 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
               readonly logoUrl: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly marqueeText: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -3028,6 +3028,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly address: { readonly column: 'address' };
+                readonly announcementText: { readonly column: 'announcement_text' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly customDomain: { readonly column: 'custom_domain' };
                 readonly disclosureInfo: { readonly column: 'disclosure_info' };
@@ -3037,7 +3038,6 @@ type ContractBase = Omit<
                 readonly institutionContent: { readonly column: 'institution_content' };
                 readonly isActive: { readonly column: 'is_active' };
                 readonly logoUrl: { readonly column: 'logo_url' };
-                readonly marqueeText: { readonly column: 'marquee_text' };
                 readonly name: { readonly column: 'name' };
                 readonly phone: { readonly column: 'phone' };
                 readonly schoolType: { readonly column: 'school_type' };

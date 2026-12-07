@@ -92,6 +92,26 @@ const googleMapsEmbedSchema = z
         "Paste a valid Google Maps share link (maps.app.goo.gl) or Embed code",
     },
   );
+export const NAV_MODULE_KEYS = [
+  "about",
+  "contact",
+  "notices",
+  "programs",
+  "faculty",
+  "campusLife",
+  "achievements",
+  "gallery",
+  "admissionCrm",
+  "mandatoryDisclosure",
+  "tcVerification",
+] as const;
+
+export type NavModuleKey = (typeof NAV_MODULE_KEYS)[number];
+
+export const hiddenNavModulesSchema = z
+  .array(z.enum(NAV_MODULE_KEYS))
+  .max(NAV_MODULE_KEYS.length)
+  .transform((arr) => Array.from(new Set(arr)));
 
 // ==========================================
 // 1. SCHOOL SETTINGS, THEME & MODULES
@@ -120,7 +140,6 @@ export const themeConfigSchema = z
 
 export const enabledModulesSchema = z
   .object({
-    marquee: z.boolean(),
     achievements: z.boolean(),
     mandatoryDisclosure: z.boolean(),
     tcVerification: z.boolean(),
@@ -175,13 +194,14 @@ export const updateSchoolSettingsSchema = z
       .nullable()
       .transform((v) => (v ? v : null)),
     mapEmbedUrl: googleMapsEmbedSchema.optional().or(z.literal("")),
-    marqueeText: z
+    announcementText: z
       .string()
       .trim()
-      .max(240)
+      .max(240, "Announcement bar text must be under 240 characters")
       .optional()
       .nullable()
-      .transform((v) => (v ? v : null)),
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    hiddenNavModules: hiddenNavModulesSchema.optional(),
     timings: schoolTimingsSchema.optional().default({}),
     themeConfig: themeConfigSchema,
     enabledModules: enabledModulesSchema,
@@ -569,6 +589,16 @@ export const institutionContentSchema = z
           )
           .max(25)
           .optional(),
+          departments: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(100),
+              hodName: z.string().trim().min(1).max(100),
+              description: z.string().trim().max(300).optional(),
+            }),
+          )
+          .max(25)
+          .optional(),
         researchHighlights: z
           .array(
             z.object({
@@ -610,7 +640,6 @@ export const institutionContentSchema = z
       .optional(),
   })
   .strict();
-
 
 export const MANUAL_LOG_ACTIONS = [
   "note",

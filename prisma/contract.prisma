@@ -12,7 +12,7 @@ namespace public {
     email              String?
     whatsapp           String?
     address            String?
-    marqueeText        String?                                    @map("marquee_text")
+    announcementText   String?                                    @map("announcement_text")
     timings            Json(storage: jsonb)?                      @default(json`{}`)
     themeConfig        Json(storage: jsonb)                       @map("theme_config")
     enabledModules     Json(storage: jsonb)                       @map("enabled_modules")

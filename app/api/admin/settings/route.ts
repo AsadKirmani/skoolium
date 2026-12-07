@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
-import { requireSchoolAuth } from "@/lib/auth";
 import { updateSchoolSettingsSchema } from "@/lib/validators";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
@@ -9,9 +8,9 @@ import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
   const auth = await requireAdmin({
-      roles: ["school_admin"],
-    });
-    if (!auth.ok) return auth.response;
+    roles: ["school_admin"],
+  });
+  if (!auth.ok) return auth.response;
 
   const school = await db.orm.public.Schools.select(
     "id",
@@ -22,7 +21,7 @@ export async function GET() {
     "email",
     "whatsapp",
     "address",
-    "marqueeText",
+    "announcementText",
     "timings",
     "themeConfig",
     "enabledModules",
@@ -47,9 +46,9 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-      roles: ["school_admin"],
-    });
-    if (!auth.ok) return auth.response;
+    roles: ["school_admin"],
+  });
+  if (!auth.ok) return auth.response;
 
   const current = await db.orm.public.Schools.select(
     "schoolType",
@@ -111,7 +110,7 @@ export async function PATCH(req: Request) {
     email: data.email,
     whatsapp: data.whatsapp,
     address: data.address,
-    marqueeText: data.marqueeText,
+    announcementText: data.announcementText,
     timings: {
       ...(data.timings.summer ? { summer: data.timings.summer } : {}),
       ...(data.timings.winter ? { winter: data.timings.winter } : {}),
@@ -125,6 +124,9 @@ export async function PATCH(req: Request) {
     institutionContent: {
       ...existingContent,
       mapEmbedUrl: resolvedMapUrl,
+      ...(data.hiddenNavModules !== undefined
+        ? { hiddenNavModules: data.hiddenNavModules }
+        : {}),
     },
   });
 

@@ -44,6 +44,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
   ]);
 
   if (!school) notFound();
+
   const rawMapUrl = school.institutionContent?.mapEmbedUrl;
   const validMapUrl =
     rawMapUrl?.startsWith("https://www.google.com/maps/embed") ||
@@ -60,41 +61,22 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
   const canShowOptional = (mod: SchoolModuleKey) =>
     isModuleAllowedForType(schoolType, mod) && Boolean(enabledModules[mod]);
 
-  const hiddenNav = new Set<string>(
-    (school.institutionContent as { hiddenNavModules?: string[] } | null)
-      ?.hiddenNavModules ?? [],
-  );
-
   const navLinks: PublicNavLink[] = [
     { href: to("/"), label: "Home" },
-    ...(!hiddenNav.has("about")
-      ? [{ href: to("/about"), label: "About" }]
-      : []),
-    ...(!hiddenNav.has("contact")
-      ? [{ href: to("/contact"), label: "Contact" }]
-      : []),
-    ...(!hiddenNav.has("notices")
-      ? [{ href: to("/#notices"), label: "Notices" }]
-      : []),
-    ...(!hiddenNav.has("programs")
-      ? [{ href: to("/academics"), label: MODULE_LABELS[schoolType].programs }]
-      : []),
-    ...(!hiddenNav.has("faculty")
-      ? [{ href: to("/faculty"), label: MODULE_LABELS[schoolType].faculty }]
-      : []),
-    ...(!hiddenNav.has("campusLife")
-      ? [{ href: to("/campus"), label: MODULE_LABELS[schoolType].campusLife }]
-      : []),
-    ...(canShowOptional("achievements") && !hiddenNav.has("achievements")
+    { href: to("/about"), label: "About" },
+    { href: to("/contact"), label: "Contact" },
+    { href: to("/#notices"), label: "Notices" },
+    { href: to("/academics"), label: MODULE_LABELS[schoolType].programs },
+    { href: to("/faculty"), label: MODULE_LABELS[schoolType].faculty },
+    { href: to("/campus"), label: MODULE_LABELS[schoolType].campusLife },
+    ...(canShowOptional("achievements")
       ? [{ href: to("/#achievements"), label: "Toppers" }]
       : []),
-    ...(!hiddenNav.has("gallery")
-      ? [{ href: to("/gallery"), label: "Gallery" }]
-      : []),
-    ...(!hiddenNav.has("admissionCrm")
-      ? [{ href: to("/admission"), label: "Admissions", isPrimary: true }]
-      : []),
+    { href: to("/gallery"), label: "Gallery" },
+    { href: to("/admission"), label: "Admissions", isPrimary: true },
   ];
+
+  const announcement = school.announcementText?.trim();
 
   return (
     <div
@@ -125,7 +107,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
                 TC Verification
               </Link>
             )}
-            {canShowOptional("mandatoryDisclosure") && (
+            {schoolType === "k12" && (
               <Link
                 href={to("/disclosure")}
                 className="hover:underline underline-offset-2"
@@ -201,7 +183,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
         </div>
       </header>
 
-      {school.marqueeText && (
+      {announcement && (
         <div
           style={{
             backgroundColor: "var(--accent)",
@@ -209,7 +191,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
           }}
           className="py-2 text-xs font-semibold text-center px-4"
         >
-          {school.marqueeText}
+          {announcement}
         </div>
       )}
 

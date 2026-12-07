@@ -1318,6 +1318,13 @@
                   "kind": "scalar"
                 }
               },
+              "announcementText": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -1378,13 +1385,6 @@
                 }
               },
               "logoUrl": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "marqueeText": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
@@ -1616,6 +1616,9 @@
                 "address": {
                   "column": "address"
                 },
+                "announcementText": {
+                  "column": "announcement_text"
+                },
                 "createdAt": {
                   "column": "created_at"
                 },
@@ -1642,9 +1645,6 @@
                 },
                 "logoUrl": {
                   "column": "logo_url"
-                },
-                "marqueeText": {
-                  "column": "marquee_text"
                 },
                 "name": {
                   "column": "name"
@@ -3199,6 +3199,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "announcement_text": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "created_at": {
                   "codecId": "pg/timestamp-date@1",
                   "dataType": "pg/timestamp",
@@ -3263,11 +3268,6 @@
                   "nullable": false
                 },
                 "logo_url": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "marquee_text": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
@@ -3629,7 +3629,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "e16535725b8f4bb7326396670c8924441a27eb3056573bb361e4bdd94fa1414d"
+    "storageHash": "759efe85cb805ff489fba191b1500f13dc03ec9b93212ccb41bb770b559521db"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

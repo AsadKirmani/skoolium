@@ -3,7 +3,6 @@ import type { EnabledModules, SchoolType } from "@/types/school";
 export type SchoolModuleKey = keyof EnabledModules;
 
 export const COMMON_MODULES: readonly SchoolModuleKey[] = [
-  "marquee",
   "admissionCrm",
   "programs",
   "faculty",
@@ -30,7 +29,6 @@ export const INSTITUTION_CAPABILITIES: Record<
     label: "Preschool / Playschool",
     allowedOptionalModules: ["achievements"],
     defaultEnabledModules: {
-      marquee: true,
       achievements: false,
       mandatoryDisclosure: false,
       tcVerification: false,
@@ -49,7 +47,6 @@ export const INSTITUTION_CAPABILITIES: Record<
       "tcVerification",
     ],
     defaultEnabledModules: {
-      marquee: true,
       achievements: true,
       mandatoryDisclosure: true,
       tcVerification: true,
@@ -64,7 +61,6 @@ export const INSTITUTION_CAPABILITIES: Record<
     label: "College / Higher Education",
     allowedOptionalModules: ["achievements"],
     defaultEnabledModules: {
-      marquee: true,
       achievements: true,
       mandatoryDisclosure: false,
       tcVerification: false,
@@ -93,10 +89,6 @@ export function getDefaultEnabledModules(
   return { ...INSTITUTION_CAPABILITIES[schoolType].defaultEnabledModules };
 }
 
-/**
- * Common modules remain enabled across all institution types.
- * Only the 3 v1.0 optional modules are toggleable (and gated by schoolType).
- */
 export function sanitizeEnabledModules(
   schoolType: SchoolType,
   modules: Partial<EnabledModules>,
@@ -107,7 +99,6 @@ export function sanitizeEnabledModules(
 
   return {
     // Common v1.0 modules (always available)
-    marquee: true,
     admissionCrm: true,
     programs: true,
     faculty: true,

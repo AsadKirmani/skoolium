@@ -10,6 +10,7 @@ interface PageProps {
 async function CampusContent({ params }: PageProps) {
   const { domain } = await params;
   const school = await requireTenantPage(domain, "campusLife");
+
   if (school.schoolType === "preschool") {
     const pre = school.institutionContent?.preschool ?? {};
     const testimonials = pre.parentTestimonials ?? [];
@@ -24,7 +25,10 @@ async function CampusContent({ params }: PageProps) {
             Care, Safety &amp; Early Learning
           </span>
           <h1
-            style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+            style={{
+              fontFamily: `var(--font-heading), serif`,
+              color: "var(--primary)",
+            }}
             className="text-3xl sm:text-4xl font-bold mt-1"
           >
             Daycare, Safety &amp; Curriculum
@@ -82,7 +86,10 @@ async function CampusContent({ params }: PageProps) {
               className="bg-white border border-slate-200 p-6 space-y-2"
             >
               <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
-                <FiShield style={{ color: "var(--primary)" }} className="w-4 h-4" />
+                <FiShield
+                  style={{ color: "var(--primary)" }}
+                  className="w-4 h-4"
+                />
                 <span>Safety, Hygiene &amp; CCTV Policy</span>
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -124,7 +131,9 @@ async function CampusContent({ params }: PageProps) {
 
         {testimonials.length > 0 && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold text-slate-900">Parent Testimonials</h2>
+            <h2 className="text-xl font-bold text-slate-900">
+              Parent Testimonials
+            </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {testimonials.map((t, idx) => (
                 <blockquote
@@ -139,7 +148,8 @@ async function CampusContent({ params }: PageProps) {
                     {t.parentName}
                     {t.childProgram && (
                       <span className="font-normal text-slate-500">
-                        {" "}— {t.childProgram} Parent
+                        {" "}
+                        — {t.childProgram} Parent
                       </span>
                     )}
                   </footer>
@@ -154,8 +164,10 @@ async function CampusContent({ params }: PageProps) {
 
   if (school.schoolType === "college") {
     const col = school.institutionContent?.college ?? {};
+    const departments = col.departments ?? [];
     const stats = col.placementStats ?? [];
     const recruiters = col.topRecruiters ?? [];
+    const research = col.researchHighlights ?? [];
     const committees = col.committees ?? [];
     const docs = col.accreditationDocs ?? [];
 
@@ -169,13 +181,18 @@ async function CampusContent({ params }: PageProps) {
             Placements, Accreditation &amp; Governance
           </span>
           <h1
-            style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+            style={{
+              fontFamily: `var(--font-heading), serif`,
+              color: "var(--primary)",
+            }}
             className="text-3xl sm:text-4xl font-bold mt-1"
           >
             Campus, Placements &amp; NAAC
           </h1>
           {col.affiliationDetails && (
-            <p className="text-sm text-slate-600 mt-2">{col.affiliationDetails}</p>
+            <p className="text-sm text-slate-600 mt-2">
+              {col.affiliationDetails}
+            </p>
           )}
           <div className="flex flex-wrap gap-2 mt-3 text-xs font-semibold">
             {col.naacGrade && (
@@ -227,8 +244,42 @@ async function CampusContent({ params }: PageProps) {
           </div>
         )}
 
+        {/* Academic Departments */}
+        {departments.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Academic Departments
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {departments.map((dept, idx) => (
+                <div
+                  key={idx}
+                  style={{ borderRadius: "var(--radius)" }}
+                  className="bg-white border border-slate-200 p-5 space-y-1.5"
+                >
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {dept.name}
+                  </h3>
+                  {dept.hodName && (
+                    <p className="text-xs font-semibold text-slate-700">
+                      HOD: {dept.hodName}
+                    </p>
+                  )}
+                  {dept.description && (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {dept.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Placements & Recruiters */}
-        {(col.placementOverview || stats.length > 0 || recruiters.length > 0) && (
+        {(col.placementOverview ||
+          stats.length > 0 ||
+          recruiters.length > 0) && (
           <div className="space-y-4">
             <h2 className="text-xl font-bold text-slate-900">
               Placements &amp; Internships
@@ -270,6 +321,33 @@ async function CampusContent({ params }: PageProps) {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Research & Publications */}
+        {research.length > 0 && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-slate-900">
+              Research &amp; Innovation
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {research.map((item, idx) => (
+                <div
+                  key={idx}
+                  style={{ borderRadius: "var(--radius)" }}
+                  className="bg-white border border-slate-200 p-5 space-y-1.5"
+                >
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {item.title}
+                  </h3>
+                  {item.summary && (
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {item.summary}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -355,6 +433,7 @@ async function CampusContent({ params }: PageProps) {
       </section>
     );
   }
+
   const k12 = school.institutionContent?.k12 ?? {};
 
   const docLinks = [
@@ -377,7 +456,10 @@ async function CampusContent({ params }: PageProps) {
           Campus &amp; Student Life
         </span>
         <h1
-          style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+          style={{
+            fontFamily: `var(--font-heading), serif`,
+            color: "var(--primary)",
+          }}
           className="text-3xl sm:text-4xl font-bold mt-1"
         >
           Academics, Facilities &amp; Transport
@@ -386,7 +468,8 @@ async function CampusContent({ params }: PageProps) {
           <p className="text-sm text-slate-600 mt-2">
             {[
               k12.boardName && `Affiliated to ${k12.boardName}`,
-              k12.affiliationNumber && `Affiliation No. ${k12.affiliationNumber}`,
+              k12.affiliationNumber &&
+                `Affiliation No. ${k12.affiliationNumber}`,
             ]
               .filter(Boolean)
               .join(" • ")}
@@ -402,7 +485,9 @@ async function CampusContent({ params }: PageProps) {
         >
           {k12.curriculumOverview && (
             <div>
-              <h2 className="text-base font-bold text-slate-900">Curriculum Overview</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                Curriculum Overview
+              </h2>
               <p className="text-sm text-slate-600 mt-1 leading-relaxed">
                 {k12.curriculumOverview}
               </p>
@@ -456,7 +541,9 @@ async function CampusContent({ params }: PageProps) {
               >
                 <h3 className="text-sm font-bold text-slate-900">{fac.name}</h3>
                 {fac.description && (
-                  <p className="text-xs text-slate-600 leading-relaxed">{fac.description}</p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {fac.description}
+                  </p>
                 )}
               </div>
             ))}
@@ -478,7 +565,9 @@ async function CampusContent({ params }: PageProps) {
                 className="bg-white border border-slate-200 p-5 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900">{item.name}</h3>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {item.name}
+                  </h3>
                   <span
                     style={{
                       backgroundColor: "var(--accent)",
@@ -491,7 +580,9 @@ async function CampusContent({ params }: PageProps) {
                   </span>
                 </div>
                 {item.description && (
-                  <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {item.description}
+                  </p>
                 )}
               </div>
             ))}
@@ -502,7 +593,9 @@ async function CampusContent({ params }: PageProps) {
       {/* Transport Routes */}
       {routes.length > 0 && (
         <div className="space-y-4">
-          <h2 className="text-xl font-bold text-slate-900">Transport &amp; Bus Routes</h2>
+          <h2 className="text-xl font-bold text-slate-900">
+            Transport &amp; Bus Routes
+          </h2>
           <div
             style={{ borderRadius: "var(--radius)" }}
             className="bg-white border border-slate-200 overflow-x-auto"
@@ -518,9 +611,13 @@ async function CampusContent({ params }: PageProps) {
               <tbody className="divide-y divide-slate-200">
                 {routes.map((r, idx) => (
                   <tr key={idx}>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{r.routeName}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      {r.routeName}
+                    </td>
                     <td className="px-4 py-3 text-slate-600">{r.stops}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.timing || "—"}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {r.timing || "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -534,7 +631,13 @@ async function CampusContent({ params }: PageProps) {
 
 export default function CampusPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-sm text-slate-500">Loading campus info...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-20 text-center text-sm text-slate-500">
+          Loading campus info...
+        </div>
+      }
+    >
       <CampusContent params={params} />
     </Suspense>
   );

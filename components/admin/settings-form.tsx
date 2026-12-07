@@ -25,8 +25,8 @@ interface SchoolSettings {
   email: string;
   whatsapp: string;
   address: string;
-  mapEmbedUrl: string; // <-- add
-  marqueeText: string;
+  mapEmbedUrl: string;
+  announcementText: string;
   timings: SchoolTimings;
   themeConfig: TenantThemeConfig;
   enabledModules: EnabledModules;
@@ -114,21 +114,11 @@ function normalizeTheme(
   return DEFAULT_THEME;
 }
 
-const SECTIONS: {
-  key: keyof EnabledModules;
+const OPTIONAL_MODULES_LIST: {
+  key: "achievements" | "tcVerification";
   title: string;
   subtitle: string;
 }[] = [
-  {
-    key: "admissionCrm",
-    title: "Online Admission Form",
-    subtitle: "Let parents submit admission enquiries on your website",
-  },
-  {
-    key: "marquee",
-    title: "Top Announcement Strip",
-    subtitle: "Show an admission or holiday announcement below the header",
-  },
   {
     key: "achievements",
     title: "Toppers & Achievements",
@@ -139,32 +129,6 @@ const SECTIONS: {
     title: "TC Verification",
     subtitle:
       "Allow parents and schools to verify Transfer Certificates online",
-  },
-  {
-    key: "mandatoryDisclosure",
-    title: "Mandatory Disclosure",
-    subtitle: "Publish official board and school documents",
-  },
-  {
-    key: "videoGallery",
-    title: "Video Gallery",
-    subtitle: "Include school event videos alongside photos",
-  },
-  {
-    key: "programs",
-    title: "Classes & Fee Structure",
-    subtitle: "Publish class-wise eligibility, subjects, and fee summaries",
-  },
-  {
-    key: "faculty",
-    title: "Faculty Directory",
-    subtitle: "Showcase teachers, departments, and qualifications",
-  },
-  {
-    key: "campusLife",
-    title: "Campus, Transport & Academics",
-    subtitle:
-      "Show board affiliation, calendar, bus routes, facilities, and clubs",
   },
 ];
 
@@ -190,14 +154,17 @@ export default function SettingsForm() {
             whatsapp: res.school.whatsapp ?? "",
             address: res.school.address ?? "",
             mapEmbedUrl: res.school.mapEmbedUrl ?? "",
-            marqueeText: res.school.marqueeText ?? "",
+            announcementText: res.school.announcementText ?? "",
             timings: {
               summer: res.school.timings?.summer ?? "",
               winter: res.school.timings?.winter ?? "",
               office: res.school.timings?.office ?? "",
             },
             themeConfig: normalizeTheme(res.school.themeConfig, schoolType),
-            enabledModules: res.school.enabledModules,
+            enabledModules: {
+              ...res.school.enabledModules,
+              mandatoryDisclosure: schoolType === "k12",
+            },
           });
         }
       });
@@ -218,14 +185,17 @@ export default function SettingsForm() {
       whatsapp: data.whatsapp,
       address: data.address,
       mapEmbedUrl: data.mapEmbedUrl,
-      marqueeText: data.marqueeText,
+      announcementText: data.announcementText,
       timings: {
         summer: data.timings.summer ?? "",
         winter: data.timings.winter ?? "",
         office: data.timings.office ?? "",
       },
       themeConfig: data.themeConfig,
-      enabledModules: data.enabledModules,
+      enabledModules: {
+        ...data.enabledModules,
+        mandatoryDisclosure: data.schoolType === "k12",
+      },
     };
 
     const res = await fetch("/api/admin/settings", {
@@ -246,6 +216,8 @@ export default function SettingsForm() {
         prev
           ? {
               ...prev,
+              announcementText:
+                result.school.announcementText ?? prev.announcementText,
               themeConfig: normalizeTheme(
                 result.school.themeConfig,
                 prev.schoolType,
@@ -266,9 +238,12 @@ export default function SettingsForm() {
     return <p className="text-sm text-slate-500">Loading settings...</p>;
   }
 
+  const optionalModules = OPTIONAL_MODULES_LIST.filter((sec) =>
+    isModuleAllowedForType(data.schoolType, sec.key),
+  );
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-6xl">
-      {/* Sub-navigation Tabs */}
       <Tabs
         value={tab}
         onChange={setTab}
@@ -344,6 +319,7 @@ export default function SettingsForm() {
                 />
               </div>
             </div>
+
             <div className="sm:col-span-2 space-y-2">
               <Input
                 label="Google Map Location (Contact Page & Footer)"
@@ -377,23 +353,28 @@ export default function SettingsForm() {
             </div>
           </section>
 
-          {/* Timings & Announcement */}
+          {/* Timings & Announcement Bar */}
           <section
             style={{ borderRadius: "var(--radius, 0.375rem)" }}
             className="bg-white border border-slate-200 p-5 space-y-4"
           >
             <h2 className="text-sm font-bold text-slate-900">
-              Timings &amp; Announcement
+              Timings &amp; Announcement Bar
             </h2>
 
-            <Input
-              label="Announcement Banner Text"
-              value={data.marqueeText}
-              onChange={(e) =>
-                setData({ ...data, marqueeText: e.target.value })
-              }
-              placeholder="Admissions Open for New Session"
-            />
+            <div className="space-y-1">
+              <Input
+                label="Announcement Bar"
+                value={data.announcementText}
+                onChange={(e) =>
+                  setData({ ...data, announcementText: e.target.value })
+                }
+                placeholder="Admissions Open for New Session"
+              />
+              <p className="text-[11px] text-slate-500">
+                Leave blank to hide the announcement bar on your public website.
+              </p>
+            </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
               <Input
@@ -422,29 +403,29 @@ export default function SettingsForm() {
             </div>
           </section>
 
-          {/* Website Sections */}
+          {/* Optional Modules Only */}
           <section
             style={{ borderRadius: "var(--radius, 0.375rem)" }}
             className="bg-white border border-slate-200 p-5 space-y-3"
           >
-            <h2 className="text-sm font-bold text-slate-900">
-              Website Sections
-            </h2>
-            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-              {INSTITUTION_CAPABILITIES[data.schoolType].label}
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                Optional Modules
+              </h2>
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {INSTITUTION_CAPABILITIES[data.schoolType].label}
+              </span>
+            </div>
 
             <div className="grid sm:grid-cols-2 gap-3">
-              {SECTIONS.filter((sec) =>
-                isModuleAllowedForType(data.schoolType, sec.key),
-              ).map((sec) => (
+              {optionalModules.map((sec) => (
                 <div
                   key={sec.key}
                   style={{ borderRadius: "var(--radius, 0.375rem)" }}
                   className="p-3 border border-slate-200 hover:bg-slate-50/70 transition"
                 >
                   <Checkbox
-                    checked={data.enabledModules[sec.key]}
+                    checked={Boolean(data.enabledModules[sec.key])}
                     onChange={(checked) =>
                       setData({
                         ...data,
