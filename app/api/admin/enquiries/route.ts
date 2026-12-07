@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
-import { requireSchoolAuth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/guards";
+import { parseEnquiryMetadata } from "@/lib/validators";
+import { SchoolType } from "@/types/school";
 
 const followUpDateSchema = z
   .string()
@@ -30,6 +31,7 @@ const createLeadSchema = z
       .optional()
       .transform((val) => (val instanceof Date ? val : null)),
     notes: z.string().trim().max(500).optional().nullable(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 
@@ -57,20 +59,27 @@ export async function GET() {
 
   const schoolId = auth.session.schoolId!;
 
-  const [leads, stages, staff] = await Promise.all([
+  const [leads, stages, allStaff] = await Promise.all([
     db.orm.public.AdmissionEnquiries.where({ schoolId })
       .orderBy((e) => e.createdAt.desc())
       .all(),
-    db.orm.public.CrmStages.where({ schoolId }).all(),
+    db.orm.public.CrmStages.where({ schoolId })
+      .orderBy((s) => s.position.asc())
+      .all(),
     db.orm.public.Users.select("id", "name", "role")
       .where({ schoolId, isActive: true })
       .all(),
   ]);
 
+  const staff = allStaff.filter((u) =>
+    ["school_admin", "crm_manager"].includes(u.role),
+  );
+
   return NextResponse.json({
     leads,
     stages,
     staff,
+    schoolType: auth.school?.schoolType ?? "k12",
     currentUser: {
       id: auth.session.userId,
       role: auth.session.role,
@@ -84,6 +93,7 @@ export async function POST(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
+  
   const parsed = createLeadSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
@@ -91,10 +101,21 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-
+  
   const schoolId = auth.session.schoolId!;
   const userId = auth.session.userId;
   const data = parsed.data;
+  const schoolType = (auth.school?.schoolType ?? "k12") as SchoolType;
+  const metaResult = parseEnquiryMetadata(schoolType, data.metadata);
+  if (!metaResult.success) {
+    return NextResponse.json(
+      {
+        error:
+          metaResult.error.issues[0]?.message || "Invalid category details",
+      },
+      { status: 400 },
+    );
+  }
 
   // Verify stageId belongs to this school or fallback to position 1
   let validStageId: string | null = null;
@@ -127,6 +148,7 @@ export async function POST(req: Request) {
       stageId: validStageId,
       nextFollowUpAt: data.nextFollowUpAt,
       notes: data.notes ?? null,
+      metadata: metaResult.data
     });
 
     await tx.orm.public.EnquiryLogs.create({
@@ -260,6 +282,7 @@ export async function PATCH(req: Request) {
         userId,
         action: stageChanged ? "stage_change" : "follow_up",
         remark: logParts.join(" • "),
+        nextFollowUpAt: nextFollowUpAt ?? null,
       });
     }
 

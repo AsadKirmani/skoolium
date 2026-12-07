@@ -1,4 +1,33 @@
 import { z } from "zod";
+import type { SchoolType } from "@/types/school";
+
+const preschoolMetaSchema = z
+  .object({
+    childDob: z.string().trim().max(20).optional(),
+    trialClassRequested: z.boolean().optional(),
+  })
+  .strict();
+
+const k12MetaSchema = z
+  .object({
+    previousSchool: z.string().trim().max(120).optional(),
+  })
+  .strict();
+
+const collegeMetaSchema = z
+  .object({
+    lastQualification: z.string().trim().max(100).optional(),
+    entranceScore: z.string().trim().max(60).optional(),
+  })
+  .strict();
+
+export function parseEnquiryMetadata(schoolType: SchoolType, raw: unknown) {
+  const input = raw && typeof raw === "object" ? raw : {};
+  if (schoolType === "preschool") return preschoolMetaSchema.safeParse(input);
+  if (schoolType === "k12") return k12MetaSchema.safeParse(input);
+  if (schoolType === "college") return collegeMetaSchema.safeParse(input);
+  return z.object({}).strict().safeParse(input);
+}
 
 const hexColorSchema = z
   .string()
@@ -169,7 +198,7 @@ export const createNoticeSchema = z
     category: z.string().trim().min(1).max(40).default("General"),
     noticeDate: z.string().trim().min(2, "Notice date is required").max(40),
     attachmentUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
-    isPublished: z.boolean().default(true),
+    isPublished: z.boolean().default(false),
   })
   .strict();
 
@@ -199,7 +228,7 @@ export const createGalleryItemSchema = z
       .nullable()
       .transform((v) => (v ? v : null)),
     imageUrl: safeUrlOrPathSchema,
-    isPublished: z.boolean().default(true),
+    isPublished: z.boolean().default(false),
   })
   .strict();
 
@@ -368,7 +397,7 @@ export const createProgramSchema = z
       .nullable(),
     syllabusUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
     displayOrder: z.coerce.number().int().min(0).max(999).default(0),
-    isPublished: z.boolean().default(true),
+    isPublished: z.boolean().default(false),
   })
   .strict();
 
@@ -405,7 +434,7 @@ export const createFacultySchema = z
     photoUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
     bio: z.string().trim().max(500).optional().or(z.literal("")).nullable(),
     displayOrder: z.coerce.number().int().min(0).max(999).default(0),
-    isPublished: z.boolean().default(true),
+    isPublished: z.boolean().default(false),
   })
   .strict();
 
@@ -579,5 +608,29 @@ export const institutionContentSchema = z
           .optional(),
       })
       .optional(),
+  })
+  .strict();
+
+
+export const MANUAL_LOG_ACTIONS = [
+  "note",
+  "call",
+  "whatsapp",
+  "visit",
+  "follow_up",
+] as const;
+
+export const createEnquiryLogSchema = z
+  .object({
+    enquiryId: z.string().uuid("Invalid enquiry ID"),
+    action: z.enum(MANUAL_LOG_ACTIONS).default("note"),
+    remark: z.string().trim().min(2, "Remark is required").max(1000),
+    nextFollowUpAt: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .nullable()
+      .or(z.literal(""))
+      .transform((v) => (v ? new Date(v) : null)),
   })
   .strict();

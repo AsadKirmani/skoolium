@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'4eedd12aea0bc8c35742f078d58bd7f104d3a4d611742609b03780170af2b9d9'>;
+  StorageHashBase<'e16535725b8f4bb7326396670c8924441a27eb3056573bb361e4bdd94fa1414d'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
@@ -278,6 +278,14 @@ type FieldTypeOverrides = {
           readonly input: 'website' | 'whatsapp' | 'walk_in' | 'call' | 'referral';
         };
       };
+      readonly EnquiryLogs: {
+        readonly action: {
+          readonly output:
+            'created' | 'note' | 'call' | 'whatsapp' | 'visit' | 'follow_up' | 'stage_change';
+          readonly input:
+            'created' | 'note' | 'call' | 'whatsapp' | 'visit' | 'follow_up' | 'stage_change';
+        };
+      };
       readonly Schools: {
         readonly schoolType: {
           readonly output: 'preschool' | 'k12' | 'college';
@@ -317,6 +325,14 @@ type ColumnTypeOverrides = {
         readonly input: 'website' | 'whatsapp' | 'walk_in' | 'call' | 'referral';
       };
     };
+    readonly enquiry_logs: {
+      readonly action: {
+        readonly output:
+          'created' | 'note' | 'call' | 'whatsapp' | 'visit' | 'follow_up' | 'stage_change';
+        readonly input:
+          'created' | 'note' | 'call' | 'whatsapp' | 'visit' | 'follow_up' | 'stage_change';
+      };
+    };
     readonly schools: {
       readonly school_type: {
         readonly output: 'preschool' | 'k12' | 'college';
@@ -353,6 +369,7 @@ export namespace Models {
     groupLabel: FieldOutputTypes['public']['Achievements']['groupLabel'];
     id: FieldOutputTypes['public']['Achievements']['id'];
     imageUrl: FieldOutputTypes['public']['Achievements']['imageUrl'];
+    isPublished: FieldOutputTypes['public']['Achievements']['isPublished'];
     rankBadge: FieldOutputTypes['public']['Achievements']['rankBadge'];
     schoolId: FieldOutputTypes['public']['Achievements']['schoolId'];
     scoreOrTitle: FieldOutputTypes['public']['Achievements']['scoreOrTitle'];
@@ -367,6 +384,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['AdmissionEnquiries']['createdAt'];
     id: FieldOutputTypes['public']['AdmissionEnquiries']['id'];
     idempotencyKey: FieldOutputTypes['public']['AdmissionEnquiries']['idempotencyKey'];
+    metadata: FieldOutputTypes['public']['AdmissionEnquiries']['metadata'];
     nextFollowUpAt: FieldOutputTypes['public']['AdmissionEnquiries']['nextFollowUpAt'];
     notes: FieldOutputTypes['public']['AdmissionEnquiries']['notes'];
     parentName: FieldOutputTypes['public']['AdmissionEnquiries']['parentName'];
@@ -376,8 +394,11 @@ export namespace Models {
     stageId: FieldOutputTypes['public']['AdmissionEnquiries']['stageId'];
     studentName: FieldOutputTypes['public']['AdmissionEnquiries']['studentName'];
     updatedAt: FieldOutputTypes['public']['AdmissionEnquiries']['updatedAt'];
+    assignedUser: public_Users | null;
+    logs: public_EnquiryLogs[];
     school: public_Schools;
-    readonly [RelationKeys]?: 'school';
+    stage: public_CrmStages | null;
+    readonly [RelationKeys]?: 'assignedUser' | 'logs' | 'school' | 'stage';
   };
   export type public_CrmStages = {
     id: FieldOutputTypes['public']['CrmStages']['id'];
@@ -385,8 +406,9 @@ export namespace Models {
     name: FieldOutputTypes['public']['CrmStages']['name'];
     position: FieldOutputTypes['public']['CrmStages']['position'];
     schoolId: FieldOutputTypes['public']['CrmStages']['schoolId'];
+    enquiries: public_AdmissionEnquiries[];
     school: public_Schools;
-    readonly [RelationKeys]?: 'school';
+    readonly [RelationKeys]?: 'enquiries' | 'school';
   };
   export type public_DisclosureDocs = {
     code: FieldOutputTypes['public']['DisclosureDocs']['code'];
@@ -404,12 +426,14 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['EnquiryLogs']['createdAt'];
     enquiryId: FieldOutputTypes['public']['EnquiryLogs']['enquiryId'];
     id: FieldOutputTypes['public']['EnquiryLogs']['id'];
+    nextFollowUpAt: FieldOutputTypes['public']['EnquiryLogs']['nextFollowUpAt'];
     remark: FieldOutputTypes['public']['EnquiryLogs']['remark'];
     schoolId: FieldOutputTypes['public']['EnquiryLogs']['schoolId'];
     userId: FieldOutputTypes['public']['EnquiryLogs']['userId'];
+    enquiry: public_AdmissionEnquiries;
     school: public_Schools;
     user: public_Users | null;
-    readonly [RelationKeys]?: 'school' | 'user';
+    readonly [RelationKeys]?: 'enquiry' | 'school' | 'user';
   };
   export type public_Faculty = {
     bio: FieldOutputTypes['public']['Faculty']['bio'];
@@ -535,9 +559,10 @@ export namespace Models {
     passwordHash: FieldOutputTypes['public']['Users']['passwordHash'];
     role: FieldOutputTypes['public']['Users']['role'];
     schoolId: FieldOutputTypes['public']['Users']['schoolId'];
+    assignedEnquiries: public_AdmissionEnquiries[];
     enquiryLogs: public_EnquiryLogs[];
     school: public_Schools | null;
-    readonly [RelationKeys]?: 'enquiryLogs' | 'school';
+    readonly [RelationKeys]?: 'assignedEnquiries' | 'enquiryLogs' | 'school';
   };
 }
 
@@ -618,6 +643,16 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly is_published: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
                 readonly rank_badge: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -655,6 +690,11 @@ type ContractBase = Omit<
                 {
                   readonly name: 'achievements_school_group_idx';
                   readonly columns: readonly ['school_id', 'group_label'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'achievements_school_published_idx';
+                  readonly columns: readonly ['school_id', 'is_published'];
                   readonly unique: false;
                 },
               ];
@@ -710,6 +750,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly metadata: {
+                  readonly dataType: 'pg/jsonb';
+                  readonly codecId: 'pg/jsonb@1';
+                  readonly nullable: true;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/jsonb@1', {}>;
+                  };
                   readonly many: false;
                 };
                 readonly next_follow_up_at: {
@@ -787,6 +837,18 @@ type ContractBase = Omit<
               ];
               indexes: readonly [
                 {
+                  readonly name: 'admission_enquiries_assigned_to_idx_7227a9a2';
+                  readonly prefix: 'admission_enquiries_assigned_to_idx';
+                  readonly columns: readonly ['assigned_to'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'admission_enquiries_stage_id_idx_1ce9a73f';
+                  readonly prefix: 'admission_enquiries_stage_id_idx';
+                  readonly columns: readonly ['stage_id'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'enquiries_followup_idx';
                   readonly columns: readonly ['school_id', 'next_follow_up_at'];
                   readonly unique: false;
@@ -802,6 +864,19 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'admission_enquiries';
+                    readonly columns: readonly ['assigned_to'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'admission_enquiries_assigned_to_users_id_fk';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'admission_enquiries';
                     readonly columns: readonly ['school_id'];
                   };
                   readonly target: {
@@ -810,6 +885,19 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'admission_enquiries_school_id_schools_id_fk';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'admission_enquiries';
+                    readonly columns: readonly ['stage_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'crm_stages';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'admission_enquiries_stage_id_crm_stages_id_fk';
                 },
               ];
             };
@@ -856,7 +944,18 @@ type ContractBase = Omit<
               };
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'crm_stages_pkey' };
               uniques: readonly [];
-              indexes: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'crm_stages_school_name_idx';
+                  readonly columns: readonly ['school_id', 'name'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'crm_stages_school_position_idx';
+                  readonly columns: readonly ['school_id', 'position'];
+                  readonly unique: true;
+                },
+              ];
               foreignKeys: readonly [
                 {
                   readonly source: {
@@ -957,9 +1056,14 @@ type ContractBase = Omit<
             readonly enquiry_logs: {
               columns: {
                 readonly action: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
+                  readonly dataType: 'pg/enum';
+                  readonly codecId: 'pg/enum@1';
                   readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/enum@1', 'note'>;
+                  };
+                  readonly typeParams: { readonly typeName: 'enquiry_log_action' };
                   readonly many: false;
                 };
                 readonly created_at: {
@@ -986,6 +1090,13 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly next_follow_up_at: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
                 readonly remark: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1009,12 +1120,31 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
-                  readonly name: 'enquiry_logs_enquiry_idx';
+                  readonly name: 'enquiry_logs_enquiry_created_idx';
+                  readonly columns: readonly ['enquiry_id', 'created_at'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'enquiry_logs_enquiry_id_idx_bedbbff2';
+                  readonly prefix: 'enquiry_logs_enquiry_id_idx';
                   readonly columns: readonly ['enquiry_id'];
                   readonly unique: false;
                 },
               ];
               foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'enquiry_logs';
+                    readonly columns: readonly ['enquiry_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'admission_enquiries';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'enquiry_logs_enquiry_id_admission_enquiries_id_fk';
+                },
                 {
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
@@ -1103,7 +1233,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: {
                     readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -1138,6 +1268,11 @@ type ContractBase = Omit<
                 {
                   readonly name: 'faculty_school_idx';
                   readonly columns: readonly ['school_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'faculty_school_published_idx';
+                  readonly columns: readonly ['school_id', 'is_published'];
                   readonly unique: false;
                 },
               ];
@@ -1205,7 +1340,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: {
                     readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -1231,6 +1366,11 @@ type ContractBase = Omit<
                 {
                   readonly name: 'gallery_school_cat_idx';
                   readonly columns: readonly ['school_id', 'category'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'gallery_school_published_idx';
+                  readonly columns: readonly ['school_id', 'is_published'];
                   readonly unique: false;
                 },
               ];
@@ -1292,7 +1432,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: {
                     readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -1320,6 +1460,11 @@ type ContractBase = Omit<
               indexes: readonly [
                 {
                   readonly name: 'notices_school_pub_idx';
+                  readonly columns: readonly ['school_id', 'is_published'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'notices_school_published_idx';
                   readonly columns: readonly ['school_id', 'is_published'];
                   readonly unique: false;
                 },
@@ -1416,7 +1561,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: {
                     readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -1445,6 +1590,11 @@ type ContractBase = Omit<
                 {
                   readonly name: 'programs_school_cat_idx';
                   readonly columns: readonly ['school_id', 'category'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'programs_school_published_idx';
+                  readonly columns: readonly ['school_id', 'is_published'];
                   readonly unique: false;
                 },
               ];
@@ -1820,6 +1970,18 @@ type ContractBase = Omit<
             };
           };
           readonly valueSet: {
+            readonly EnquiryLogAction: {
+              readonly kind: 'valueSet';
+              readonly values: readonly [
+                'created',
+                'note',
+                'call',
+                'whatsapp',
+                'visit',
+                'follow_up',
+                'stage_change',
+              ];
+            };
             readonly LeadSource: {
               readonly kind: 'valueSet';
               readonly values: readonly ['website', 'whatsapp', 'walk_in', 'call', 'referral'];
@@ -1912,6 +2074,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly isPublished: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly rankBadge: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -1956,6 +2122,7 @@ type ContractBase = Omit<
                 readonly groupLabel: { readonly column: 'group_label' };
                 readonly id: { readonly column: 'id' };
                 readonly imageUrl: { readonly column: 'image_url' };
+                readonly isPublished: { readonly column: 'is_published' };
                 readonly rankBadge: { readonly column: 'rank_badge' };
                 readonly schoolId: { readonly column: 'school_id' };
                 readonly scoreOrTitle: { readonly column: 'score_or_title' };
@@ -1989,6 +2156,10 @@ type ContractBase = Omit<
               readonly idempotencyKey: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly metadata: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
               };
               readonly nextFollowUpAt: {
                 readonly nullable: true;
@@ -2040,6 +2211,29 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly assignedUser: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Users';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['assignedTo'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly logs: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'EnquiryLogs';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['enquiryId'];
+                };
+              };
               readonly school: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -2049,6 +2243,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly on: {
                   readonly localFields: readonly ['schoolId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly stage: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'CrmStages';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['stageId'];
                   readonly targetFields: readonly ['id'];
                 };
               };
@@ -2062,6 +2268,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly id: { readonly column: 'id' };
                 readonly idempotencyKey: { readonly column: 'idempotency_key' };
+                readonly metadata: { readonly column: 'metadata' };
                 readonly nextFollowUpAt: { readonly column: 'next_follow_up_at' };
                 readonly notes: { readonly column: 'notes' };
                 readonly parentName: { readonly column: 'parent_name' };
@@ -2098,6 +2305,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly enquiries: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AdmissionEnquiries';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['stageId'];
+                };
+              };
               readonly school: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -2186,7 +2404,11 @@ type ContractBase = Omit<
             readonly fields: {
               readonly action: {
                 readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'enquiry_log_action' };
+                };
               };
               readonly createdAt: {
                 readonly nullable: false;
@@ -2204,6 +2426,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
+              readonly nextFollowUpAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
               readonly remark: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -2218,6 +2448,18 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly enquiry: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AdmissionEnquiries';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['enquiryId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly school: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -2251,6 +2493,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly enquiryId: { readonly column: 'enquiry_id' };
                 readonly id: { readonly column: 'id' };
+                readonly nextFollowUpAt: { readonly column: 'next_follow_up_at' };
                 readonly remark: { readonly column: 'remark' };
                 readonly schoolId: { readonly column: 'school_id' };
                 readonly userId: { readonly column: 'user_id' };
@@ -2932,6 +3175,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly assignedEnquiries: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'AdmissionEnquiries';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['assignedTo'];
+                };
+              };
               readonly enquiryLogs: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;

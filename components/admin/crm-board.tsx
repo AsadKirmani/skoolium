@@ -36,6 +36,7 @@ interface Lead {
   stageId: string | null;
   assignedTo: string | null;
   nextFollowUpAt: string | null;
+  metadata?: Record<string, string | boolean | undefined> | null;
   createdAt: string;
 }
 
@@ -64,6 +65,9 @@ export default function CrmBoard() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [stages, setStages] = useState<Stage[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [schoolType, setSchoolType] = useState<"preschool" | "k12" | "college">(
+    "k12",
+  );
   const [currentUser, setCurrentUser] = useState<{
     id: string;
     role: string;
@@ -89,7 +93,7 @@ export default function CrmBoard() {
   });
 
   const canAssign =
-  currentUser?.role === "school_admin" || currentUser?.role === "crm_manager";
+    currentUser?.role === "school_admin" || currentUser?.role === "crm_manager";
   const canExport = currentUser?.role === "school_admin";
 
   useEffect(() => {
@@ -221,6 +225,11 @@ export default function CrmBoard() {
       }),
     });
     setSubmitting(false);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      setError(errData?.error || "Failed to create enquiry");
+      return;
+    }
     if (res.ok) {
       setForm({
         studentName: "",
@@ -392,7 +401,36 @@ export default function CrmBoard() {
                     </td>
 
                     <td className="px-4 py-3 font-medium text-slate-800">
-                      {lead.classApplyingFor}
+                      <p>{lead.classApplyingFor}</p>
+                      {lead.metadata && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {lead.metadata.childDob && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                              DOB: {String(lead.metadata.childDob)}
+                            </span>
+                          )}
+                          {lead.metadata.trialClassRequested && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
+                              Trial Class
+                            </span>
+                          )}
+                          {lead.metadata.previousSchool && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                              Prev: {String(lead.metadata.previousSchool)}
+                            </span>
+                          )}
+                          {lead.metadata.lastQualification && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                              Qual: {String(lead.metadata.lastQualification)}
+                            </span>
+                          )}
+                          {lead.metadata.entranceScore && (
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-700">
+                              Score: {String(lead.metadata.entranceScore)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="px-4 py-3 w-44">

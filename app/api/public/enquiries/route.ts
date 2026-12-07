@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { db } from "@/prisma/db";
 import {
+  parseEnquiryMetadata,
   publicEnquirySchema,
   type enquiryDetailsSchema,
 } from "@/lib/validators";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import type { SchoolType } from "@/types/school";
-import { resolvePublicTenantFromRequest } from "@/lib/tenant";
 import crypto from "crypto";
 import { requirePublicTenant } from "@/lib/guards";
 
@@ -28,37 +28,9 @@ function buildEnquiryIdempotencyKey(
     .digest("hex");
 }
 
-function buildEnquiryNotes(
-  schoolType: SchoolType,
-  notes: string | undefined,
-  details: EnquiryDetails | undefined,
-): string | null {
-  const lines: string[] = [];
-
-  if (schoolType === "preschool") {
-    if (details?.childDob) lines.push(`Child DOB: ${details.childDob}`);
-    if (details?.trialClassRequested) lines.push("Trial Class: Requested");
-  } else if (schoolType === "k12") {
-    if (details?.previousSchool) {
-      lines.push(`Previous School: ${details.previousSchool}`);
-    }
-  } else if (schoolType === "college") {
-    if (details?.lastQualification) {
-      lines.push(`Last Qualification: ${details.lastQualification}`);
-    }
-    if (details?.entranceScore) {
-      lines.push(`Entrance Score: ${details.entranceScore}`);
-    }
-  }
-
-  if (notes?.trim()) lines.push(notes.trim());
-
-  return lines.length > 0 ? lines.join(" | ") : null;
-}
-
 export async function POST(req: Request) {
   const ip = getClientIp(req);
-  
+
   // 1. IP rate limit: max 10 submissions per 15 minutes
   const ipLimit = await checkDistributedRateLimit(
     `public-enquiry:ip:${ip}`,
@@ -74,7 +46,7 @@ export async function POST(req: Request) {
       },
     );
   }
-  
+
   try {
     let rawBody: unknown;
     try {
@@ -82,7 +54,7 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
     }
-    
+
     const parsed = publicEnquirySchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
@@ -90,25 +62,18 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    
+
     const data = parsed.data;
-    
+
     // 2. Honeypot check
     if (data.website && data.website.trim().length > 0) {
       return NextResponse.json({ ok: true }, { status: 201 });
     }
-    
+
     // 3. Resolve active tenant from trusted request domain/host
     const tenant = await requirePublicTenant(req);
     if (!tenant.ok) return tenant.response;
     const { school } = tenant;
- 
-    if (!school) {
-      return NextResponse.json(
-        { error: "Institution not found or inactive" },
-        { status: 404 },
-      );
-    }
 
     if (!school.enabledModules?.admissionCrm) {
       return NextResponse.json(
@@ -119,14 +84,32 @@ export async function POST(req: Request) {
 
     const schoolType = school.schoolType;
 
-    // 3.5 Category-specific required field validation
-    if (schoolType === "preschool" && !data.details?.childDob) {
+    const metaResult = parseEnquiryMetadata(schoolType, data.details);
+    if (!metaResult.success) {
+      return NextResponse.json(
+        {
+          error:
+            metaResult.error.issues[0]?.message || "Invalid category details",
+        },
+        { status: 400 },
+      );
+    }
+
+    // Category-specific required checks
+    if (
+      schoolType === "preschool" &&
+      (!("childDob" in metaResult.data) || !metaResult.data.childDob)
+    ) {
       return NextResponse.json(
         { error: "Child's date of birth is required" },
         { status: 400 },
       );
     }
-    if (schoolType === "college" && !data.details?.lastQualification) {
+    if (
+      schoolType === "college" &&
+      (!("lastQualification" in metaResult.data) ||
+        !metaResult.data.lastQualification)
+    ) {
       return NextResponse.json(
         { error: "Last qualification is required" },
         { status: 400 },
@@ -142,12 +125,6 @@ export async function POST(req: Request) {
       school.id,
       data.phone,
       data.studentName,
-    );
-
-    const formattedNotes = buildEnquiryNotes(
-      schoolType,
-      data.notes,
-      data.details,
     );
 
     const result = await db.transaction(async (tx) => {
@@ -167,7 +144,8 @@ export async function POST(req: Request) {
         classApplyingFor: data.classApplyingFor,
         source: "website",
         stageId: firstStage?.id ?? null,
-        notes: formattedNotes,
+        notes: data.notes?.trim() || null,
+        metadata: metaResult.data,
         idempotencyKey,
       });
 

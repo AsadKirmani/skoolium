@@ -97,6 +97,13 @@
                   "kind": "scalar"
                 }
               },
+              "isPublished": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "rankBadge": {
                 "nullable": true,
                 "type": {
@@ -168,6 +175,9 @@
                 "imageUrl": {
                   "column": "image_url"
                 },
+                "isPublished": {
+                  "column": "is_published"
+                },
                 "rankBadge": {
                   "column": "rank_badge"
                 },
@@ -225,6 +235,13 @@
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "metadata": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/jsonb@1",
                   "kind": "scalar"
                 }
               },
@@ -302,6 +319,37 @@
               }
             },
             "relations": {
+              "assignedUser": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "assignedTo"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Users",
+                  "namespace": "public"
+                }
+              },
+              "logs": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "enquiryId"
+                  ]
+                },
+                "to": {
+                  "model": "EnquiryLogs",
+                  "namespace": "public"
+                }
+              },
               "school": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -315,6 +363,22 @@
                 },
                 "to": {
                   "model": "Schools",
+                  "namespace": "public"
+                }
+              },
+              "stage": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "stageId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "CrmStages",
                   "namespace": "public"
                 }
               }
@@ -335,6 +399,9 @@
                 },
                 "idempotencyKey": {
                   "column": "idempotency_key"
+                },
+                "metadata": {
+                  "column": "metadata"
                 },
                 "nextFollowUpAt": {
                   "column": "next_follow_up_at"
@@ -407,6 +474,21 @@
               }
             },
             "relations": {
+              "enquiries": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "stageId"
+                  ]
+                },
+                "to": {
+                  "model": "AdmissionEnquiries",
+                  "namespace": "public"
+                }
+              },
               "school": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -549,8 +631,11 @@
               "action": {
                 "nullable": false,
                 "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "enquiry_log_action"
+                  }
                 }
               },
               "createdAt": {
@@ -577,6 +662,16 @@
                   "kind": "scalar"
                 }
               },
+              "nextFollowUpAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 6
+                  }
+                }
+              },
               "remark": {
                 "nullable": false,
                 "type": {
@@ -600,6 +695,22 @@
               }
             },
             "relations": {
+              "enquiry": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "enquiryId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "AdmissionEnquiries",
+                  "namespace": "public"
+                }
+              },
               "school": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -646,6 +757,9 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "nextFollowUpAt": {
+                  "column": "next_follow_up_at"
                 },
                 "remark": {
                   "column": "remark"
@@ -1765,6 +1879,21 @@
               }
             },
             "relations": {
+              "assignedEnquiries": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "assignedTo"
+                  ]
+                },
+                "to": {
+                  "model": "AdmissionEnquiries",
+                  "namespace": "public"
+                }
+              },
               "enquiryLogs": {
                 "cardinality": "1:N",
                 "on": {
@@ -1847,6 +1976,19 @@
             }
           },
           "native_enum": {
+            "enquiry_log_action": {
+              "kind": "postgres-enum",
+              "members": [
+                "created",
+                "note",
+                "call",
+                "whatsapp",
+                "visit",
+                "follow_up",
+                "stage_change"
+              ],
+              "typeName": "enquiry_log_action"
+            },
             "lead_source": {
               "kind": "postgres-enum",
               "members": [
@@ -1921,6 +2063,15 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "is_published": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nullable": false
+                },
                 "rank_badge": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1978,6 +2129,14 @@
                   ],
                   "name": "achievements_school_group_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "is_published"
+                  ],
+                  "name": "achievements_school_published_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -2024,6 +2183,15 @@
                 "idempotency_key": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
+                  "nullable": true
+                },
+                "metadata": {
+                  "codecId": "pg/jsonb@1",
+                  "dataType": "pg/jsonb",
+                  "default": {
+                    "kind": "literal",
+                    "value": {}
+                  },
                   "nullable": true
                 },
                 "next_follow_up_at": {
@@ -2098,6 +2266,27 @@
               "foreignKeys": [
                 {
                   "index": {
+                    "name": "admission_enquiries_assigned_to_idx_7227a9a2"
+                  },
+                  "name": "admission_enquiries_assigned_to_users_id_fk",
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "assigned_to"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "admission_enquiries"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                },
+                {
+                  "index": {
                     "name": "enquiries_followup_idx"
                   },
                   "name": "admission_enquiries_school_id_schools_id_fk",
@@ -2116,9 +2305,46 @@
                     "namespaceId": "public",
                     "tableName": "schools"
                   }
+                },
+                {
+                  "index": {
+                    "name": "admission_enquiries_stage_id_idx_1ce9a73f"
+                  },
+                  "name": "admission_enquiries_stage_id_crm_stages_id_fk",
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "stage_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "admission_enquiries"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "crm_stages"
+                  }
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "assigned_to"
+                  ],
+                  "name": "admission_enquiries_assigned_to_idx_7227a9a2",
+                  "prefix": "admission_enquiries_assigned_to_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "stage_id"
+                  ],
+                  "name": "admission_enquiries_stage_id_idx_1ce9a73f",
+                  "prefix": "admission_enquiries_stage_id_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "school_id",
@@ -2207,7 +2433,24 @@
                   }
                 }
               ],
-              "indexes": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "school_id",
+                    "name"
+                  ],
+                  "name": "crm_stages_school_name_idx",
+                  "unique": true
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "position"
+                  ],
+                  "name": "crm_stages_school_position_idx",
+                  "unique": true
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -2305,9 +2548,22 @@
             "enquiry_logs": {
               "columns": {
                 "action": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
+                  "codecId": "pg/enum@1",
+                  "dataType": "pg/enum",
+                  "default": {
+                    "kind": "literal",
+                    "value": "note"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "enquiry_log_action"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "EnquiryLogAction",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "created_at": {
                   "codecId": "pg/timestamp-date@1",
@@ -2335,6 +2591,14 @@
                   },
                   "nullable": false
                 },
+                "next_follow_up_at": {
+                  "codecId": "pg/timestamp-date@1",
+                  "dataType": "pg/timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 6
+                  }
+                },
                 "remark": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -2352,6 +2616,27 @@
                 }
               },
               "foreignKeys": [
+                {
+                  "index": {
+                    "name": "enquiry_logs_enquiry_id_idx_bedbbff2"
+                  },
+                  "name": "enquiry_logs_enquiry_id_admission_enquiries_id_fk",
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "enquiry_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "enquiry_logs"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "admission_enquiries"
+                  }
+                },
                 {
                   "name": "enquiry_logs_school_id_schools_id_fk",
                   "onDelete": "cascade",
@@ -2392,9 +2677,18 @@
               "indexes": [
                 {
                   "columns": [
+                    "enquiry_id",
+                    "created_at"
+                  ],
+                  "name": "enquiry_logs_enquiry_created_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "enquiry_id"
                   ],
-                  "name": "enquiry_logs_enquiry_idx",
+                  "name": "enquiry_logs_enquiry_id_idx_bedbbff2",
+                  "prefix": "enquiry_logs_enquiry_id_idx",
                   "unique": false
                 }
               ],
@@ -2463,7 +2757,7 @@
                   "dataType": "pg/bool",
                   "default": {
                     "kind": "literal",
-                    "value": true
+                    "value": false
                   },
                   "nullable": false
                 },
@@ -2517,6 +2811,14 @@
                     "school_id"
                   ],
                   "name": "faculty_school_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "is_published"
+                  ],
+                  "name": "faculty_school_published_idx",
                   "unique": false
                 }
               ],
@@ -2575,7 +2877,7 @@
                   "dataType": "pg/bool",
                   "default": {
                     "kind": "literal",
-                    "value": true
+                    "value": false
                   },
                   "nullable": false
                 },
@@ -2620,6 +2922,14 @@
                     "category"
                   ],
                   "name": "gallery_school_cat_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "is_published"
+                  ],
+                  "name": "gallery_school_published_idx",
                   "unique": false
                 }
               ],
@@ -2673,7 +2983,7 @@
                   "dataType": "pg/bool",
                   "default": {
                     "kind": "literal",
-                    "value": true
+                    "value": false
                   },
                   "nullable": false
                 },
@@ -2723,6 +3033,14 @@
                     "is_published"
                   ],
                   "name": "notices_school_pub_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "is_published"
+                  ],
+                  "name": "notices_school_published_idx",
                   "unique": false
                 }
               ],
@@ -2805,7 +3123,7 @@
                   "dataType": "pg/bool",
                   "default": {
                     "kind": "literal",
-                    "value": true
+                    "value": false
                   },
                   "nullable": false
                 },
@@ -2855,6 +3173,14 @@
                     "category"
                   ],
                   "name": "programs_school_cat_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "is_published"
+                  ],
+                  "name": "programs_school_published_idx",
                   "unique": false
                 }
               ],
@@ -3258,6 +3584,18 @@
             }
           },
           "valueSet": {
+            "EnquiryLogAction": {
+              "kind": "valueSet",
+              "values": [
+                "created",
+                "note",
+                "call",
+                "whatsapp",
+                "visit",
+                "follow_up",
+                "stage_change"
+              ]
+            },
             "LeadSource": {
               "kind": "valueSet",
               "values": [
@@ -3291,7 +3629,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "4eedd12aea0bc8c35742f078d58bd7f104d3a4d611742609b03780170af2b9d9"
+    "storageHash": "e16535725b8f4bb7326396670c8924441a27eb3056573bb361e4bdd94fa1414d"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

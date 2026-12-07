@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
-import { requireSchoolAuth } from "@/lib/auth";
-import { requireSchoolModuleAuth } from "@/lib/module-guard";
 import { requireAdmin } from "@/lib/guards";
 
 const safeUrlSchema = z
@@ -13,24 +11,25 @@ const safeUrlSchema = z
     "Image URL must start with https:// or /",
   )
   .transform((val) => (val === "" ? null : val));
+const achievementBaseSchema = z.object({
+  groupLabel: z.string().trim().min(2, "Group label is required").max(80),
+  session: z.string().trim().min(4, "Session is required").max(20),
+  studentName: z.string().trim().min(2, "Student name is required").max(100),
+  scoreOrTitle: z.string().trim().min(2, "Score or title is required").max(160),
+  rankBadge: z.string().trim().max(40).optional().nullable(),
+  imageUrl: safeUrlSchema.optional().nullable(),
+  displayOrder: z.coerce.number().int().min(0).max(999),
+  isPublished: z.boolean(),
+});
 
-const createAchievementSchema = z
-  .object({
-    groupLabel: z.string().trim().min(2, "Group label is required").max(80),
-    session: z.string().trim().min(4, "Session is required").max(20),
-    studentName: z.string().trim().min(2, "Student name is required").max(100),
-    scoreOrTitle: z
-      .string()
-      .trim()
-      .min(2, "Score or title is required")
-      .max(160),
-    rankBadge: z.string().trim().max(40).optional().nullable(),
-    imageUrl: safeUrlSchema.optional().nullable(),
+const createAchievementSchema = achievementBaseSchema
+  .extend({
     displayOrder: z.coerce.number().int().min(0).max(999).default(0),
+    isPublished: z.boolean().default(false),
   })
   .strict();
 
-const updateAchievementSchema = createAchievementSchema
+const updateAchievementSchema = achievementBaseSchema
   .partial()
   .extend({
     id: z.string().uuid("Invalid achievement ID"),
@@ -79,6 +78,7 @@ export async function POST(req: Request) {
     rankBadge: parsed.data.rankBadge || null,
     imageUrl: parsed.data.imageUrl ?? null,
     displayOrder: parsed.data.displayOrder,
+    isPublished: parsed.data.isPublished
   });
 
   return NextResponse.json({ achievement: created }, { status: 201 });
@@ -102,6 +102,9 @@ export async function PATCH(req: Request) {
   }
 
   const { id, ...updates } = parsed.data;
+  if (Object.keys(updates).length === 0) {
+  return NextResponse.json({ error: "No fields to update" }, { status: 400 });
+}
   const updated = await db.orm.public.Achievements.where({
     id,
     schoolId: auth.session.schoolId!,
