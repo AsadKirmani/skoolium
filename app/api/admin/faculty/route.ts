@@ -3,12 +3,13 @@ import { z } from "zod";
 import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 import { createFacultySchema, updateFacultySchema } from "@/lib/validators";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
-  const auth = await requireSchoolAuth(["school_admin", "clerk"], "faculty");
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const items = await db.orm.public.Faculty
     .where({ schoolId: auth.session.schoolId! })
@@ -19,10 +20,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin", "clerk"], "faculty");
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const parsed = createFacultySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -50,10 +51,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin"], "faculty");
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "cms_manager"],
+  });
+  if (!auth.ok) return auth.response;
 
   const parsed = updateFacultySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -76,10 +77,10 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin"], "faculty");
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");

@@ -1,0 +1,2107 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "extension.pg_stat_statements",
+    "label": "Create extension \"pg_stat_statements\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "dependency",
+        "name": "pg_stat_statements"
+      }
+    },
+    "precheck": [
+      {
+        "description": "verify extension \"pg_stat_statements\" is not installed",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_extension\" WHERE \"extname\" = $1) AS \"result\"",
+        "params": [
+          "pg_stat_statements"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "extension \"pg_stat_statements\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create extension \"pg_stat_statements\"",
+        "sql": "CREATE EXTENSION IF NOT EXISTS \"pg_stat_statements\" WITH SCHEMA \"public\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "confirm extension \"pg_stat_statements\" is installed",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_extension\" WHERE \"extname\" = $1) AS \"result\"",
+        "params": [
+          "pg_stat_statements"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "extension \"pg_stat_statements\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "extension.prisma_postgres",
+    "label": "Create extension \"prisma_postgres\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "dependency",
+        "name": "prisma_postgres"
+      }
+    },
+    "precheck": [
+      {
+        "description": "verify extension \"prisma_postgres\" is not installed",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_extension\" WHERE \"extname\" = $1) AS \"result\"",
+        "params": [
+          "prisma_postgres"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "extension \"prisma_postgres\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create extension \"prisma_postgres\"",
+        "sql": "CREATE EXTENSION IF NOT EXISTS \"prisma_postgres\" WITH SCHEMA \"public\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "confirm extension \"prisma_postgres\" is installed",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_extension\" WHERE \"extname\" = $1) AS \"result\"",
+        "params": [
+          "prisma_postgres"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "extension \"prisma_postgres\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "createNativeEnumType.lead_source",
+    "label": "Create enum type \"lead_source\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "lead_source"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"lead_source\"",
+        "sql": "CREATE TYPE \"public\".\"lead_source\" AS ENUM ('website', 'whatsapp', 'walk_in', 'call', 'referral')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.school_type",
+    "label": "Create enum type \"school_type\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "school_type"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"school_type\"",
+        "sql": "CREATE TYPE \"public\".\"school_type\" AS ENUM ('preschool', 'k12', 'college')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.user_role",
+    "label": "Create enum type \"user_role\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "user_role"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"user_role\"",
+        "sql": "CREATE TYPE \"public\".\"user_role\" AS ENUM ('super_admin', 'school_admin', 'clerk', 'counselor')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.achievements",
+    "label": "Create table \"achievements\"",
+    "summary": "Creates table \"achievements\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "achievements"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"achievements\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"achievements\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"achievements\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"achievements\"",
+        "sql": "CREATE TABLE \"public\".\"achievements\" (\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"display_order\" int4 DEFAULT 0 NOT NULL,\n  \"group_label\" text NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"image_url\" text,\n  \"rank_badge\" text,\n  \"school_id\" uuid NOT NULL,\n  \"score_or_title\" text NOT NULL,\n  \"session\" text NOT NULL,\n  \"student_name\" text NOT NULL,\n  CONSTRAINT \"achievements_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"achievements\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"achievements\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"achievements\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.admission_enquiries",
+    "label": "Create table \"admission_enquiries\"",
+    "summary": "Creates table \"admission_enquiries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "admission_enquiries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"admission_enquiries\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"admission_enquiries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"admission_enquiries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"admission_enquiries\"",
+        "sql": "CREATE TABLE \"public\".\"admission_enquiries\" (\n  \"assigned_to\" uuid,\n  \"class_applying_for\" text NOT NULL,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"idempotency_key\" text,\n  \"next_follow_up_at\" timestamp(6),\n  \"notes\" text,\n  \"parent_name\" text NOT NULL,\n  \"phone\" text NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"source\" \"lead_source\" DEFAULT 'website'::\"lead_source\" NOT NULL,\n  \"stage_id\" uuid,\n  \"student_name\" text NOT NULL,\n  \"updated_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  CONSTRAINT \"admission_enquiries_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"admission_enquiries\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"admission_enquiries\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"admission_enquiries\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.crm_stages",
+    "label": "Create table \"crm_stages\"",
+    "summary": "Creates table \"crm_stages\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "crm_stages"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"crm_stages\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"crm_stages\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"crm_stages\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"crm_stages\"",
+        "sql": "CREATE TABLE \"public\".\"crm_stages\" (\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"is_final\" bool DEFAULT false NOT NULL,\n  \"name\" text NOT NULL,\n  \"position\" int4 NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  CONSTRAINT \"crm_stages_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"crm_stages\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"crm_stages\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"crm_stages\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.disclosure_docs",
+    "label": "Create table \"disclosure_docs\"",
+    "summary": "Creates table \"disclosure_docs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "disclosure_docs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"disclosure_docs\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"disclosure_docs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"disclosure_docs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"disclosure_docs\"",
+        "sql": "CREATE TABLE \"public\".\"disclosure_docs\" (\n  \"code\" text NOT NULL,\n  \"display_order\" int4 DEFAULT 0 NOT NULL,\n  \"file_size_label\" text,\n  \"file_url\" text NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"title\" text NOT NULL,\n  CONSTRAINT \"disclosure_docs_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"disclosure_docs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"disclosure_docs\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"disclosure_docs\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.enquiry_logs",
+    "label": "Create table \"enquiry_logs\"",
+    "summary": "Creates table \"enquiry_logs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "enquiry_logs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"enquiry_logs\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"enquiry_logs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"enquiry_logs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"enquiry_logs\"",
+        "sql": "CREATE TABLE \"public\".\"enquiry_logs\" (\n  \"action\" text NOT NULL,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"enquiry_id\" uuid NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"remark\" text NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"user_id\" uuid,\n  CONSTRAINT \"enquiry_logs_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"enquiry_logs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"enquiry_logs\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"enquiry_logs\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.faculty",
+    "label": "Create table \"faculty\"",
+    "summary": "Creates table \"faculty\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "faculty"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"faculty\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"faculty\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"faculty\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"faculty\"",
+        "sql": "CREATE TABLE \"public\".\"faculty\" (\n  \"bio\" text,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"department\" text,\n  \"designation\" text NOT NULL,\n  \"display_order\" int4 DEFAULT 0 NOT NULL,\n  \"experience\" text,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"is_published\" bool DEFAULT true NOT NULL,\n  \"name\" text NOT NULL,\n  \"photo_url\" text,\n  \"qualification\" text,\n  \"school_id\" uuid NOT NULL,\n  CONSTRAINT \"faculty_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"faculty\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"faculty\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"faculty\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.gallery_items",
+    "label": "Create table \"gallery_items\"",
+    "summary": "Creates table \"gallery_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "gallery_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"gallery_items\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"gallery_items\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"gallery_items\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"gallery_items\"",
+        "sql": "CREATE TABLE \"public\".\"gallery_items\" (\n  \"category\" text DEFAULT 'Events' NOT NULL,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"event_date\" text,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"image_url\" text NOT NULL,\n  \"is_published\" bool DEFAULT true NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"title\" text NOT NULL,\n  CONSTRAINT \"gallery_items_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"gallery_items\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"gallery_items\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"gallery_items\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.notices",
+    "label": "Create table \"notices\"",
+    "summary": "Creates table \"notices\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "notices"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"notices\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"notices\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"notices\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"notices\"",
+        "sql": "CREATE TABLE \"public\".\"notices\" (\n  \"attachment_url\" text,\n  \"category\" text DEFAULT 'General' NOT NULL,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"is_published\" bool DEFAULT true NOT NULL,\n  \"notice_date\" text NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"title\" text NOT NULL,\n  CONSTRAINT \"notices_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"notices\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"notices\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"notices\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.programs",
+    "label": "Create table \"programs\"",
+    "summary": "Creates table \"programs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "programs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"programs\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"programs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"programs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"programs\"",
+        "sql": "CREATE TABLE \"public\".\"programs\" (\n  \"category\" text DEFAULT 'General' NOT NULL,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"description\" text,\n  \"display_order\" int4 DEFAULT 0 NOT NULL,\n  \"duration_or_age\" text,\n  \"eligibility\" text,\n  \"fee_summary\" text,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"intake\" text,\n  \"is_published\" bool DEFAULT true NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"syllabus_url\" text,\n  \"title\" text NOT NULL,\n  CONSTRAINT \"programs_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"programs\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"programs\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"programs\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.schools",
+    "label": "Create table \"schools\"",
+    "summary": "Creates table \"schools\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "schools"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"schools\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schools\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"schools\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"schools\"",
+        "sql": "CREATE TABLE \"public\".\"schools\" (\n  \"address\" text,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"custom_domain\" text,\n  \"disclosure_info\" jsonb DEFAULT '{}'::jsonb,\n  \"email\" text,\n  \"enabled_modules\" jsonb NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"institution_content\" jsonb DEFAULT '{}'::jsonb,\n  \"is_active\" bool DEFAULT true NOT NULL,\n  \"logo_url\" text,\n  \"marquee_text\" text,\n  \"name\" text NOT NULL,\n  \"phone\" text,\n  \"school_type\" \"school_type\" DEFAULT 'k12'::\"school_type\" NOT NULL,\n  \"slug\" text NOT NULL,\n  \"theme_config\" jsonb NOT NULL,\n  \"timings\" jsonb DEFAULT '{}'::jsonb,\n  \"whatsapp\" text,\n  CONSTRAINT \"schools_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"schools\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"schools\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"schools\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.tc_records",
+    "label": "Create table \"tc_records\"",
+    "summary": "Creates table \"tc_records\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "tc_records"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"tc_records\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tc_records\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"tc_records\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"tc_records\"",
+        "sql": "CREATE TABLE \"public\".\"tc_records\" (\n  \"admission_no\" text NOT NULL,\n  \"class_last_studied\" text NOT NULL,\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"father_name\" text NOT NULL,\n  \"file_url\" text,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"is_verified\" bool DEFAULT true NOT NULL,\n  \"issue_date\" text NOT NULL,\n  \"school_id\" uuid NOT NULL,\n  \"student_name\" text NOT NULL,\n  \"tc_number\" text NOT NULL,\n  CONSTRAINT \"tc_records_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"tc_records\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"tc_records\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"tc_records\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.users",
+    "label": "Create table \"users\"",
+    "summary": "Creates table \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"users\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"users\"",
+        "sql": "CREATE TABLE \"public\".\"users\" (\n  \"created_at\" timestamp(6) DEFAULT (now()) NOT NULL,\n  \"email\" text NOT NULL,\n  \"id\" uuid DEFAULT (gen_random_uuid()) NOT NULL,\n  \"is_active\" bool DEFAULT true NOT NULL,\n  \"name\" text NOT NULL,\n  \"password_hash\" text NOT NULL,\n  \"role\" \"user_role\" DEFAULT 'clerk'::\"user_role\" NOT NULL,\n  \"school_id\" uuid,\n  CONSTRAINT \"users_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"users\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"users\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"users\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.admission_enquiries.admission_enquiries_idempotency_key_unique",
+    "label": "Add unique constraint on \"admission_enquiries\" (idempotency_key)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "admission_enquiries_idempotency_key_unique",
+        "table": "admission_enquiries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"admission_enquiries_idempotency_key_unique\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "admission_enquiries_idempotency_key_unique",
+          "public",
+          "\"public\".\"admission_enquiries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"admission_enquiries_idempotency_key_unique\" on \"admission_enquiries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"admission_enquiries_idempotency_key_unique\"",
+        "sql": "ALTER TABLE \"public\".\"admission_enquiries\" ADD CONSTRAINT \"admission_enquiries_idempotency_key_unique\" UNIQUE (\"idempotency_key\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"admission_enquiries_idempotency_key_unique\" exists on (idempotency_key)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "admission_enquiries_idempotency_key_unique",
+          "public",
+          "\"public\".\"admission_enquiries\"",
+          "u",
+          "[\"idempotency_key\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.achievements.achievements_school_group_idx",
+    "label": "Create index \"achievements_school_group_idx\" on \"achievements\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "achievements_school_group_idx",
+        "table": "achievements"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"achievements_school_group_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"achievements_school_group_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"achievements_school_group_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"achievements_school_group_idx\"",
+        "sql": "CREATE INDEX \"achievements_school_group_idx\" ON \"public\".\"achievements\" (\"school_id\", \"group_label\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"achievements_school_group_idx\" exists on \"achievements\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"achievements_school_group_idx\"",
+          "i",
+          "I",
+          "\"public\".\"achievements\"",
+          "btree",
+          "[\"school_id\",\"group_label\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.admission_enquiries.enquiries_followup_idx",
+    "label": "Create index \"enquiries_followup_idx\" on \"admission_enquiries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "enquiries_followup_idx",
+        "table": "admission_enquiries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"enquiries_followup_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"enquiries_followup_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"enquiries_followup_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"enquiries_followup_idx\"",
+        "sql": "CREATE INDEX \"enquiries_followup_idx\" ON \"public\".\"admission_enquiries\" (\"school_id\", \"next_follow_up_at\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"enquiries_followup_idx\" exists on \"admission_enquiries\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"enquiries_followup_idx\"",
+          "i",
+          "I",
+          "\"public\".\"admission_enquiries\"",
+          "btree",
+          "[\"school_id\",\"next_follow_up_at\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.admission_enquiries.enquiries_school_stage_idx",
+    "label": "Create index \"enquiries_school_stage_idx\" on \"admission_enquiries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "enquiries_school_stage_idx",
+        "table": "admission_enquiries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"enquiries_school_stage_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"enquiries_school_stage_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"enquiries_school_stage_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"enquiries_school_stage_idx\"",
+        "sql": "CREATE INDEX \"enquiries_school_stage_idx\" ON \"public\".\"admission_enquiries\" (\"school_id\", \"stage_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"enquiries_school_stage_idx\" exists on \"admission_enquiries\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"enquiries_school_stage_idx\"",
+          "i",
+          "I",
+          "\"public\".\"admission_enquiries\"",
+          "btree",
+          "[\"school_id\",\"stage_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.disclosure_docs.disclosure_school_idx",
+    "label": "Create index \"disclosure_school_idx\" on \"disclosure_docs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "disclosure_school_idx",
+        "table": "disclosure_docs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"disclosure_school_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"disclosure_school_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"disclosure_school_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"disclosure_school_idx\"",
+        "sql": "CREATE INDEX \"disclosure_school_idx\" ON \"public\".\"disclosure_docs\" (\"school_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"disclosure_school_idx\" exists on \"disclosure_docs\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"disclosure_school_idx\"",
+          "i",
+          "I",
+          "\"public\".\"disclosure_docs\"",
+          "btree",
+          "[\"school_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.enquiry_logs.enquiry_logs_enquiry_idx",
+    "label": "Create index \"enquiry_logs_enquiry_idx\" on \"enquiry_logs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "enquiry_logs_enquiry_idx",
+        "table": "enquiry_logs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"enquiry_logs_enquiry_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"enquiry_logs_enquiry_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"enquiry_logs_enquiry_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"enquiry_logs_enquiry_idx\"",
+        "sql": "CREATE INDEX \"enquiry_logs_enquiry_idx\" ON \"public\".\"enquiry_logs\" (\"enquiry_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"enquiry_logs_enquiry_idx\" exists on \"enquiry_logs\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"enquiry_logs_enquiry_idx\"",
+          "i",
+          "I",
+          "\"public\".\"enquiry_logs\"",
+          "btree",
+          "[\"enquiry_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.faculty.faculty_school_idx",
+    "label": "Create index \"faculty_school_idx\" on \"faculty\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "faculty_school_idx",
+        "table": "faculty"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"faculty_school_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"faculty_school_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"faculty_school_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"faculty_school_idx\"",
+        "sql": "CREATE INDEX \"faculty_school_idx\" ON \"public\".\"faculty\" (\"school_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"faculty_school_idx\" exists on \"faculty\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"faculty_school_idx\"",
+          "i",
+          "I",
+          "\"public\".\"faculty\"",
+          "btree",
+          "[\"school_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.gallery_items.gallery_school_cat_idx",
+    "label": "Create index \"gallery_school_cat_idx\" on \"gallery_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "gallery_school_cat_idx",
+        "table": "gallery_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"gallery_school_cat_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"gallery_school_cat_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"gallery_school_cat_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"gallery_school_cat_idx\"",
+        "sql": "CREATE INDEX \"gallery_school_cat_idx\" ON \"public\".\"gallery_items\" (\"school_id\", \"category\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"gallery_school_cat_idx\" exists on \"gallery_items\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"gallery_school_cat_idx\"",
+          "i",
+          "I",
+          "\"public\".\"gallery_items\"",
+          "btree",
+          "[\"school_id\",\"category\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.notices.notices_school_pub_idx",
+    "label": "Create index \"notices_school_pub_idx\" on \"notices\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "notices_school_pub_idx",
+        "table": "notices"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"notices_school_pub_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"notices_school_pub_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"notices_school_pub_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"notices_school_pub_idx\"",
+        "sql": "CREATE INDEX \"notices_school_pub_idx\" ON \"public\".\"notices\" (\"school_id\", \"is_published\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"notices_school_pub_idx\" exists on \"notices\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"notices_school_pub_idx\"",
+          "i",
+          "I",
+          "\"public\".\"notices\"",
+          "btree",
+          "[\"school_id\",\"is_published\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.programs.programs_school_cat_idx",
+    "label": "Create index \"programs_school_cat_idx\" on \"programs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "programs_school_cat_idx",
+        "table": "programs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"programs_school_cat_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"programs_school_cat_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"programs_school_cat_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"programs_school_cat_idx\"",
+        "sql": "CREATE INDEX \"programs_school_cat_idx\" ON \"public\".\"programs\" (\"school_id\", \"category\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"programs_school_cat_idx\" exists on \"programs\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"programs_school_cat_idx\"",
+          "i",
+          "I",
+          "\"public\".\"programs\"",
+          "btree",
+          "[\"school_id\",\"category\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schools.schools_domain_idx",
+    "label": "Create index \"schools_domain_idx\" on \"schools\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schools_domain_idx",
+        "table": "schools"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schools_domain_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schools_domain_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schools_domain_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schools_domain_idx\"",
+        "sql": "CREATE UNIQUE INDEX \"schools_domain_idx\" ON \"public\".\"schools\" (\"custom_domain\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schools_domain_idx\" exists on \"schools\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schools_domain_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schools\"",
+          "btree",
+          "[\"custom_domain\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.schools.schools_slug_idx",
+    "label": "Create index \"schools_slug_idx\" on \"schools\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "schools_slug_idx",
+        "table": "schools"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"schools_slug_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"schools_slug_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"schools_slug_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"schools_slug_idx\"",
+        "sql": "CREATE UNIQUE INDEX \"schools_slug_idx\" ON \"public\".\"schools\" (\"slug\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"schools_slug_idx\" exists on \"schools\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"schools_slug_idx\"",
+          "i",
+          "I",
+          "\"public\".\"schools\"",
+          "btree",
+          "[\"slug\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.tc_records.tc_school_number_idx",
+    "label": "Create index \"tc_school_number_idx\" on \"tc_records\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "tc_school_number_idx",
+        "table": "tc_records"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"tc_school_number_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tc_school_number_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"tc_school_number_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"tc_school_number_idx\"",
+        "sql": "CREATE UNIQUE INDEX \"tc_school_number_idx\" ON \"public\".\"tc_records\" (\"school_id\", \"tc_number\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"tc_school_number_idx\" exists on \"tc_records\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"tc_school_number_idx\"",
+          "i",
+          "I",
+          "\"public\".\"tc_records\"",
+          "btree",
+          "[\"school_id\",\"tc_number\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.users.users_email_idx",
+    "label": "Create index \"users_email_idx\" on \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "users_email_idx",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"users_email_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"users_email_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"users_email_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"users_email_idx\"",
+        "sql": "CREATE UNIQUE INDEX \"users_email_idx\" ON \"public\".\"users\" (\"email\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"users_email_idx\" exists on \"users\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"users_email_idx\"",
+          "i",
+          "I",
+          "\"public\".\"users\"",
+          "btree",
+          "[\"email\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.users.users_school_idx",
+    "label": "Create index \"users_school_idx\" on \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "users_school_idx",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"users_school_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"users_school_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"users_school_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"users_school_idx\"",
+        "sql": "CREATE INDEX \"users_school_idx\" ON \"public\".\"users\" (\"school_id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"users_school_idx\" exists on \"users\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"users_school_idx\"",
+          "i",
+          "I",
+          "\"public\".\"users\"",
+          "btree",
+          "[\"school_id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.achievements.achievements_school_id_schools_id_fk",
+    "label": "Add foreign key \"achievements_school_id_schools_id_fk\" on \"achievements\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "achievements_school_id_schools_id_fk",
+        "table": "achievements"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"achievements_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "achievements_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"achievements\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"achievements_school_id_schools_id_fk\" on \"achievements\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"achievements_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"achievements\"\nADD CONSTRAINT \"achievements_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"achievements_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "achievements_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"achievements\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.admission_enquiries.admission_enquiries_school_id_schools_id_fk",
+    "label": "Add foreign key \"admission_enquiries_school_id_schools_id_fk\" on \"admission_enquiries\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "admission_enquiries_school_id_schools_id_fk",
+        "table": "admission_enquiries"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"admission_enquiries_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "admission_enquiries_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"admission_enquiries\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"admission_enquiries_school_id_schools_id_fk\" on \"admission_enquiries\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"admission_enquiries_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"admission_enquiries\"\nADD CONSTRAINT \"admission_enquiries_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"admission_enquiries_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "admission_enquiries_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"admission_enquiries\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.crm_stages.crm_stages_school_id_schools_id_fk",
+    "label": "Add foreign key \"crm_stages_school_id_schools_id_fk\" on \"crm_stages\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "crm_stages_school_id_schools_id_fk",
+        "table": "crm_stages"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"crm_stages_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "crm_stages_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"crm_stages\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"crm_stages_school_id_schools_id_fk\" on \"crm_stages\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"crm_stages_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"crm_stages\"\nADD CONSTRAINT \"crm_stages_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"crm_stages_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "crm_stages_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"crm_stages\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.disclosure_docs.disclosure_docs_school_id_schools_id_fk",
+    "label": "Add foreign key \"disclosure_docs_school_id_schools_id_fk\" on \"disclosure_docs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "disclosure_docs_school_id_schools_id_fk",
+        "table": "disclosure_docs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"disclosure_docs_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "disclosure_docs_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"disclosure_docs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"disclosure_docs_school_id_schools_id_fk\" on \"disclosure_docs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"disclosure_docs_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"disclosure_docs\"\nADD CONSTRAINT \"disclosure_docs_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"disclosure_docs_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "disclosure_docs_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"disclosure_docs\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.enquiry_logs.enquiry_logs_school_id_schools_id_fk",
+    "label": "Add foreign key \"enquiry_logs_school_id_schools_id_fk\" on \"enquiry_logs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "enquiry_logs_school_id_schools_id_fk",
+        "table": "enquiry_logs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"enquiry_logs_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "enquiry_logs_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"enquiry_logs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"enquiry_logs_school_id_schools_id_fk\" on \"enquiry_logs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"enquiry_logs_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"enquiry_logs\"\nADD CONSTRAINT \"enquiry_logs_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"enquiry_logs_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "enquiry_logs_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"enquiry_logs\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.enquiry_logs.enquiry_logs_user_id_users_id_fk",
+    "label": "Add foreign key \"enquiry_logs_user_id_users_id_fk\" on \"enquiry_logs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "enquiry_logs_user_id_users_id_fk",
+        "table": "enquiry_logs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"enquiry_logs_user_id_users_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "enquiry_logs_user_id_users_id_fk",
+          "public",
+          "\"public\".\"enquiry_logs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"enquiry_logs_user_id_users_id_fk\" on \"enquiry_logs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"enquiry_logs_user_id_users_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"enquiry_logs\"\nADD CONSTRAINT \"enquiry_logs_user_id_users_id_fk\"\nFOREIGN KEY (\"user_id\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"enquiry_logs_user_id_users_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "enquiry_logs_user_id_users_id_fk",
+          "public",
+          "\"public\".\"enquiry_logs\"",
+          "f",
+          "[\"user_id\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.faculty.faculty_school_id_schools_id_fk",
+    "label": "Add foreign key \"faculty_school_id_schools_id_fk\" on \"faculty\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "faculty_school_id_schools_id_fk",
+        "table": "faculty"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"faculty_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "faculty_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"faculty\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"faculty_school_id_schools_id_fk\" on \"faculty\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"faculty_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"faculty\"\nADD CONSTRAINT \"faculty_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"faculty_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "faculty_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"faculty\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.gallery_items.gallery_items_school_id_schools_id_fk",
+    "label": "Add foreign key \"gallery_items_school_id_schools_id_fk\" on \"gallery_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "gallery_items_school_id_schools_id_fk",
+        "table": "gallery_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"gallery_items_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "gallery_items_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"gallery_items\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"gallery_items_school_id_schools_id_fk\" on \"gallery_items\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"gallery_items_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"gallery_items\"\nADD CONSTRAINT \"gallery_items_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"gallery_items_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "gallery_items_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"gallery_items\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.notices.notices_school_id_schools_id_fk",
+    "label": "Add foreign key \"notices_school_id_schools_id_fk\" on \"notices\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "notices_school_id_schools_id_fk",
+        "table": "notices"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"notices_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "notices_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"notices\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"notices_school_id_schools_id_fk\" on \"notices\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"notices_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"notices\"\nADD CONSTRAINT \"notices_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"notices_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "notices_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"notices\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.programs.programs_school_id_schools_id_fk",
+    "label": "Add foreign key \"programs_school_id_schools_id_fk\" on \"programs\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "programs_school_id_schools_id_fk",
+        "table": "programs"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"programs_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "programs_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"programs\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"programs_school_id_schools_id_fk\" on \"programs\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"programs_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"programs\"\nADD CONSTRAINT \"programs_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"programs_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "programs_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"programs\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.tc_records.tc_records_school_id_schools_id_fk",
+    "label": "Add foreign key \"tc_records_school_id_schools_id_fk\" on \"tc_records\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "tc_records_school_id_schools_id_fk",
+        "table": "tc_records"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"tc_records_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "tc_records_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"tc_records\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"tc_records_school_id_schools_id_fk\" on \"tc_records\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"tc_records_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"tc_records\"\nADD CONSTRAINT \"tc_records_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"tc_records_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "tc_records_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"tc_records\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.users.users_school_id_schools_id_fk",
+    "label": "Add foreign key \"users_school_id_schools_id_fk\" on \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "users_school_id_schools_id_fk",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"users_school_id_schools_id_fk\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "users_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"users_school_id_schools_id_fk\" on \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"users_school_id_schools_id_fk\"",
+        "sql": "ALTER TABLE \"public\".\"users\"\nADD CONSTRAINT \"users_school_id_schools_id_fk\"\nFOREIGN KEY (\"school_id\")\nREFERENCES \"public\".\"schools\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"users_school_id_schools_id_fk\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "users_school_id_schools_id_fk",
+          "public",
+          "\"public\".\"users\"",
+          "f",
+          "[\"school_id\"]",
+          "\"public\".\"schools\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

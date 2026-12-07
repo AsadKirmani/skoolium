@@ -99,3 +99,46 @@ export async function requireTenantPage(
 
   return school;
 }
+
+function getTrustedHost(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-host");
+  const raw = (forwarded?.split(",")[0] || req.headers.get("host") || "")
+    .toLowerCase()
+    .trim();
+  return raw;
+}
+
+/**
+ * Resolves active school tenant for public API routes from trusted request host.
+ * Never trusts client-supplied `schoolId` in request body/query.
+ */
+export async function resolvePublicTenantFromRequest(req: Request) {
+  const rawHost = getTrustedHost(req);
+  if (!rawHost) return null;
+
+  const hostWithoutPort = rawHost.replace(/:\d+$/, "").replace(/^www\./, "");
+  const rootWithoutPort = ROOT_DOMAIN.replace(/:\d+$/, "").replace(/^www\./, "");
+
+  // 1. Subdomain or Custom Domain -> resolve directly from host
+  if (hostWithoutPort !== rootWithoutPort) {
+    return getSchoolByDomain(rawHost);
+  }
+
+  // 2. Root domain path-based demo fallback (e.g. localhost:3000/greenvalley/admission)
+  // Only trust same-origin Referer path segment, never body.schoolId
+  const referer = req.headers.get("referer");
+  if (!referer) return null;
+
+  try {
+    const refUrl = new URL(referer);
+    const refHost = refUrl.host.toLowerCase().replace(/:\d+$/, "").replace(/^www\./, "");
+    if (refHost !== rootWithoutPort) return null;
+
+    const firstSegment = refUrl.pathname.split("/").filter(Boolean)[0];
+    if (!firstSegment) return null;
+
+    return getSchoolByDomain(firstSegment);
+  } catch {
+    return null;
+  }
+}

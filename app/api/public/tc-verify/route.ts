@@ -3,12 +3,18 @@ import { z } from "zod";
 import { db } from "@/prisma/db";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
+import { resolvePublicTenantFromRequest } from "@/lib/tenant";
+import { isModuleAllowedForType } from "@/lib/institution-capabilities";
+import { requirePublicTenant } from "@/lib/guards";
 
 const tcVerifyBodySchema = z
   .object({
-    schoolId: z.string().uuid("Invalid school reference"),
     tcNumber: z.string().trim().min(1, "TC number is required").max(80),
-    admissionNo: z.string().trim().min(1, "Admission number is required").max(80),
+    admissionNo: z
+      .string()
+      .trim()
+      .min(1, "Admission number is required")
+      .max(80),
   })
   .strict();
 
@@ -59,17 +65,22 @@ export async function POST(req: Request) {
     );
   }
 
-  const { schoolId, tcNumber, admissionNo } = parsed.data;
+  const { tcNumber, admissionNo } = parsed.data;
+  const tenant = await requirePublicTenant(req, { module: "tcVerification" });
+  if (!tenant.ok) return tenant.response;
+  const { school } = tenant;
 
-  const school = await db.orm.public.Schools.select("id", "enabledModules")
-    .where({ id: schoolId, isActive: true })
-    .first();
+  if (!school) {
+    return NextResponse.json(
+      { error: "Institution not found or inactive" },
+      { status: 404 },
+    );
+  }
 
-  const enabledModules = school?.enabledModules as {
-    tcVerification?: boolean;
-  } | null;
-
-  if (!school || !enabledModules?.tcVerification) {
+  if (
+    !isModuleAllowedForType(school.schoolType, "tcVerification") ||
+    !school.enabledModules?.tcVerification
+  ) {
     return NextResponse.json(
       { error: "TC verification is currently unavailable for this school" },
       { status: 403 },

@@ -44,7 +44,6 @@ export default function TcVerificationForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          schoolId,
           tcNumber: tcNumber.trim(),
           admissionNo: admissionNo.trim(),
         }),

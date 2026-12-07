@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guards";
 
 const followUpDateSchema = z
   .string()
@@ -49,22 +50,20 @@ const patchLeadSchema = z
   .strict();
 
 export async function GET() {
-  const auth = await requireSchoolAuth(["school_admin", "counselor", "clerk"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "crm_manager"],
+  });
+  if (!auth.ok) return auth.response;
 
   const schoolId = auth.session.schoolId!;
 
   const [leads, stages, staff] = await Promise.all([
-    db.orm.public.AdmissionEnquiries
-      .where({ schoolId })
+    db.orm.public.AdmissionEnquiries.where({ schoolId })
       .orderBy((e) => e.createdAt.desc())
       .all(),
     db.orm.public.CrmStages.where({ schoolId }).all(),
-    db.orm.public.Users
-      .select("id", "name", "role")
-      .where({ schoolId })
+    db.orm.public.Users.select("id", "name", "role")
+      .where({ schoolId, isActive: true })
       .all(),
   ]);
 
@@ -80,10 +79,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin", "counselor", "clerk"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "crm_manager"],
+  });
+  if (!auth.ok) return auth.response;
 
   const parsed = createLeadSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -100,8 +99,7 @@ export async function POST(req: Request) {
   // Verify stageId belongs to this school or fallback to position 1
   let validStageId: string | null = null;
   if (data.stageId) {
-    const st = await db.orm.public.CrmStages
-      .select("id")
+    const st = await db.orm.public.CrmStages.select("id")
       .where({ id: data.stageId, schoolId })
       .first();
     if (!st) {
@@ -112,8 +110,7 @@ export async function POST(req: Request) {
     }
     validStageId = st.id;
   } else {
-    const firstStage = await db.orm.public.CrmStages
-      .select("id")
+    const firstStage = await db.orm.public.CrmStages.select("id")
       .where({ schoolId, position: 1 })
       .first();
     validStageId = firstStage?.id ?? null;
@@ -147,10 +144,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin", "counselor", "clerk"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "crm_manager"],
+  });
+  if (!auth.ok) return auth.response;
 
   const parsed = patchLeadSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -164,33 +161,37 @@ export async function PATCH(req: Request) {
   const userId = auth.session.userId;
   const { id, stageId, assignedTo, nextFollowUpAt, remark } = parsed.data;
 
-  // Rule: clerk cannot assign leads
-  if (assignedTo !== undefined && auth.session.role === "clerk") {
-    return NextResponse.json(
-      { error: "Only school admins and counselors can assign leads" },
-      { status: 403 },
-    );
-  }
-
   let assignedStaffName: string | null = null;
   if (assignedTo) {
-    const targetUser = await db.orm.public.Users
-      .select("id", "name")
+    const targetUser = await db.orm.public.Users.select(
+      "id",
+      "name",
+      "role",
+      "isActive",
+    )
       .where({ id: assignedTo, schoolId })
       .first();
 
-    if (!targetUser) {
+    if (
+      !targetUser ||
+      !targetUser.isActive ||
+      !["school_admin", "crm_manager"].includes(targetUser.role)
+    ) {
       return NextResponse.json(
-        { error: "Assigned staff member does not belong to this school" },
+        {
+          error:
+            "Assigned staff must be an active admin or CRM manager in this school",
+        },
         { status: 400 },
       );
     }
     assignedStaffName = targetUser.name;
   }
 
-  const existing = await db.orm.public.AdmissionEnquiries
-    .where({ id, schoolId })
-    .first();
+  const existing = await db.orm.public.AdmissionEnquiries.where({
+    id,
+    schoolId,
+  }).first();
 
   if (!existing) {
     return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
@@ -198,8 +199,7 @@ export async function PATCH(req: Request) {
 
   let nextStageName: string | null = null;
   if (stageId) {
-    const targetStage = await db.orm.public.CrmStages
-      .select("id", "name")
+    const targetStage = await db.orm.public.CrmStages.select("id", "name")
       .where({ id: stageId, schoolId })
       .first();
 
@@ -216,7 +216,7 @@ export async function PATCH(req: Request) {
     updatedAt: Date;
     stageId?: string;
     nextFollowUpAt?: Date | null;
-    assignedTo?: string | null
+    assignedTo?: string | null;
   } = {
     updatedAt: new Date(),
   };
@@ -226,9 +226,10 @@ export async function PATCH(req: Request) {
   if (assignedTo !== undefined) updates.assignedTo = assignedTo;
 
   const updated = await db.transaction(async (tx) => {
-    const row = await tx.orm.public.AdmissionEnquiries
-      .where({ id, schoolId })
-      .update(updates);
+    const row = await tx.orm.public.AdmissionEnquiries.where({
+      id,
+      schoolId,
+    }).update(updates);
 
     const logParts: string[] = [];
     if (nextStageName && stageId !== existing.stageId) {

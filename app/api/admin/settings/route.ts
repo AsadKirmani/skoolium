@@ -5,12 +5,13 @@ import { updateSchoolSettingsSchema } from "@/lib/validators";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
 import type { SchoolType } from "@/lib/theme-tokens";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
-  const auth = await requireSchoolAuth(["school_admin"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin"],
+    });
+    if (!auth.ok) return auth.response;
 
   const school = await db.orm.public.Schools.select(
     "id",
@@ -45,10 +46,10 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin"],
+    });
+    if (!auth.ok) return auth.response;
 
   const current = await db.orm.public.Schools.select(
     "schoolType",

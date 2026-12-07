@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { db } from "@/prisma/db";
-import { publicEnquirySchema, type enquiryDetailsSchema } from "@/lib/validators";
+import {
+  publicEnquirySchema,
+  type enquiryDetailsSchema,
+} from "@/lib/validators";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import type { SchoolType } from "@/types/school";
+import { resolvePublicTenantFromRequest } from "@/lib/tenant";
 import crypto from "crypto";
+import { requirePublicTenant } from "@/lib/guards";
 
 type EnquiryDetails = z.infer<typeof enquiryDetailsSchema>;
 
@@ -53,7 +58,7 @@ function buildEnquiryNotes(
 
 export async function POST(req: Request) {
   const ip = getClientIp(req);
-
+  
   // 1. IP rate limit: max 10 submissions per 15 minutes
   const ipLimit = await checkDistributedRateLimit(
     `public-enquiry:ip:${ip}`,
@@ -69,7 +74,7 @@ export async function POST(req: Request) {
       },
     );
   }
-
+  
   try {
     let rawBody: unknown;
     try {
@@ -77,7 +82,7 @@ export async function POST(req: Request) {
     } catch {
       return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
     }
-
+    
     const parsed = publicEnquirySchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
@@ -85,34 +90,34 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-
+    
     const data = parsed.data;
-
+    
     // 2. Honeypot check
     if (data.website && data.website.trim().length > 0) {
       return NextResponse.json({ ok: true }, { status: 201 });
     }
+    
+    // 3. Resolve active tenant from trusted request domain/host
+    const tenant = await requirePublicTenant(req);
+    if (!tenant.ok) return tenant.response;
+    const { school } = tenant;
+ 
+    if (!school) {
+      return NextResponse.json(
+        { error: "Institution not found or inactive" },
+        { status: 404 },
+      );
+    }
 
-    // 3. Verify school exists, is active, and has CRM enabled
-    const school = await db.orm.public.Schools.select(
-      "id",
-      "enabledModules",
-      "schoolType",
-    )
-      .where({ id: data.schoolId, isActive: true })
-      .first();
-
-    const enabledModules = school?.enabledModules as {
-      admissionCrm?: boolean;
-    } | null;
-    if (!school || !enabledModules?.admissionCrm) {
+    if (!school.enabledModules?.admissionCrm) {
       return NextResponse.json(
         { error: "Admissions are currently closed for this school" },
         { status: 403 },
       );
     }
 
-    const schoolType = (school.schoolType ?? "k12") as SchoolType;
+    const schoolType = school.schoolType;
 
     // 3.5 Category-specific required field validation
     if (schoolType === "preschool" && !data.details?.childDob) {

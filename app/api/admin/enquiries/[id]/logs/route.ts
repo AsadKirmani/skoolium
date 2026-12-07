@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guards";
 
 const createLogSchema = z
   .object({
@@ -18,14 +19,10 @@ interface RouteContext {
 
 export async function GET(_req: Request, context: RouteContext) {
   try {
-    const auth = await requireSchoolAuth([
-      "school_admin",
-      "counselor",
-      "clerk",
-    ]);
-    if (!auth.session) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
-    }
+    const auth = await requireAdmin({
+        roles: ["school_admin", "crm_manager"],
+      });
+      if (!auth.ok) return auth.response;
 
     const { id: enquiryId } = await context.params;
     if (!z.string().uuid().safeParse(enquiryId).success) {
@@ -67,10 +64,10 @@ export async function GET(_req: Request, context: RouteContext) {
 }
 
 export async function POST(req: Request, context: RouteContext) {
-  const auth = await requireSchoolAuth(["school_admin", "counselor", "clerk"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "crm_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const { id: enquiryId } = await context.params;
   if (!z.string().uuid().safeParse(enquiryId).success) {

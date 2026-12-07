@@ -2,12 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
 import { updateAboutSchema } from "@/lib/validators";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
-  const auth = await requireSchoolAuth(["school_admin"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({ roles: ["school_admin", "cms_manager"] });
+  if (!auth.ok) return auth.response;
 
   const school = await db.orm.public.Schools.select("institutionContent")
     .where({ id: auth.session.schoolId! })
@@ -25,10 +24,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const auth = await requireSchoolAuth(["school_admin"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({ roles: ["school_admin", "cms_manager"] });
+  if (!auth.ok) return auth.response;
 
   let body: unknown;
   try {

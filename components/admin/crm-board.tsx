@@ -89,7 +89,7 @@ export default function CrmBoard() {
   });
 
   const canAssign =
-    currentUser?.role === "school_admin" || currentUser?.role === "counselor";
+  currentUser?.role === "school_admin" || currentUser?.role === "crm_manager";
   const canExport = currentUser?.role === "school_admin";
 
   useEffect(() => {

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
+import { requireSchoolModuleAuth } from "@/lib/module-guard";
+import { requireAdmin } from "@/lib/guards";
 
 const safeUrlOrPathSchema = z
   .string()
@@ -17,16 +19,24 @@ const safeUrlOrPathSchema = z
         return false;
       }
     },
-    { message: "Must be a valid http(s) URL or relative /path" }
+    { message: "Must be a valid http(s) URL or relative /path" },
   );
 
 const createTcSchema = z
   .object({
     tcNumber: z.string().trim().min(1, "TC number is required").max(80),
-    admissionNo: z.string().trim().min(1, "Admission number is required").max(80),
+    admissionNo: z
+      .string()
+      .trim()
+      .min(1, "Admission number is required")
+      .max(80),
     studentName: z.string().trim().min(2, "Student name is required").max(120),
     fatherName: z.string().trim().min(2, "Father's name is required").max(120),
-    classLastStudied: z.string().trim().min(1, "Class last studied is required").max(50),
+    classLastStudied: z
+      .string()
+      .trim()
+      .min(1, "Class last studied is required")
+      .max(50),
     issueDate: z.string().trim().min(2, "Issue date is required").max(40),
     fileUrl: safeUrlOrPathSchema
       .optional()
@@ -50,26 +60,16 @@ const deleteTcSchema = z
   })
   .strict();
 
-function getSchoolScope(
-  session: Awaited<ReturnType<typeof getSession>>,
-  allowedRoles: Array<"school_admin" | "clerk">
-) {
-  if (!session || !session.schoolId) return null;
-  if (!allowedRoles.includes(session.role as "school_admin" | "clerk")) {
-    return null;
-  }
-  return session.schoolId;
-}
-
 export async function GET() {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin", "clerk"]);
-  if (!schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "cms_manager"],
+    module: "tcVerification",
+  });
+  if (!auth.ok) return auth.response;
 
-  const records = await db.orm.public.TcRecords
-    .where({ schoolId })
+  const records = await db.orm.public.TcRecords.where({
+    schoolId: auth.session.schoolId,
+  })
     .orderBy((t) => t.createdAt.desc())
     .all();
 
@@ -77,30 +77,33 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin", "clerk"]);
-  if (!schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "cms_manager"],
+    module: "tcVerification",
+  });
+  if (!auth.ok) return auth.response;
 
   let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload" },
+      { status: 400 },
+    );
   }
 
   const parsed = createTcSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid TC record data" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   try {
     const created = await db.orm.public.TcRecords.create({
-      schoolId,
+      schoolId: auth.session.schoolId!,
       ...parsed.data,
     });
 
@@ -109,46 +112,50 @@ export async function POST(req: Request) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
-        { error: "A Transfer Certificate with this TC Number already exists for your school" },
-        { status: 409 }
+        {
+          error:
+            "A Transfer Certificate with this TC Number already exists for your school",
+        },
+        { status: 409 },
       );
     }
     console.error("Create TC error:", err);
-    return NextResponse.json({ error: "Failed to save TC record" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to save TC record" },
+      { status: 500 },
+    );
   }
 }
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin"]);
-  if (!schoolId) {
-    return NextResponse.json(
-      { error: "Only school admin can verify or delete TC records" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "cms_manager"],
+    module: "tcVerification",
+  });
+  if (!auth.ok) return auth.response;
 
   let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload" },
+      { status: 400 },
+    );
   }
 
   const parsed = toggleTcVerifiedSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
-  const updated = await db.orm.public.TcRecords
-    .where({
-      id: parsed.data.id,
-      schoolId,
-    })
-    .update({ isVerified: parsed.data.isVerified });
+  const updated = await db.orm.public.TcRecords.where({
+    id: parsed.data.id,
+    schoolId: auth.session.schoolId,
+  }).update({ isVerified: parsed.data.isVerified });
 
   if (!updated) {
     return NextResponse.json({ error: "TC record not found" }, { status: 404 });
@@ -158,36 +165,34 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin"]);
-  if (!schoolId) {
-    return NextResponse.json(
-      { error: "Only school admin can verify or delete TC records" },
-      { status: 403 }
-    );
-  }
+  const auth = await requireAdmin({
+    roles: ["school_admin", "cms_manager"],
+    module: "tcVerification",
+  });
+  if (!auth.ok) return auth.response;
 
   let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload" },
+      { status: 400 },
+    );
   }
 
   const parsed = deleteTcSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid record ID" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
-  const deleted = await db.orm.public.TcRecords
-    .where({
-      id: parsed.data.id,
-      schoolId,
-    })
-    .delete();
+  const deleted = await db.orm.public.TcRecords.where({
+    id: parsed.data.id,
+    schoolId: auth.session.schoolId,
+  }).delete();
 
   if (!deleted) {
     return NextResponse.json({ error: "TC record not found" }, { status: 404 });

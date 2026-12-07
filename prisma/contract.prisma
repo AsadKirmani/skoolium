@@ -108,7 +108,7 @@ namespace public {
     name         String
     email        String
     passwordHash String                                     @map("password_hash")
-    role         pg.enum(UserRole)                          @default("clerk")
+    role         pg.enum(UserRole)                          @default("cms_manager")
     isActive     Boolean                                    @default(true) @map("is_active")
     createdAt    DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
     enquiryLogs  EnquiryLogs[]
@@ -245,8 +245,8 @@ namespace public {
   native_enum UserRole {
     super_admin = "super_admin"
     school_admin = "school_admin"
-    clerk = "clerk"
-    counselor = "counselor"
+    cms_manager = "cms_manager"
+    crm_manager = "crm_manager"
     @@map("user_role")
   }
 }

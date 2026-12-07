@@ -26,7 +26,8 @@ function getJwtSecret(): Uint8Array {
 }
 const COOKIE_NAME = "school_cms_session";
 
-export type UserRole = "super_admin" | "school_admin" | "clerk" | "counselor";
+export type UserRole =
+  "super_admin" | "school_admin" | "cms_manager" | "crm_manager";
 
 export interface SessionPayload {
   userId: string;

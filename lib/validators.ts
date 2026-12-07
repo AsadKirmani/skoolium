@@ -234,7 +234,6 @@ export const enquiryDetailsSchema = z
 
 export const publicEnquirySchema = z
   .object({
-    schoolId: z.string().uuid("Invalid school reference"),
     studentName: z.string().trim().min(2, "Student name is required").max(100),
     parentName: z
       .string()

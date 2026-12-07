@@ -107,7 +107,6 @@ export default function AdmissionForm({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        schoolId,
         studentName: form.studentName,
         parentName: form.parentName,
         phone: form.phone,

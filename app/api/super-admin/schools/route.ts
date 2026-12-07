@@ -5,6 +5,7 @@ import { db } from "@/prisma/db";
 import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens";
 import { getDefaultEnabledModules, sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { getSession } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guards";
 
 const RESERVED_SLUGS = new Set([
   "admin",
@@ -132,10 +133,10 @@ function buildInitialTheme(schoolType: SchoolType): TenantThemeConfig {
 }
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || session.role !== "super_admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireAdmin({
+      roles: ["super_admin"],
+    });
+    if (!auth.ok) return auth.response;
 
   const allSchools = await db.orm.public.Schools.orderBy((s) =>
     s.createdAt.desc(),
@@ -145,10 +146,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session || session.role !== "super_admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireAdmin({
+      roles: ["super_admin"],
+    });
+    if (!auth.ok) return auth.response;
 
   const parsed = createSchoolSchema.safeParse(
     await req.json().catch(() => null),
@@ -217,10 +218,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session || session.role !== "super_admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireAdmin({
+      roles: ["super_admin"],
+    });
+    if (!auth.ok) return auth.response;
 
   const parsed = updateSchoolAdminSchema.safeParse(
     await req.json().catch(() => null),

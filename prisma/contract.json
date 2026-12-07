@@ -1872,8 +1872,8 @@
               "members": [
                 "super_admin",
                 "school_admin",
-                "clerk",
-                "counselor"
+                "cms_manager",
+                "crm_manager"
               ],
               "typeName": "user_role"
             }
@@ -3190,7 +3190,7 @@
                   "dataType": "pg/enum",
                   "default": {
                     "kind": "literal",
-                    "value": "clerk"
+                    "value": "cms_manager"
                   },
                   "nullable": false,
                   "typeParams": {
@@ -3281,8 +3281,8 @@
               "values": [
                 "super_admin",
                 "school_admin",
-                "clerk",
-                "counselor"
+                "cms_manager",
+                "crm_manager"
               ]
             }
           }
@@ -3291,7 +3291,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "30e17fa86f1adcb36faaffbb170205b97f42d00d7fa2333a7a623f2178c805fb"
+    "storageHash": "4eedd12aea0bc8c35742f078d58bd7f104d3a4d611742609b03780170af2b9d9"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

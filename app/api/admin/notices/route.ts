@@ -6,12 +6,13 @@ import {
   toggleNoticePublishSchema,
   deleteByIdSchema,
 } from "@/lib/validators";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
-  const auth = await requireSchoolAuth(["school_admin", "clerk", "counselor"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const rows = await db.orm.public.Notices
     .where({ schoolId: auth.session.schoolId! })
@@ -22,10 +23,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin", "clerk"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const parsed = createNoticeSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -48,10 +49,10 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin", "clerk"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const parsed = toggleNoticePublishSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -76,10 +77,10 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = await requireSchoolAuth(["school_admin"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+ const auth = await requireAdmin({
+      roles: ["school_admin", "cms_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const parsed = deleteByIdSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {

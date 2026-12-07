@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'30e17fa86f1adcb36faaffbb170205b97f42d00d7fa2333a7a623f2178c805fb'>;
+  StorageHashBase<'4eedd12aea0bc8c35742f078d58bd7f104d3a4d611742609b03780170af2b9d9'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
@@ -286,8 +286,8 @@ type FieldTypeOverrides = {
       };
       readonly Users: {
         readonly role: {
-          readonly output: 'super_admin' | 'school_admin' | 'clerk' | 'counselor';
-          readonly input: 'super_admin' | 'school_admin' | 'clerk' | 'counselor';
+          readonly output: 'super_admin' | 'school_admin' | 'cms_manager' | 'crm_manager';
+          readonly input: 'super_admin' | 'school_admin' | 'cms_manager' | 'crm_manager';
         };
       };
     };
@@ -325,8 +325,8 @@ type ColumnTypeOverrides = {
     };
     readonly users: {
       readonly role: {
-        readonly output: 'super_admin' | 'school_admin' | 'clerk' | 'counselor';
-        readonly input: 'super_admin' | 'school_admin' | 'clerk' | 'counselor';
+        readonly output: 'super_admin' | 'school_admin' | 'cms_manager' | 'crm_manager';
+        readonly input: 'super_admin' | 'school_admin' | 'cms_manager' | 'crm_manager';
       };
     };
   };
@@ -1776,7 +1776,7 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly default: {
                     readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/enum@1', 'clerk'>;
+                    readonly value: DefaultLiteralValue<'pg/enum@1', 'cms_manager'>;
                   };
                   readonly typeParams: { readonly typeName: 'user_role' };
                   readonly many: false;
@@ -1830,7 +1830,12 @@ type ContractBase = Omit<
             };
             readonly UserRole: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['super_admin', 'school_admin', 'clerk', 'counselor'];
+              readonly values: readonly [
+                'super_admin',
+                'school_admin',
+                'cms_manager',
+                'crm_manager',
+              ];
             };
           };
         };

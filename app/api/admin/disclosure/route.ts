@@ -5,6 +5,8 @@ import {
   createDisclosureDocSchema,
   updateDisclosureDocSchema,
 } from "@/lib/validators";
+import { requireSchoolModuleAuth } from "@/lib/module-guard";
+import { requireAdmin } from "@/lib/guards";
 
 function getSchoolScope(
   session: Awaited<ReturnType<typeof getSession>>,
@@ -18,14 +20,14 @@ function getSchoolScope(
 }
 
 export async function GET() {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin", "clerk"]);
-  if (!schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAdmin({
+        roles: ["school_admin", "cms_manager"],
+        module: "mandatoryDisclosure",
+      });
+      if (!auth.ok) return auth.response;
 
   const docs = await db.orm.public.DisclosureDocs
-    .where({ schoolId })
+    .where({ schoolId: auth.session.schoolId! })
     .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
     .all();
 
@@ -33,11 +35,11 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin", "clerk"]);
-  if (!schoolId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+   const auth = await requireAdmin({
+        roles: ["school_admin", "cms_manager"],
+        module: "mandatoryDisclosure",
+      });
+      if (!auth.ok) return auth.response;
 
   const body = await req.json().catch(() => null);
   const parsed = createDisclosureDocSchema.safeParse(body);
@@ -49,7 +51,7 @@ export async function POST(req: Request) {
   }
 
   const created = await db.orm.public.DisclosureDocs.create({
-    schoolId,
+    schoolId: auth.session.schoolId!,
     code: parsed.data.code,
     title: parsed.data.title,
     fileUrl: parsed.data.fileUrl,
@@ -61,14 +63,11 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin"]);
-  if (!schoolId) {
-    return NextResponse.json(
-      { error: "Only school admin can update disclosure documents" },
-      { status: 403 }
-    );
-  }
+   const auth = await requireAdmin({
+        roles: ["school_admin", "cms_manager"],
+        module: "mandatoryDisclosure",
+      });
+      if (!auth.ok) return auth.response;
 
   const body = await req.json().catch(() => null);
   const parsed = updateDisclosureDocSchema.safeParse(body);
@@ -81,7 +80,7 @@ export async function PATCH(req: Request) {
 
   const { id, ...updates } = parsed.data;
   const updated = await db.orm.public.DisclosureDocs
-    .where({ id, schoolId })
+    .where({ id, schoolId: auth.session.schoolId })
     .update(updates);
 
   if (!updated) {
@@ -92,14 +91,11 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  const schoolId = getSchoolScope(session, ["school_admin"]);
-  if (!schoolId) {
-    return NextResponse.json(
-      { error: "Only school admin can delete disclosure documents" },
-      { status: 403 }
-    );
-  }
+   const auth = await requireAdmin({
+        roles: ["school_admin", "cms_manager"],
+        module: "mandatoryDisclosure",
+      });
+      if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
@@ -108,7 +104,7 @@ export async function DELETE(req: Request) {
   }
 
   const deleted = await db.orm.public.DisclosureDocs
-    .where({ id, schoolId })
+    .where({ id, schoolId: auth.session.schoolId })
     .delete();
 
   if (!deleted) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
 import { requireSchoolAuth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guards";
 
 function csvCell(val: string | null | undefined): string {
   const s = (val ?? "").replace(/"/g, '""');
@@ -8,10 +9,10 @@ function csvCell(val: string | null | undefined): string {
 }
 
 export async function GET() {
-  const auth = await requireSchoolAuth(["school_admin"]);
-  if (!auth.session) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireAdmin({
+      roles: ["school_admin", "crm_manager"],
+    });
+    if (!auth.ok) return auth.response;
 
   const schoolId = auth.session.schoolId!;
 
