@@ -1,25 +1,16 @@
-import { NextResponse } from "next/server";
-import type { z } from "zod";
-import { db } from "@/prisma/db";
-import {
-  parseEnquiryMetadata,
-  publicEnquirySchema,
-  type enquiryDetailsSchema,
-} from "@/lib/validators";
-import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
-import type { SchoolType } from "@/types/school";
 import crypto from "crypto";
+import { NextResponse } from "next/server";
+import { db } from "@/prisma/db";
+import { parseEnquiryMetadata, publicEnquirySchema } from "@/lib/validators";
+import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import { requirePublicTenant } from "@/lib/guards";
-
-type EnquiryDetails = z.infer<typeof enquiryDetailsSchema>;
 
 function buildEnquiryIdempotencyKey(
   schoolId: string,
-  phone: string,
+  cleanPhone: string,
   studentName: string,
 ): string {
   const twoMinBucket = Math.floor(Date.now() / (2 * 60 * 1000));
-  const cleanPhone = phone.replace(/\D/g, "").slice(-10);
   const cleanName = studentName.trim().toLowerCase().replace(/\s+/g, " ");
 
   return crypto
@@ -28,10 +19,27 @@ function buildEnquiryIdempotencyKey(
     .digest("hex");
 }
 
+/**
+ * Strips empty strings / undefined values from form `details` so untouched
+ * inputs do not fail category-strict schemas or pollute JSONB metadata.
+ */
+function stripEmptyDetails(
+  raw: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!raw) return {};
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
 export async function POST(req: Request) {
   const ip = getClientIp(req);
 
-  // 1. IP rate limit: max 10 submissions per 15 minutes
+  // 1. Per-IP rate limit: max 10 submissions per 15 minutes
   const ipLimit = await checkDistributedRateLimit(
     `public-enquiry:ip:${ip}`,
     10,
@@ -42,7 +50,10 @@ export async function POST(req: Request) {
       { error: "Too many enquiries submitted. Please try again later." },
       {
         status: 429,
-        headers: { "Retry-After": String(ipLimit.retryAfterSec) },
+        headers: {
+          "Retry-After": String(ipLimit.retryAfterSec),
+          "Cache-Control": "no-store",
+        },
       },
     );
   }
@@ -65,15 +76,43 @@ export async function POST(req: Request) {
 
     const data = parsed.data;
 
-    // 2. Honeypot check
+    // 2. Honeypot check (silently accept bots without inserting)
     if (data.website && data.website.trim().length > 0) {
       return NextResponse.json({ ok: true }, { status: 201 });
     }
 
-    // 3. Resolve active tenant from trusted request domain/host
+    // Ensure phone contains at least 10 actual digits (not just spaces/dashes)
+    const cleanPhone = data.phone.replace(/\D/g, "").slice(-10);
+    if (cleanPhone.length < 10) {
+      return NextResponse.json(
+        { error: "Enter a valid 10-digit phone number" },
+        { status: 400 },
+      );
+    }
+
+    // 3. Resolve active tenant from trusted request host
     const tenant = await requirePublicTenant(req);
     if (!tenant.ok) return tenant.response;
     const { school } = tenant;
+
+    // Secondary per-tenant flood guard (60 submissions per 15 min per school)
+    const schoolLimit = await checkDistributedRateLimit(
+      `public-enquiry:school:${school.id}`,
+      60,
+      15 * 60 * 1000,
+    );
+    if (!schoolLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many enquiries right now. Please try again shortly." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(schoolLimit.retryAfterSec),
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
 
     if (!school.enabledModules?.admissionCrm) {
       return NextResponse.json(
@@ -83,8 +122,9 @@ export async function POST(req: Request) {
     }
 
     const schoolType = school.schoolType;
+    const normalizedDetails = stripEmptyDetails(data.details);
 
-    const metaResult = parseEnquiryMetadata(schoolType, data.details);
+    const metaResult = parseEnquiryMetadata(schoolType, normalizedDetails);
     if (!metaResult.success) {
       return NextResponse.json(
         {
@@ -116,14 +156,15 @@ export async function POST(req: Request) {
       );
     }
 
-    // 4. Fetch initial stage for this school
+    // 4. Fetch lowest-position stage for this school
     const firstStage = await db.orm.public.CrmStages.select("id")
-      .where({ schoolId: school.id, position: 1 })
+      .where({ schoolId: school.id })
+      .orderBy((s) => s.position.asc())
       .first();
 
     const idempotencyKey = buildEnquiryIdempotencyKey(
       school.id,
-      data.phone,
+      cleanPhone,
       data.studentName,
     );
 
@@ -157,23 +198,26 @@ export async function POST(req: Request) {
         remark: "Enquiry submitted via public website form",
       });
 
-      return { duplicate: false as const, lead: inserted };
+      return { duplicate: false as const };
     });
 
     if (result.duplicate) {
       return NextResponse.json(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200 },
+        { status: 200, headers: { "Cache-Control": "no-store" } },
       );
     }
 
-    return NextResponse.json({ ok: true }, { status: 201 });
+    return NextResponse.json(
+      { ok: true },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err: unknown) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200 },
+        { status: 200, headers: { "Cache-Control": "no-store" } },
       );
     }
 
