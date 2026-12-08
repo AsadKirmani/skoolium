@@ -1,118 +1,205 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiPlus, FiExternalLink, FiPower } from "react-icons/fi";
+import {
+  FiPlus,
+  FiExternalLink,
+  FiPower,
+  FiEye,
+  FiEyeOff,
+} from "react-icons/fi";
+
+type InstitutionType = "preschool" | "k12" | "college";
 
 interface SchoolRow {
   id: string;
   name: string;
   slug: string;
-  schoolType: "preschool" | "k12" | "college";
+  schoolType: InstitutionType;
   customDomain: string | null;
   isActive: boolean;
   createdAt: string;
 }
 
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000"
+const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
 const PROTOCOL = ROOT_DOMAIN.startsWith("localhost") ? "http" : "https";
+
+const INITIAL_FORM = {
+  name: "",
+  slug: "",
+  customDomain: "",
+  schoolType: "k12" as InstitutionType,
+  adminName: "",
+  adminEmail: "",
+  adminPassword: "",
+};
+
+function sanitizeDomainHost(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .trim()
+    .toLowerCase();
+}
+
+function buildLiveUrl(
+  customDomain: string | null | undefined,
+  slug: string,
+): { href: string; label: string } {
+  const cleanHost = sanitizeDomainHost(customDomain);
+  if (cleanHost) {
+    return { href: `https://${cleanHost}`, label: cleanHost };
+  }
+  const encodedSlug = encodeURIComponent(slug);
+  return {
+    href: `${PROTOCOL}://${ROOT_DOMAIN}/${encodedSlug}`,
+    label: `${ROOT_DOMAIN}/${slug}`,
+  };
+}
 
 export default function SchoolsManager() {
   const [schools, setSchools] = useState<SchoolRow[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [showPassword, setShowPassword] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({
-    name: "",
-    slug: "",
-    customDomain: "",
-    schoolType: "k12",
-    adminName: "",
-    adminEmail: "",
-    adminPassword: "",
-  });
+  const [form, setForm] = useState(INITIAL_FORM);
 
   async function loadSchools() {
-    const res = await fetch("/api/super-admin/schools");
-    if (res.ok) {
-      const data = await res.json();
-      setSchools(data.schools);
+    try {
+      const res = await fetch("/api/super-admin/schools", {
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error || "Failed to load schools");
+        return;
+      }
+      setSchools(data?.schools ?? []);
+      setError(null);
+    } catch {
+      setError("Network error while loading schools");
     }
   }
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/super-admin/schools")
+    const controller = new AbortController();
+
+    fetch("/api/super-admin/schools", {
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
       .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load schools");
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || "Failed to load schools");
+        }
         return data;
       })
       .then((data) => {
-        if (active) setSchools(data.schools ?? []);
+        setSchools(data?.schools ?? []);
         setError(null);
       })
-      .catch((err) => {
-        if (active) {
-          setError(
-            err instanceof Error ? err.message : "Failed to load schools",
-          );
-        }
+      .catch((err: unknown) => {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        setError(
+          err instanceof Error ? err.message : "Failed to load schools",
+        );
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+
+    return () => controller.abort();
   }, []);
+
+  function toggleOnboardingForm() {
+    setShowForm((prev) => {
+      const next = !prev;
+      if (!next) {
+        setForm(INITIAL_FORM);
+      }
+      setError(null);
+      return next;
+    });
+  }
 
   async function handleOnboard(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
+
     setSaving(true);
-    setError("");
+    setError(null);
 
-    const res = await fetch("/api/super-admin/schools", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    const payload = {
+      name: form.name.trim(),
+      slug: form.slug.trim().toLowerCase(),
+      customDomain: sanitizeDomainHost(form.customDomain),
+      schoolType: form.schoolType,
+      adminName: form.adminName.trim(),
+      adminEmail: form.adminEmail.trim().toLowerCase(),
+      adminPassword: form.adminPassword,
+    };
 
-    const data = await res.json();
-    setSaving(false);
+    try {
+      const res = await fetch("/api/super-admin/schools", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
 
-    if (!res.ok) {
-      setError(data.error || "Failed to onboard school");
-      return;
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setError(data?.error || "Failed to onboard school");
+        return;
+      }
+
+      setForm(INITIAL_FORM);
+      setShowForm(false);
+      await loadSchools();
+    } catch {
+      setError("Network error while creating school. Please try again.");
+    } finally {
+      setSaving(false);
     }
-
-    setForm({
-      name: "",
-      slug: "",
-      customDomain: "",
-      schoolType: "k12",
-      adminName: "",
-      adminEmail: "",
-      adminPassword: "",
-    });
-    setShowForm(false);
-    loadSchools();
   }
 
   async function handleToggleActive(school: SchoolRow) {
-    const nextState = !school.isActive;
-    const res = await fetch("/api/super-admin/schools", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: school.id, isActive: nextState }),
-    });
+    if (togglingId) return;
 
-    if (res.ok) {
+    const nextState = !school.isActive;
+    setTogglingId(school.id);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/super-admin/schools", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ id: school.id, isActive: nextState }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error || "Failed to update school status");
+        return;
+      }
+
       setSchools((prev) =>
         prev.map((s) =>
           s.id === school.id ? { ...s, isActive: nextState } : s,
         ),
       );
+    } catch {
+      setError("Network error while updating school status");
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -120,12 +207,22 @@ export default function SchoolsManager() {
     <div className="space-y-6">
       <div className="flex justify-end">
         <button
-          onClick={() => setShowForm((s) => !s)}
+          type="button"
+          onClick={toggleOnboardingForm}
           className="inline-flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-md text-xs font-semibold hover:bg-slate-800 cursor-pointer"
         >
           <FiPlus /> {showForm ? "Cancel" : "Onboard New School"}
         </button>
       </div>
+
+      {!showForm && error && (
+        <div
+          role="alert"
+          className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-4 py-3"
+        >
+          {error}
+        </div>
+      )}
 
       {showForm && (
         <form
@@ -133,7 +230,10 @@ export default function SchoolsManager() {
           className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
         >
           {error && (
-            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2">
+            <p
+              role="alert"
+              className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2"
+            >
               {error}
             </p>
           )}
@@ -145,8 +245,12 @@ export default function SchoolsManager() {
               </label>
               <input
                 required
+                minLength={2}
+                maxLength={120}
                 value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, name: e.target.value }))
+                }
                 placeholder="e.g. St. Xavier's Academy"
                 className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
               />
@@ -158,14 +262,16 @@ export default function SchoolsManager() {
               </label>
               <input
                 required
+                minLength={2}
+                maxLength={50}
                 value={form.slug}
                 onChange={(e) =>
-                  setForm({
-                    ...form,
+                  setForm((prev) => ({
+                    ...prev,
                     slug: e.target.value
                       .toLowerCase()
                       .replace(/[^a-z0-9-]/g, ""),
-                  })
+                  }))
                 }
                 placeholder="e.g. stxaviers"
                 className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm font-mono"
@@ -179,7 +285,10 @@ export default function SchoolsManager() {
               <select
                 value={form.schoolType}
                 onChange={(e) =>
-                  setForm({ ...form, schoolType: e.target.value })
+                  setForm((prev) => ({
+                    ...prev,
+                    schoolType: e.target.value as InstitutionType,
+                  }))
                 }
                 className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm bg-white"
               >
@@ -190,7 +299,7 @@ export default function SchoolsManager() {
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Custom Domain (Optional)
@@ -198,13 +307,35 @@ export default function SchoolsManager() {
               <input
                 value={form.customDomain}
                 onChange={(e) =>
-                  setForm({ ...form, customDomain: e.target.value })
+                  setForm((prev) => ({
+                    ...prev,
+                    customDomain: e.target.value,
+                  }))
                 }
                 placeholder="e.g. stxavierslucknow.in"
                 className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                School Admin Name *
+              </label>
+              <input
+                required
+                minLength={2}
+                maxLength={100}
+                value={form.adminName}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, adminName: e.target.value }))
+                }
+                placeholder="e.g. Rajesh Verma"
+                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 School Admin Email *
@@ -214,7 +345,7 @@ export default function SchoolsManager() {
                 required
                 value={form.adminEmail}
                 onChange={(e) =>
-                  setForm({ ...form, adminEmail: e.target.value })
+                  setForm((prev) => ({ ...prev, adminEmail: e.target.value }))
                 }
                 placeholder="admin@stxaviers.in"
                 className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
@@ -225,17 +356,38 @@ export default function SchoolsManager() {
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Initial Password *
               </label>
-              <input
-                type="text"
-                required
-                minLength={10}
-                value={form.adminPassword}
-                onChange={(e) =>
-                  setForm({ ...form, adminPassword: e.target.value })
-                }
-                placeholder="Min 10 characters"
-                className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={form.adminPassword}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      adminPassword: e.target.value,
+                    }))
+                  }
+                  placeholder="Min 10 characters"
+                  className="w-full border border-slate-300 rounded-md px-3 py-2 pr-9 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? "Hide password" : "Show password"
+                  }
+                  className="absolute inset-y-0 right-0 px-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  {showPassword ? (
+                    <FiEyeOff className="w-4 h-4" />
+                  ) : (
+                    <FiEye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -272,13 +424,21 @@ export default function SchoolsManager() {
                   Loading schools...
                 </td>
               </tr>
+            ) : schools.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
+                  No institutions onboarded yet. Click &ldquo;Onboard New
+                  School&rdquo; to create your first tenant.
+                </td>
+              </tr>
             ) : (
               schools.map((school) => {
-                const liveUrl = school.customDomain
-                  ? `https://${school.customDomain}`
-                  : `${PROTOCOL}://${ROOT_DOMAIN}/${school.slug}`;
-                const displayUrl =
-                  school.customDomain || `${ROOT_DOMAIN}/${school.slug}`;
+                const live = buildLiveUrl(school.customDomain, school.slug);
+                const isToggling = togglingId === school.id;
+
                 return (
                   <tr key={school.id} className="hover:bg-slate-50/60">
                     <td className="px-4 py-3 font-semibold text-slate-900">
@@ -291,12 +451,12 @@ export default function SchoolsManager() {
                     </td>
                     <td className="px-4 py-3">
                       <a
-                        href={liveUrl}
+                        href={live.href}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-mono text-blue-600 hover:underline"
                       >
-                        { displayUrl }
+                        {live.label}
                         <FiExternalLink />
                       </a>
                     </td>
@@ -313,11 +473,17 @@ export default function SchoolsManager() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
+                        type="button"
+                        disabled={isToggling}
                         onClick={() => handleToggleActive(school)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                       >
                         <FiPower />
-                        {school.isActive ? "Suspend" : "Activate"}
+                        {isToggling
+                          ? "Updating..."
+                          : school.isActive
+                            ? "Suspend"
+                            : "Activate"}
                       </button>
                     </td>
                   </tr>
