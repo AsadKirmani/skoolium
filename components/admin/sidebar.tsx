@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -20,85 +20,144 @@ import {
   FiInfo,
 } from "react-icons/fi";
 import { AiFillTrophy } from "react-icons/ai";
+import type { UserRole } from "@/lib/auth";
 import type { SchoolType } from "@/lib/theme-tokens";
+import type { EnabledModules } from "@/types/school";
 import {
   isModuleAllowedForType,
   MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 
+type TenantStaffRole = Exclude<UserRole, "super_admin">;
+
 export interface AdminSidebarProps {
   schoolName?: string;
   schoolType?: SchoolType;
   userEmail?: string;
+  role?: UserRole;
+  enabledModules?: Partial<EnabledModules>;
 }
 
 interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  allowedRoles: readonly TenantStaffRole[];
   requiredModule?: SchoolModuleKey;
 }
 
+const ALL_TENANT_ROLES: readonly TenantStaffRole[] = [
+  "school_admin",
+  "cms_manager",
+  "crm_manager",
+];
+const CMS_ROLES: readonly TenantStaffRole[] = ["school_admin", "cms_manager"];
+const CRM_ROLES: readonly TenantStaffRole[] = ["school_admin", "crm_manager"];
+const ADMIN_ONLY: readonly TenantStaffRole[] = ["school_admin"];
+
 const NAV_ITEMS: NavItem[] = [
-  { href: "/admin", label: "Overview", icon: FiHome },
+  {
+    href: "/admin",
+    label: "Overview",
+    icon: FiHome,
+    allowedRoles: ALL_TENANT_ROLES,
+  },
   {
     href: "/admin/crm",
     label: "CRM",
     icon: FiUsers,
+    allowedRoles: CRM_ROLES,
     requiredModule: "admissionCrm",
   },
-  { href: "/admin/cms/about", label: "About", icon: FiInfo },
-  { href: "/admin/cms/notices", label: "Notices", icon: FiFileText },
-  { href: "/admin/cms/gallery", label: "Gallery", icon: FiImage },
+  {
+    href: "/admin/cms/about",
+    label: "About",
+    icon: FiInfo,
+    allowedRoles: CMS_ROLES,
+  },
+  {
+    href: "/admin/cms/notices",
+    label: "Notices",
+    icon: FiFileText,
+    allowedRoles: CMS_ROLES,
+  },
+  {
+    href: "/admin/cms/gallery",
+    label: "Gallery",
+    icon: FiImage,
+    allowedRoles: CMS_ROLES,
+  },
   {
     href: "/admin/cms/programs",
     label: "Classes & Fees",
     icon: FiBookOpen,
+    allowedRoles: CMS_ROLES,
     requiredModule: "programs",
   },
   {
     href: "/admin/cms/faculty",
     label: "Faculty",
     icon: FiUserCheck,
+    allowedRoles: CMS_ROLES,
     requiredModule: "faculty",
   },
   {
     href: "/admin/cms/campus-life",
     label: "Campus & Info",
     icon: FiCompass,
+    allowedRoles: CMS_ROLES,
     requiredModule: "campusLife",
   },
   {
     href: "/admin/cms/achievements",
     label: "Achievements",
     icon: AiFillTrophy,
+    allowedRoles: CMS_ROLES,
     requiredModule: "achievements",
   },
   {
     href: "/admin/cms/disclosure",
     label: "Disclosure",
     icon: FiFile,
+    allowedRoles: CMS_ROLES,
     requiredModule: "mandatoryDisclosure",
   },
   {
     href: "/admin/cms/tc",
     label: "TC Records",
     icon: FiAward,
+    allowedRoles: CMS_ROLES,
     requiredModule: "tcVerification",
   },
-  { href: "/admin/settings", label: "Settings", icon: FiSettings },
+  {
+    href: "/admin/settings",
+    label: "Settings",
+    icon: FiSettings,
+    allowedRoles: ADMIN_ONLY,
+  },
 ];
 
 export default function AdminSidebar({
   schoolName = "School Admin",
   schoolType,
   userEmail,
+  role,
+  enabledModules,
 }: AdminSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   function isActive(href: string) {
     if (href === "/admin") return pathname === "/admin";
@@ -106,20 +165,41 @@ export default function AdminSidebar({
   }
 
   async function handleLogout() {
+    if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
     } finally {
       router.push("/login");
       router.refresh();
     }
   }
-  const visibleNavItems = NAV_ITEMS.filter(
-    (item) =>
-      !item.requiredModule ||
-      !schoolType ||
-      isModuleAllowedForType(schoolType, item.requiredModule),
-  );
+
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (role && role !== "super_admin" && !item.allowedRoles.includes(role)) {
+      return false;
+    }
+
+    if (item.requiredModule) {
+      if (
+        schoolType &&
+        !isModuleAllowedForType(schoolType, item.requiredModule)
+      ) {
+        return false;
+      }
+      if (
+        enabledModules &&
+        enabledModules[item.requiredModule] === false
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  });
 
   const sidebarBody = (
     <div className="flex flex-col h-full justify-between p-4">
@@ -163,6 +243,7 @@ export default function AdminSidebar({
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
                 style={{
                   borderRadius: "var(--radius, 0.375rem)",
@@ -212,8 +293,9 @@ export default function AdminSidebar({
           type="button"
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label="Toggle navigation"
+          aria-expanded={mobileOpen}
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
-          className="p-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 outline-none focus:outline-none focus:border-[var(--primary, #112b4f)] focus:ring-2 focus:ring-[var(--primary, #112b4f)]/20 cursor-pointer"
+          className="p-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 outline-none focus:outline-none focus:border-[var(--primary,#112b4f)] focus:ring-2 focus:ring-[var(--primary,#112b4f)]/20 cursor-pointer"
         >
           {mobileOpen ? (
             <FiX className="w-4 h-4" />
