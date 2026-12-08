@@ -3,8 +3,6 @@ import { z } from "zod";
 import { db } from "@/prisma/db";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
-import { resolvePublicTenantFromRequest } from "@/lib/tenant";
-import { isModuleAllowedForType } from "@/lib/institution-capabilities";
 import { requirePublicTenant } from "@/lib/guards";
 
 const tcVerifyBodySchema = z
@@ -17,6 +15,14 @@ const tcVerifyBodySchema = z
       .max(80),
   })
   .strict();
+
+/**
+ * Escapes PostgreSQL LIKE/ILIKE wildcard metacharacters (\, %, _)
+ * so user input matches literally while remaining case-insensitive.
+ */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 function maskStudentName(fullName: string): string {
   return fullName
@@ -42,7 +48,10 @@ export async function POST(req: Request) {
       { error: "Too many verification attempts. Please try again later." },
       {
         status: 429,
-        headers: { "Retry-After": String(rate.retryAfterSec) },
+        headers: {
+          "Retry-After": String(rate.retryAfterSec),
+          "Cache-Control": "no-store",
+        },
       },
     );
   }
@@ -65,27 +74,11 @@ export async function POST(req: Request) {
     );
   }
 
-  const { tcNumber, admissionNo } = parsed.data;
   const tenant = await requirePublicTenant(req, { module: "tcVerification" });
   if (!tenant.ok) return tenant.response;
-  const { school } = tenant;
 
-  if (!school) {
-    return NextResponse.json(
-      { error: "Institution not found or inactive" },
-      { status: 404 },
-    );
-  }
-
-  if (
-    !isModuleAllowedForType(school.schoolType, "tcVerification") ||
-    !school.enabledModules?.tcVerification
-  ) {
-    return NextResponse.json(
-      { error: "TC verification is currently unavailable for this school" },
-      { status: 403 },
-    );
-  }
+  const safeTcNumber = escapeLikePattern(parsed.data.tcNumber);
+  const safeAdmissionNo = escapeLikePattern(parsed.data.admissionNo);
 
   const record = await db.orm.public.TcRecords.select(
     "tcNumber",
@@ -96,10 +89,10 @@ export async function POST(req: Request) {
   )
     .where((t) =>
       and(
-        t.schoolId.eq(school.id),
+        t.schoolId.eq(tenant.school.id),
         t.isVerified.eq(true),
-        t.tcNumber.ilike(tcNumber),
-        t.admissionNo.ilike(admissionNo),
+        t.tcNumber.ilike(safeTcNumber),
+        t.admissionNo.ilike(safeAdmissionNo),
       ),
     )
     .first();
@@ -110,17 +103,20 @@ export async function POST(req: Request) {
         error:
           "No matching verified Transfer Certificate found for the provided details.",
       },
-      { status: 404 },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  return NextResponse.json({
-    record: {
-      tcNumber: record.tcNumber,
-      studentName: maskStudentName(record.studentName),
-      classLastStudied: record.classLastStudied,
-      issueDate: record.issueDate,
-      isVerified: record.isVerified,
+  return NextResponse.json(
+    {
+      record: {
+        tcNumber: record.tcNumber,
+        studentName: maskStudentName(record.studentName),
+        classLastStudied: record.classLastStudied,
+        issueDate: record.issueDate,
+        isVerified: record.isVerified,
+      },
     },
-  });
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
