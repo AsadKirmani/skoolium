@@ -1,14 +1,27 @@
 import { redirect } from "next/navigation";
+import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { LoginForm } from "@/components/auth/login-form";
+
+export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   const session = await getSession();
 
   if (session) {
-    redirect(
-      session.role === "super_admin" ? "/super-admin" : "/admin",
-    );
+    if (session.role === "super_admin") {
+      if (session.schoolId === null) {
+        redirect("/super-admin");
+      }
+    } else if (session.schoolId) {
+      const school = await db.orm.public.Schools.select("id", "isActive")
+        .where({ id: session.schoolId })
+        .first();
+
+      if (school?.isActive) {
+        redirect("/admin");
+      }
+    }
   }
 
   return <LoginForm />;
