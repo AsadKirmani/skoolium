@@ -3,9 +3,17 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens";
-import { getDefaultEnabledModules, sanitizeEnabledModules } from "@/lib/institution-capabilities";
-import { getSession } from "@/lib/auth";
+import {
+  getDefaultEnabledModules,
+  sanitizeEnabledModules,
+} from "@/lib/institution-capabilities";
 import { requireAdmin } from "@/lib/guards";
+
+const ROOT_HOST = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000")
+  .toLowerCase()
+  .trim()
+  .replace(/:\d+$/, "")
+  .replace(/^www\./, "");
 
 const RESERVED_SLUGS = new Set([
   "admin",
@@ -41,6 +49,10 @@ const createSchoolSchema = z
         /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/,
         "Invalid custom domain format",
       )
+      .refine(
+        (d) => d !== ROOT_HOST && !d.endsWith(`.${ROOT_HOST}`),
+        "Cannot use platform root domain as a custom domain",
+      )
       .optional()
       .or(z.literal(""))
       .nullable()
@@ -61,7 +73,8 @@ const createSchoolSchema = z
     adminPassword: z
       .string()
       .min(10, "Admin password must be at least 10 characters")
-      .max(128),
+      .max(128)
+      .refine((p) => p.trim().length >= 8, "Password cannot be only spaces"),
     schoolType: z.enum(["preschool", "k12", "college"]).default("k12"),
   })
   .strict();
@@ -134,22 +147,32 @@ function buildInitialTheme(schoolType: SchoolType): TenantThemeConfig {
 
 export async function GET() {
   const auth = await requireAdmin({
-      roles: ["super_admin"],
-    });
-    if (!auth.ok) return auth.response;
+    roles: ["super_admin"],
+  });
+  if (!auth.ok) return auth.response;
 
-  const allSchools = await db.orm.public.Schools.orderBy((s) =>
-    s.createdAt.desc(),
-  ).all();
+  const allSchools = await db.orm.public.Schools.select(
+    "id",
+    "name",
+    "slug",
+    "customDomain",
+    "schoolType",
+    "isActive",
+    "phone",
+    "email",
+    "createdAt",
+  )
+    .orderBy((s) => s.createdAt.desc())
+    .all();
 
   return NextResponse.json({ schools: allSchools });
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-      roles: ["super_admin"],
-    });
-    if (!auth.ok) return auth.response;
+    roles: ["super_admin"],
+  });
+  if (!auth.ok) return auth.response;
 
   const parsed = createSchoolSchema.safeParse(
     await req.json().catch(() => null),
@@ -200,7 +223,20 @@ export async function POST(req: Request) {
       return school;
     });
 
-    return NextResponse.json({ school: createdSchool }, { status: 201 });
+    return NextResponse.json(
+      {
+        school: {
+          id: createdSchool.id,
+          name: createdSchool.name,
+          slug: createdSchool.slug,
+          customDomain: createdSchool.customDomain,
+          schoolType: createdSchool.schoolType,
+          isActive: createdSchool.isActive,
+          createdAt: createdSchool.createdAt,
+        },
+      },
+      { status: 201 },
+    );
   } catch (err: unknown) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
@@ -219,9 +255,9 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-      roles: ["super_admin"],
-    });
-    if (!auth.ok) return auth.response;
+    roles: ["super_admin"],
+  });
+  if (!auth.ok) return auth.response;
 
   const parsed = updateSchoolAdminSchema.safeParse(
     await req.json().catch(() => null),
@@ -239,6 +275,7 @@ export async function PATCH(req: Request) {
     "id",
     "schoolType",
     "enabledModules",
+    "themeConfig",
   )
     .where({ id })
     .first();
@@ -251,6 +288,7 @@ export async function PATCH(req: Request) {
     isActive?: boolean;
     schoolType?: SchoolType;
     enabledModules?: ReturnType<typeof sanitizeEnabledModules>;
+    themeConfig?: TenantThemeConfig;
   } = {};
 
   if (isActive !== undefined) {
@@ -259,14 +297,33 @@ export async function PATCH(req: Request) {
 
   if (schoolType !== undefined && schoolType !== existing.schoolType) {
     updates.schoolType = schoolType;
-    // Preserve existing institutionContent; only sanitize optional module flags
+    // Preserve existing institutionContent; sanitize module flags and sync themeConfig.school_type
     updates.enabledModules = sanitizeEnabledModules(
       schoolType,
       (existing.enabledModules ?? {}) as Record<string, boolean>,
     );
+    const prevTheme = existing.themeConfig as TenantThemeConfig | null;
+    if (prevTheme && typeof prevTheme === "object" && prevTheme.tokens) {
+      updates.themeConfig = {
+        ...prevTheme,
+        school_type: schoolType,
+      };
+    }
   }
 
   const updated = await db.orm.public.Schools.where({ id }).update(updates);
 
-  return NextResponse.json({ school: updated });
+  return NextResponse.json({
+    school: updated
+      ? {
+          id: updated.id,
+          name: updated.name,
+          slug: updated.slug,
+          customDomain: updated.customDomain,
+          schoolType: updated.schoolType,
+          isActive: updated.isActive,
+          createdAt: updated.createdAt,
+        }
+      : null,
+  });
 }
