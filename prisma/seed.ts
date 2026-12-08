@@ -16,22 +16,24 @@ const DEFAULT_STAGES = [
 ];
 
 async function seed() {
-  const bootstrapPassword = process.env.SEED_ADMIN_PASSWORD;
-  if (!bootstrapPassword) {
-    throw new Error("SEED_ADMIN_PASSWORD must be set.");
+  const bootstrapPassword = process.env.SEED_ADMIN_PASSWORD?.trim();
+  if (!bootstrapPassword || bootstrapPassword.length < 10) {
+    throw new Error(
+      "SEED_ADMIN_PASSWORD must be set and at least 10 characters long.",
+    );
   }
   const passwordHash = await bcrypt.hash(bootstrapPassword, 12);
 
-  // 0. Clean all existing data (Schools cascade-deletes all tenant tables)
+  // 0. Clean all existing data (Users first, then Schools to avoid FK issues)
   console.log("Cleaning existing database records...");
-  const existingSchools = await db.orm.public.Schools.select("id").all();
-  for (const s of existingSchools) {
-    await db.orm.public.Schools.where({ id: s.id }).delete();
-  }
-
   const existingUsers = await db.orm.public.Users.select("id").all();
   for (const u of existingUsers) {
     await db.orm.public.Users.where({ id: u.id }).delete();
+  }
+
+  const existingSchools = await db.orm.public.Schools.select("id").all();
+  for (const s of existingSchools) {
+    await db.orm.public.Schools.where({ id: s.id }).delete();
   }
 
   // 1. Platform Super Admin
@@ -54,7 +56,8 @@ async function seed() {
     email: "info@greenvalley.in",
     whatsapp: "919876543210",
     address: "Civil Lines, Lucknow, UP",
-    announcementText: "Admissions Open for Session 2026–27 — Nursery to Class XI",
+    announcementText:
+      "Admissions Open for Session 2026–27 — Nursery to Class XI",
     timings: {
       summer: "7:20 AM – 1:30 PM",
       winter: "8:20 AM – 2:30 PM",
@@ -73,11 +76,10 @@ async function seed() {
       },
     },
     enabledModules: {
-      marquee: true,
       achievements: true,
       mandatoryDisclosure: true,
       tcVerification: true,
-      videoGallery: true,
+      videoGallery: false,
       admissionCrm: true,
       programs: true,
       faculty: true,
@@ -114,12 +116,28 @@ async function seed() {
           { year: "2026", registered: 152, passed: 152, passPercentage: "100%" },
         ],
         classXIIResults: [
-          { year: "2025", registered: 120, passed: 119, passPercentage: "99.1%" },
+          {
+            year: "2025",
+            registered: 120,
+            passed: 119,
+            passPercentage: "99.1%",
+          },
           { year: "2026", registered: 130, passed: 130, passPercentage: "100%" },
         ],
       },
     },
     institutionContent: {
+      about: {
+        history:
+          "Founded in 1998, Green Valley Public School has nurtured over 4,500 CBSE scholars with strong academic discipline, values, and leadership.",
+        vision:
+          "To empower every learner with curiosity, integrity, and future-ready skills.",
+        mission:
+          "Deliver joyful, competency-based education in a safe and inclusive campus environment.",
+        principalName: "Dr. Arvind Kumar Sharma",
+        principalMessage:
+          "At Green Valley, we partner closely with parents to help every child discover their academic and creative strengths.",
+      },
       k12: {
         boardName: "CBSE, New Delhi",
         affiliationNumber: "2130456",
@@ -145,30 +163,34 @@ async function seed() {
         facilities: [
           {
             name: "Atal Tinkering & Robotics Lab",
-            description: "3D printers, Arduino kits, and mentored STEM innovation projects.",
+            description:
+              "3D printers, Arduino kits, and mentored STEM innovation projects.",
           },
           {
             name: "Central Library & Reading Hall",
-            description: "18,000+ books, digital journals, and quiet study zones.",
+            description:
+              "18,000+ books, digital journals, and quiet study zones.",
           },
         ],
         clubsAndHouses: [
           {
             name: "Tagore House",
             type: "house",
-            description: "Inter-house sports, debate, and cultural championship house.",
+            description:
+              "Inter-house sports, debate, and cultural championship house.",
           },
           {
             name: "Eco & Sustainability Club",
             type: "club",
-            description: "Student-led plantation drives and zero-waste campus initiatives.",
+            description:
+              "Student-led plantation drives and zero-waste campus initiatives.",
           },
         ],
       },
     },
   });
 
-  await db.orm.public.Users.create({
+  const k12Admin = await db.orm.public.Users.create({
     schoolId: k12School.id,
     name: "Green Valley Admin",
     email: "admin@greenvalley.in",
@@ -176,11 +198,28 @@ async function seed() {
     role: "school_admin",
   });
 
+  await db.orm.public.Users.createAll([
+    {
+      schoolId: k12School.id,
+      name: "Green Valley CMS Manager",
+      email: "cms@greenvalley.in",
+      passwordHash,
+      role: "cms_manager",
+    },
+    {
+      schoolId: k12School.id,
+      name: "Green Valley CRM Counsellor",
+      email: "crm@greenvalley.in",
+      passwordHash,
+      role: "crm_manager",
+    },
+  ]);
+
   const k12Stages = await db.orm.public.CrmStages.createAll(
-    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: k12School.id }))
+    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: k12School.id })),
   );
 
-  await db.orm.public.AdmissionEnquiries.createAll([
+  const k12Leads = await db.orm.public.AdmissionEnquiries.createAll([
     {
       schoolId: k12School.id,
       stageId: k12Stages[0]?.id ?? null,
@@ -190,18 +229,31 @@ async function seed() {
       classApplyingFor: "Class VI",
       source: "website",
       notes: "Requested bus route details for Aliganj.",
+      metadata: { previousSchool: "City Montessori School" },
     },
     {
       schoolId: k12School.id,
       stageId: k12Stages[1]?.id ?? null,
+      assignedTo: k12Admin.id,
       studentName: "Ananya Singh",
       parentName: "Sunita Singh",
       phone: "9876500022",
       classApplyingFor: "Class XI — Science",
       source: "walk_in",
       notes: "Scored 94% in Class X pre-boards.",
+      metadata: { previousSchool: "Loreto Convent" },
     },
   ]);
+
+  await db.orm.public.EnquiryLogs.createAll(
+    k12Leads.map((lead) => ({
+      schoolId: k12School.id,
+      enquiryId: lead.id,
+      userId: k12Admin.id,
+      action: "created",
+      remark: `Enquiry created via ${lead.source}`,
+    })),
+  );
 
   await db.orm.public.Notices.createAll([
     {
@@ -226,14 +278,18 @@ async function seed() {
       title: "Annual Science & Robotics Exhibition 2026",
       category: "Academics",
       eventDate: "18 Nov 2026",
-      imageUrl: "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=900",
+      imageUrl:
+        "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=900",
+      isPublished: true,
     },
     {
       schoolId: k12School.id,
       title: "Inter-House Annual Sports Meet",
       category: "Sports",
       eventDate: "25 Nov 2026",
-      imageUrl: "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=900",
+      imageUrl:
+        "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=900",
+      isPublished: true,
     },
   ]);
 
@@ -245,7 +301,8 @@ async function seed() {
       studentName: "Riya Srivastava",
       scoreOrTitle: "98.6% (Science)",
       rankBadge: "1st in District",
-      imageUrl: "https://images.unsplash.com/photo-1544717305-2782549b5136?w=600",
+      imageUrl:
+        "https://images.unsplash.com/photo-1544717305-2782549b5136?w=600",
       displayOrder: 1,
     },
     {
@@ -255,7 +312,8 @@ async function seed() {
       studentName: "Kabir Tiwari",
       scoreOrTitle: "99.0% Aggregate",
       rankBadge: "School Topper",
-      imageUrl: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=600",
+      imageUrl:
+        "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=600",
       displayOrder: 2,
     },
   ]);
@@ -313,7 +371,8 @@ async function seed() {
       durationOrAge: "5 Years",
       feeSummary: "₹3,800 / month",
       intake: "35 per section",
-      description: "Foundational literacy, numeracy, environmental studies, and activity labs.",
+      description:
+        "Foundational literacy, numeracy, environmental studies, and activity labs.",
       displayOrder: 1,
       isPublished: true,
     },
@@ -325,7 +384,8 @@ async function seed() {
       durationOrAge: "2 Years",
       feeSummary: "₹5,400 / month",
       intake: "40 per stream",
-      description: "Physics, Chemistry, Mathematics/Biology with integrated lab practicals.",
+      description:
+        "Physics, Chemistry, Mathematics/Biology with integrated lab practicals.",
       syllabusUrl: "https://example.com/xi-science-syllabus.pdf",
       displayOrder: 2,
       isPublished: true,
@@ -368,7 +428,8 @@ async function seed() {
     email: "hello@littlebuds.in",
     whatsapp: "919811122233",
     address: "Gomti Nagar, Lucknow, UP",
-    announcementText: "Playgroup, Nursery & Daycare Admissions Open for 2026–27",
+    announcementText:
+      "Playgroup, Nursery & Daycare Admissions Open for 2026–27",
     timings: {
       summer: "8:30 AM – 12:00 PM",
       winter: "9:00 AM – 12:30 PM",
@@ -387,7 +448,6 @@ async function seed() {
       },
     },
     enabledModules: {
-      marquee: true,
       achievements: false,
       mandatoryDisclosure: false,
       tcVerification: false,
@@ -398,6 +458,17 @@ async function seed() {
       campusLife: true,
     },
     institutionContent: {
+      about: {
+        history:
+          "Established in 2016 in Gomti Nagar, Little Buds Preschool gives toddlers a warm, playful first step outside home.",
+        vision:
+          "To make early childhood joyful, safe, and filled with hands-on discovery.",
+        mission:
+          "Nurture social confidence, language readiness, and curiosity through Montessori-inspired play.",
+        principalName: "Ms. Ritu Mehra",
+        principalMessage:
+          "Every child learns best when they feel loved, heard, and free to explore at their own pace.",
+      },
       preschool: {
         curriculumApproach:
           "Montessori-inspired play-based learning focused on sensory play, storytelling, motor skills, and joyful curiosity.",
@@ -434,7 +505,7 @@ async function seed() {
     },
   });
 
-  await db.orm.public.Users.create({
+  const preAdmin = await db.orm.public.Users.create({
     schoolId: preSchool.id,
     name: "Little Buds Admin",
     email: "admin@littlebuds.in",
@@ -443,10 +514,10 @@ async function seed() {
   });
 
   const preStages = await db.orm.public.CrmStages.createAll(
-    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: preSchool.id }))
+    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: preSchool.id })),
   );
 
-  await db.orm.public.AdmissionEnquiries.createAll([
+  const preLeads = await db.orm.public.AdmissionEnquiries.createAll([
     {
       schoolId: preSchool.id,
       stageId: preStages[0]?.id ?? null,
@@ -456,18 +527,31 @@ async function seed() {
       classApplyingFor: "Playgroup",
       source: "website",
       notes: "Interested in half-day daycare as well.",
+      metadata: { childDob: "2024-06-15", trialClassRequested: true },
     },
     {
       schoolId: preSchool.id,
       stageId: preStages[2]?.id ?? null,
+      assignedTo: preAdmin.id,
       studentName: "Myra Khan",
       parentName: "Imran Khan",
       phone: "9811100055",
       classApplyingFor: "Nursery",
       source: "referral",
       notes: "Campus visit scheduled for Saturday 11 AM.",
+      metadata: { childDob: "2023-09-10", trialClassRequested: false },
     },
   ]);
+
+  await db.orm.public.EnquiryLogs.createAll(
+    preLeads.map((lead) => ({
+      schoolId: preSchool.id,
+      enquiryId: lead.id,
+      userId: preAdmin.id,
+      action: "created",
+      remark: `Enquiry created via ${lead.source}`,
+    })),
+  );
 
   await db.orm.public.Notices.createAll([
     {
@@ -492,14 +576,18 @@ async function seed() {
       title: "Sensory Art & Clay Modelling Morning",
       category: "Activities",
       eventDate: "20 Nov 2026",
-      imageUrl: "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?w=900",
+      imageUrl:
+        "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?w=900",
+      isPublished: true,
     },
     {
       schoolId: preSchool.id,
       title: "Outdoor Garden Playtime",
       category: "Campus",
       eventDate: "28 Nov 2026",
-      imageUrl: "https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=900",
+      imageUrl:
+        "https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=900",
+      isPublished: true,
     },
   ]);
 
@@ -512,7 +600,8 @@ async function seed() {
       durationOrAge: "9:00 AM – 11:30 AM",
       feeSummary: "₹3,200 / month",
       intake: "16 children per batch",
-      description: "Gentle transition from home with music, rhythm, and sensory discovery.",
+      description:
+        "Gentle transition from home with music, rhythm, and sensory discovery.",
       displayOrder: 1,
       isPublished: true,
     },
@@ -524,7 +613,8 @@ async function seed() {
       durationOrAge: "9:00 AM – 12:00 PM",
       feeSummary: "₹3,600 / month",
       intake: "18 children per batch",
-      description: "Phonics readiness, storytelling, number play, and social confidence.",
+      description:
+        "Phonics readiness, storytelling, number play, and social confidence.",
       displayOrder: 2,
       isPublished: true,
     },
@@ -566,7 +656,8 @@ async function seed() {
     email: "admissions@apexcollege.edu.in",
     whatsapp: "919822233344",
     address: "Sitapur Road, Lucknow, UP",
-    announcementText: "B.Tech, BCA & MBA Admissions Open for 2026–27 — Merit Scholarships Available",
+    announcementText:
+      "B.Tech, BCA & MBA Admissions Open for 2026–27 — Merit Scholarships Available",
     timings: {
       summer: "9:00 AM – 4:30 PM",
       winter: "9:30 AM – 5:00 PM",
@@ -585,7 +676,6 @@ async function seed() {
       },
     },
     enabledModules: {
-      marquee: true,
       achievements: true,
       mandatoryDisclosure: false,
       tcVerification: false,
@@ -596,13 +686,25 @@ async function seed() {
       campusLife: true,
     },
     institutionContent: {
+      about: {
+        history:
+          "Founded in 2008, Apex Institute of Technology & Management is a NAAC A+ accredited institution producing industry-ready engineers and management leaders.",
+        vision:
+          "To be a premier hub of applied research, innovation, and industry-aligned higher education.",
+        mission:
+          "Bridge academia and industry through hands-on labs, live internships, and ethical leadership.",
+        principalName: "Prof. (Dr.) Rajeev Rastogi",
+        principalMessage:
+          "We prepare graduates not just for their first campus placement, but for lifelong innovation and leadership.",
+      },
       college: {
         affiliationDetails:
           "Affiliated to Dr. A.P.J. Abdul Kalam Technical University (AKTU) & Approved by AICTE",
         naacGrade: "A+",
         nirfRank: "Top 150 Band",
         prospectusUrl: "https://example.com/apex-prospectus-2026.pdf",
-        academicCalendarUrl: "https://example.com/apex-academic-calendar-2026.pdf",
+        academicCalendarUrl:
+          "https://example.com/apex-academic-calendar-2026.pdf",
         placementOverview:
           "Dedicated Training & Placement Cell running coding bootcamps, mock interviews, and industry internships from Semester 5.",
         scholarshipInfo:
@@ -613,11 +715,19 @@ async function seed() {
           { label: "Placement Rate", value: "93%" },
           { label: "Recruiting Partners", value: "120+" },
         ],
-        topRecruiters: ["TCS", "Infosys", "Wipro", "Deloitte", "Capgemini", "HCLTech"],
+        topRecruiters: [
+          "TCS",
+          "Infosys",
+          "Wipro",
+          "Deloitte",
+          "Capgemini",
+          "HCLTech",
+        ],
         facilities: [
           {
             name: "AI & Cloud Computing Lab",
-            description: "GPU workstations and cloud sandboxes for final-year research projects.",
+            description:
+              "GPU workstations and cloud sandboxes for final-year research projects.",
           },
           {
             name: "Innovation & Incubation Cell",
@@ -627,33 +737,39 @@ async function seed() {
         researchHighlights: [
           {
             title: "45+ IEEE & Scopus Indexed Publications in 2025–26",
-            summary: "Faculty and UG/PG teams publishing in AI, IoT, and Sustainable Energy.",
+            summary:
+              "Faculty and UG/PG teams publishing in AI, IoT, and Sustainable Energy.",
           },
           {
             title: "DST Funded Smart Agriculture IoT Project",
-            summary: "Collaborative grant of ₹28 Lakhs led by the CSE & ECE departments.",
+            summary:
+              "Collaborative grant of ₹28 Lakhs led by the CSE & ECE departments.",
           },
         ],
         clubsAndSocieties: [
           {
             name: "GDSC & Coding Society",
-            description: "Weekly DSA contests, hackathons, and open-source sprints.",
+            description:
+              "Weekly DSA contests, hackathons, and open-source sprints.",
           },
           {
             name: "E-Cell Apex",
-            description: "Founder talks, pitch competitions, and entrepreneurship workshops.",
+            description:
+              "Founder talks, pitch competitions, and entrepreneurship workshops.",
           },
         ],
         committees: [
           {
             name: "Anti-Ragging Squad & Helpline",
             contactOrUrl: "1800-180-5522 / antiragging@apexcollege.edu.in",
-            description: "Zero-tolerance UGC compliant monitoring across campus and hostels.",
+            description:
+              "Zero-tolerance UGC compliant monitoring across campus and hostels.",
           },
           {
             name: "Internal Complaints & Grievance Cell",
             contactOrUrl: "grievance@apexcollege.edu.in",
-            description: "Confidential online grievance redressal within 7 working days.",
+            description:
+              "Confidential online grievance redressal within 7 working days.",
           },
         ],
         accreditationDocs: [
@@ -670,7 +786,7 @@ async function seed() {
     },
   });
 
-  await db.orm.public.Users.create({
+  const colAdmin = await db.orm.public.Users.create({
     schoolId: college.id,
     name: "Apex College Admin",
     email: "admin@apexcollege.edu.in",
@@ -679,10 +795,10 @@ async function seed() {
   });
 
   const colStages = await db.orm.public.CrmStages.createAll(
-    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: college.id }))
+    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: college.id })),
   );
 
-  await db.orm.public.AdmissionEnquiries.createAll([
+  const colLeads = await db.orm.public.AdmissionEnquiries.createAll([
     {
       schoolId: college.id,
       stageId: colStages[0]?.id ?? null,
@@ -692,18 +808,37 @@ async function seed() {
       classApplyingFor: "B.Tech CSE",
       source: "website",
       notes: "Asked about JEE Main scholarship slab.",
+      metadata: {
+        lastQualification: "10+2 PCM (91.4%)",
+        entranceScore: "JEE Main 94.8 Percentile",
+      },
     },
     {
       schoolId: college.id,
       stageId: colStages[1]?.id ?? null,
+      assignedTo: colAdmin.id,
       studentName: "Priya Pandey",
       parentName: "Dinesh Pandey",
       phone: "9822200088",
       classApplyingFor: "MBA (Finance)",
       source: "call",
       notes: "Requested hostel fee structure.",
+      metadata: {
+        lastQualification: "B.Com (Hons) — 78%",
+        entranceScore: "CUET PG 245",
+      },
     },
   ]);
+
+  await db.orm.public.EnquiryLogs.createAll(
+    colLeads.map((lead) => ({
+      schoolId: college.id,
+      enquiryId: lead.id,
+      userId: colAdmin.id,
+      action: "created",
+      remark: `Enquiry created via ${lead.source}`,
+    })),
+  );
 
   await db.orm.public.Notices.createAll([
     {
@@ -728,14 +863,18 @@ async function seed() {
       title: "Annual Convocation Ceremony 2026",
       category: "Events",
       eventDate: "12 Nov 2026",
-      imageUrl: "https://images.unsplash.com/photo-1523580846011-d3a5bc25702b?w=900",
+      imageUrl:
+        "https://images.unsplash.com/photo-1523580846011-d3a5bc25702b?w=900",
+      isPublished: true,
     },
     {
       schoolId: college.id,
       title: "Apex HackFest 24-Hour Coding Marathon",
       category: "Tech",
       eventDate: "26 Nov 2026",
-      imageUrl: "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=900",
+      imageUrl:
+        "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=900",
+      isPublished: true,
     },
   ]);
 
@@ -747,7 +886,8 @@ async function seed() {
       studentName: "Harshita Rai",
       scoreOrTitle: "9.64 CGPA — B.Tech CSE",
       rankBadge: "Gold Medalist",
-      imageUrl: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600",
+      imageUrl:
+        "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=600",
       displayOrder: 1,
     },
     {
@@ -757,7 +897,8 @@ async function seed() {
       studentName: "Team ByteForge (CSE)",
       scoreOrTitle: "Smart India Hackathon Winner",
       rankBadge: "1st Prize",
-      imageUrl: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=600",
+      imageUrl:
+        "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=600",
       displayOrder: 2,
     },
   ]);
@@ -771,7 +912,8 @@ async function seed() {
       durationOrAge: "4 Years (8 Semesters)",
       feeSummary: "₹1,15,000 / year",
       intake: "180 Seats",
-      description: "Specializations in AI/ML, Cloud Computing, and Full-Stack Engineering.",
+      description:
+        "Specializations in AI/ML, Cloud Computing, and Full-Stack Engineering.",
       syllabusUrl: "https://example.com/btech-cse-syllabus.pdf",
       displayOrder: 1,
       isPublished: true,
@@ -784,7 +926,8 @@ async function seed() {
       durationOrAge: "2 Years (4 Semesters)",
       feeSummary: "₹1,05,000 / year",
       intake: "120 Seats",
-      description: "Case-study pedagogy, summer corporate internships, and analytics electives.",
+      description:
+        "Case-study pedagogy, summer corporate internships, and analytics electives.",
       syllabusUrl: "https://example.com/mba-syllabus.pdf",
       displayOrder: 2,
       isPublished: true,
@@ -817,11 +960,13 @@ async function seed() {
   ]);
 
   console.log("Seed completed cleanly for K-12, Preschool, and College.");
-  console.log("Demo logins (password:", bootstrapPassword, "):");
+  console.log("Demo logins (using SEED_ADMIN_PASSWORD from env):");
   console.log("  Super Admin : superadmin@schoolcms.in");
-  console.log("  K-12 Admin  : admin@greenvalley.in   (greenvalley.localhost:3000)");
-  console.log("  Preschool   : admin@littlebuds.in    (littlebuds.localhost:3000)");
-  console.log("  College     : admin@apexcollege.edu.in / admin@apexcollege.in (apexcollege.localhost:3000)");
+  console.log("  K-12 Admin  : admin@greenvalley.in   (/greenvalley)");
+  console.log("  K-12 CMS    : cms@greenvalley.in     (/greenvalley)");
+  console.log("  K-12 CRM    : crm@greenvalley.in     (/greenvalley)");
+  console.log("  Preschool   : admin@littlebuds.in    (/littlebuds)");
+  console.log("  College     : admin@apexcollege.edu.in (/apexcollege)");
 }
 
 seed()
