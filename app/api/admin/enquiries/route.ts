@@ -3,7 +3,9 @@ import { z } from "zod";
 import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
 import { parseEnquiryMetadata } from "@/lib/validators";
-import { SchoolType } from "@/types/school";
+import type { SchoolType } from "@/types/school";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 const followUpDateSchema = z
   .string()
@@ -20,8 +22,12 @@ const createLeadSchema = z
     phone: z
       .string()
       .trim()
-      .regex(/^[0-9+\-\s]{10,15}$/, "Valid phone number is required"),
-    classApplyingFor: z.string().trim().min(1, "Class is required").max(40),
+      .regex(/^[0-9+\-\s]{10,15}$/, "Valid phone number is required")
+      .refine(
+        (val) => val.replace(/\D/g, "").length >= 10,
+        "Enter at least 10 digits for phone number",
+      ),
+    classApplyingFor: z.string().trim().min(1, "Class is required").max(60),
     source: z
       .enum(["website", "whatsapp", "walk_in", "call", "referral"])
       .default("walk_in"),
@@ -49,11 +55,33 @@ const patchLeadSchema = z
       }),
     remark: z.string().trim().max(300).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      data.stageId !== undefined ||
+      data.assignedTo !== undefined ||
+      data.nextFollowUpAt !== undefined ||
+      Boolean(data.remark),
+    { message: "Provide at least one field to update" },
+  );
+
+function stripEmptyMetadata(
+  raw: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!raw) return {};
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
 
 export async function GET() {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
+
   });
   if (!auth.ok) return auth.response;
 
@@ -75,49 +103,56 @@ export async function GET() {
     ["school_admin", "crm_manager"].includes(u.role),
   );
 
-  return NextResponse.json({
-    leads,
-    stages,
-    staff,
-    schoolType: auth.school?.schoolType ?? "k12",
-    currentUser: {
-      id: auth.session.userId,
-      role: auth.session.role,
+  return NextResponse.json(
+    {
+      leads,
+      stages,
+      staff,
+      schoolType: auth.school?.schoolType ?? "k12",
+      currentUser: {
+        id: auth.session.userId,
+        role: auth.session.role,
+      },
     },
-  });
+    { headers: NO_STORE_HEADERS },
+  );
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
+   
   });
   if (!auth.ok) return auth.response;
 
-  
   const parsed = createLeadSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid lead payload" },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
-  
+
   const schoolId = auth.session.schoolId!;
   const userId = auth.session.userId;
   const data = parsed.data;
   const schoolType = (auth.school?.schoolType ?? "k12") as SchoolType;
-  const metaResult = parseEnquiryMetadata(schoolType, data.metadata);
+
+  const metaResult = parseEnquiryMetadata(
+    schoolType,
+    stripEmptyMetadata(data.metadata),
+  );
   if (!metaResult.success) {
     return NextResponse.json(
       {
         error:
           metaResult.error.issues[0]?.message || "Invalid category details",
       },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  // Verify stageId belongs to this school or fallback to position 1
+  // Verify stageId belongs to this school or fallback to lowest-position stage
   let validStageId: string | null = null;
   if (data.stageId) {
     const st = await db.orm.public.CrmStages.select("id")
@@ -126,13 +161,14 @@ export async function POST(req: Request) {
     if (!st) {
       return NextResponse.json(
         { error: "Invalid pipeline stage" },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
     validStageId = st.id;
   } else {
     const firstStage = await db.orm.public.CrmStages.select("id")
-      .where({ schoolId, position: 1 })
+      .where({ schoolId })
+      .orderBy((s) => s.position.asc())
       .first();
     validStageId = firstStage?.id ?? null;
   }
@@ -147,8 +183,8 @@ export async function POST(req: Request) {
       source: data.source,
       stageId: validStageId,
       nextFollowUpAt: data.nextFollowUpAt,
-      notes: data.notes ?? null,
-      metadata: metaResult.data
+      notes: data.notes?.trim() || null,
+      metadata: metaResult.data,
     });
 
     await tx.orm.public.EnquiryLogs.create({
@@ -162,7 +198,10 @@ export async function POST(req: Request) {
     return lead;
   });
 
-  return NextResponse.json(created, { status: 201 });
+  return NextResponse.json(created, {
+    status: 201,
+    headers: NO_STORE_HEADERS,
+  });
 }
 
 export async function PATCH(req: Request) {
@@ -175,7 +214,7 @@ export async function PATCH(req: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -204,7 +243,7 @@ export async function PATCH(req: Request) {
           error:
             "Assigned staff must be an active admin or CRM manager in this school",
         },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
     assignedStaffName = targetUser.name;
@@ -216,7 +255,10 @@ export async function PATCH(req: Request) {
   }).first();
 
   if (!existing) {
-    return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Enquiry not found" },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
   }
 
   let nextStageName: string | null = null;
@@ -228,7 +270,7 @@ export async function PATCH(req: Request) {
     if (!targetStage) {
       return NextResponse.json(
         { error: "Invalid pipeline stage for this school" },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
     nextStageName = targetStage.name;
@@ -259,8 +301,8 @@ export async function PATCH(req: Request) {
     }
     if (nextFollowUpAt !== undefined) {
       logParts.push(
-        row?.nextFollowUpAt
-          ? `Follow-up set for ${row.nextFollowUpAt.toLocaleDateString("en-GB")}`
+        nextFollowUpAt instanceof Date
+          ? `Follow-up set for ${nextFollowUpAt.toLocaleDateString("en-GB")}`
           : "Follow-up cleared",
       );
     }
@@ -274,6 +316,7 @@ export async function PATCH(req: Request) {
     if (remark) {
       logParts.push(remark);
     }
+
     const stageChanged = Boolean(nextStageName && stageId !== existing.stageId);
     if (logParts.length > 0 && row) {
       await tx.orm.public.EnquiryLogs.create({
@@ -289,5 +332,5 @@ export async function PATCH(req: Request) {
     return row;
   });
 
-  return NextResponse.json(updated);
+  return NextResponse.json(updated, { headers: NO_STORE_HEADERS });
 }
