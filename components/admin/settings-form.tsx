@@ -20,6 +20,7 @@ import { Tabs } from "../ui/tabs";
 interface SchoolSettings {
   name: string;
   slug: string;
+  customDomain?: string | null;
   schoolType: SchoolType;
   phone: string;
   email: string;
@@ -31,6 +32,9 @@ interface SchoolSettings {
   themeConfig: TenantThemeConfig;
   enabledModules: EnabledModules;
 }
+
+const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
+const PROTOCOL = ROOT_DOMAIN.startsWith("localhost") ? "http" : "https";
 
 const DEFAULT_THEME: TenantThemeConfig = {
   school_type: "k12",
@@ -45,22 +49,55 @@ const DEFAULT_THEME: TenantThemeConfig = {
   },
 };
 
+function isSafeGoogleMapPreviewUrl(raw: string): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:") return false;
+    if (
+      parsed.hostname === "www.google.com" &&
+      parsed.pathname.startsWith("/maps/embed")
+    ) {
+      return true;
+    }
+    if (
+      parsed.hostname === "maps.google.com" &&
+      parsed.pathname.startsWith("/maps")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function buildLiveSiteUrl(
+  customDomain: string | null | undefined,
+  slug: string,
+): string {
+  if (customDomain) {
+    const cleanHost = customDomain
+      .replace(/^https?:\/\//i, "")
+      .split("/")[0]
+      .trim();
+    if (cleanHost) return `https://${cleanHost}`;
+  }
+  return `${PROTOCOL}://${ROOT_DOMAIN}/${encodeURIComponent(slug)}`;
+}
+
 function normalizeTheme(
   raw: unknown,
   lockedType: SchoolType = "k12",
 ): TenantThemeConfig {
+  const defaultRadius = lockedType === "preschool" ? "1rem" : "0.375rem";
+
   if (raw && typeof raw === "object") {
     const obj = raw as Record<string, unknown>;
     if (obj.tokens && typeof obj.tokens === "object") {
       const tok = obj.tokens as Record<string, unknown>;
       const primary = typeof tok.primary === "string" ? tok.primary : "#112b4f";
       const accent = typeof tok.accent === "string" ? tok.accent : "#92400e";
-      const schoolType =
-        obj.school_type === "preschool" ||
-        obj.school_type === "k12" ||
-        obj.school_type === "college"
-          ? obj.school_type
-          : "k12";
 
       return {
         school_type: lockedType,
@@ -76,12 +113,7 @@ function normalizeTheme(
             typeof tok.accent_foreground === "string"
               ? tok.accent_foreground
               : getReadableForeground(accent),
-          radius:
-            typeof tok.radius === "string"
-              ? tok.radius
-              : schoolType === "preschool"
-                ? "1rem"
-                : "0.375rem",
+          radius: typeof tok.radius === "string" ? tok.radius : defaultRadius,
           font_heading:
             typeof tok.font_heading === "string"
               ? tok.font_heading
@@ -94,14 +126,14 @@ function normalizeTheme(
       const primary = obj.primary;
       const accent = typeof obj.accent === "string" ? obj.accent : "#92400e";
       return {
-        school_type: "k12",
+        school_type: lockedType,
         preset_id: "custom",
         tokens: {
           primary,
           primary_foreground: getReadableForeground(primary),
           accent,
           accent_foreground: getReadableForeground(accent),
-          radius: "0.375rem",
+          radius: defaultRadius,
           font_heading:
             typeof obj.fontHeading === "string"
               ? obj.fontHeading
@@ -111,7 +143,14 @@ function normalizeTheme(
     }
   }
 
-  return DEFAULT_THEME;
+  return {
+    ...DEFAULT_THEME,
+    school_type: lockedType,
+    tokens: {
+      ...DEFAULT_THEME.tokens,
+      radius: defaultRadius,
+    },
+  };
 }
 
 const OPTIONAL_MODULES_LIST: {
@@ -134,20 +173,33 @@ const OPTIONAL_MODULES_LIST: {
 
 export default function SettingsForm() {
   const [data, setData] = useState<SchoolSettings | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"details" | "look">("details");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("/api/admin/settings")
-      .then((res) => res.json())
+    const controller = new AbortController();
+
+    fetch("/api/admin/settings", {
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(body?.error || "Unable to load school settings.");
+        }
+        return body;
+      })
       .then((res) => {
-        if (res.school) {
+        if (res?.school) {
           const schoolType: SchoolType = res.school.schoolType ?? "k12";
           setData({
             name: res.school.name ?? "",
             slug: res.school.slug ?? "",
+            customDomain: res.school.customDomain ?? null,
             schoolType,
             phone: res.school.phone ?? "",
             email: res.school.email ?? "",
@@ -167,12 +219,20 @@ export default function SettingsForm() {
             },
           });
         }
+      })
+      .catch((err: unknown) => {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        setLoadError(
+          err instanceof Error ? err.message : "Failed to load settings.",
+        );
       });
+
+    return () => controller.abort();
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!data) return;
+    if (!data || saving) return;
 
     setSaving(true);
     setSaved(false);
@@ -198,40 +258,59 @@ export default function SettingsForm() {
       },
     };
 
-    const res = await fetch("/api/admin/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
 
-    const result = await res.json();
-    setSaving(false);
+      const result = await res.json().catch(() => null);
 
-    if (!res.ok) {
-      setError(result.error || "Could not save changes.");
-      return;
+      if (!res.ok) {
+        setError(result?.error || "Could not save changes.");
+        return;
+      }
+
+      if (result?.school) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: result.school.name ?? prev.name,
+                announcementText:
+                  result.school.announcementText ?? prev.announcementText,
+                themeConfig: normalizeTheme(
+                  result.school.themeConfig,
+                  prev.schoolType,
+                ),
+                mapEmbedUrl: result.school.mapEmbedUrl ?? prev.mapEmbedUrl,
+                enabledModules:
+                  result.school.enabledModules ?? prev.enabledModules,
+              }
+            : prev,
+        );
+      }
+
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch {
+      setError("Network error while saving settings. Please try again.");
+    } finally {
+      setSaving(false);
     }
-    if (result.school) {
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              announcementText:
-                result.school.announcementText ?? prev.announcementText,
-              themeConfig: normalizeTheme(
-                result.school.themeConfig,
-                prev.schoolType,
-              ),
-              mapEmbedUrl: result.school.mapEmbedUrl ?? prev.mapEmbedUrl,
-              enabledModules:
-                result.school.enabledModules ?? prev.enabledModules,
-            }
-          : prev,
-      );
-    }
+  }
 
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+  if (loadError) {
+    return (
+      <div
+        style={{ borderRadius: "var(--radius, 0.375rem)" }}
+        className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3 max-w-3xl"
+      >
+        {loadError}
+      </div>
+    );
   }
 
   if (!data) {
@@ -241,6 +320,7 @@ export default function SettingsForm() {
   const optionalModules = OPTIONAL_MODULES_LIST.filter((sec) =>
     isModuleAllowedForType(data.schoolType, sec.key),
   );
+  const liveSiteUrl = buildLiveSiteUrl(data.customDomain, data.slug);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-6xl">
@@ -279,21 +359,33 @@ export default function SettingsForm() {
                   required
                   label="School Name"
                   value={data.name}
-                  onChange={(e) => setData({ ...data, name: e.target.value })}
+                  onChange={(e) =>
+                    setData((prev) =>
+                      prev ? { ...prev, name: e.target.value } : prev,
+                    )
+                  }
                 />
               </div>
 
               <Input
                 label="Phone Number"
                 value={data.phone}
-                onChange={(e) => setData({ ...data, phone: e.target.value })}
+                onChange={(e) =>
+                  setData((prev) =>
+                    prev ? { ...prev, phone: e.target.value } : prev,
+                  )
+                }
                 placeholder="+91 98765 43210"
               />
 
               <Input
                 label="WhatsApp Number"
                 value={data.whatsapp}
-                onChange={(e) => setData({ ...data, whatsapp: e.target.value })}
+                onChange={(e) =>
+                  setData((prev) =>
+                    prev ? { ...prev, whatsapp: e.target.value } : prev,
+                  )
+                }
                 placeholder="919876543210"
               />
 
@@ -302,7 +394,11 @@ export default function SettingsForm() {
                   type="email"
                   label="Email Address"
                   value={data.email}
-                  onChange={(e) => setData({ ...data, email: e.target.value })}
+                  onChange={(e) =>
+                    setData((prev) =>
+                      prev ? { ...prev, email: e.target.value } : prev,
+                    )
+                  }
                   placeholder="office@school.edu.in"
                 />
               </div>
@@ -313,7 +409,9 @@ export default function SettingsForm() {
                   label="School Address"
                   value={data.address}
                   onChange={(e) =>
-                    setData({ ...data, address: e.target.value })
+                    setData((prev) =>
+                      prev ? { ...prev, address: e.target.value } : prev,
+                    )
                   }
                   placeholder="Area, City, State"
                 />
@@ -325,7 +423,9 @@ export default function SettingsForm() {
                 label="Google Map Location (Contact Page & Footer)"
                 value={data.mapEmbedUrl}
                 onChange={(e) =>
-                  setData({ ...data, mapEmbedUrl: e.target.value })
+                  setData((prev) =>
+                    prev ? { ...prev, mapEmbedUrl: e.target.value } : prev,
+                  )
                 }
                 placeholder="Paste Google Maps Share Link or Embed Code (<iframe>)"
               />
@@ -335,18 +435,15 @@ export default function SettingsForm() {
                 <strong>Embed a map</strong> HTML and paste it here.
               </p>
 
-              {(data.mapEmbedUrl.startsWith(
-                "https://www.google.com/maps/embed",
-              ) ||
-                data.mapEmbedUrl.startsWith(
-                  "https://maps.google.com/maps?",
-                )) && (
+              {isSafeGoogleMapPreviewUrl(data.mapEmbedUrl) && (
                 <div className="h-44 rounded-lg overflow-hidden border border-slate-200">
                   <iframe
                     src={data.mapEmbedUrl}
                     title="Map Preview"
                     className="w-full h-full border-0"
                     loading="lazy"
+                    sandbox="allow-scripts allow-same-origin"
+                    referrerPolicy="no-referrer-when-downgrade"
                   />
                 </div>
               )}
@@ -367,7 +464,11 @@ export default function SettingsForm() {
                 label="Announcement Bar"
                 value={data.announcementText}
                 onChange={(e) =>
-                  setData({ ...data, announcementText: e.target.value })
+                  setData((prev) =>
+                    prev
+                      ? { ...prev, announcementText: e.target.value }
+                      : prev,
+                  )
                 }
                 placeholder="Admissions Open for New Session"
               />
@@ -376,15 +477,19 @@ export default function SettingsForm() {
               </p>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-3 gap-4">
               <Input
                 label="Summer Timing"
                 value={data.timings.summer ?? ""}
                 onChange={(e) =>
-                  setData({
-                    ...data,
-                    timings: { ...data.timings, summer: e.target.value },
-                  })
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          timings: { ...prev.timings, summer: e.target.value },
+                        }
+                      : prev,
+                  )
                 }
                 placeholder="7:30 AM – 1:30 PM"
               />
@@ -393,12 +498,32 @@ export default function SettingsForm() {
                 label="Winter Timing"
                 value={data.timings.winter ?? ""}
                 onChange={(e) =>
-                  setData({
-                    ...data,
-                    timings: { ...data.timings, winter: e.target.value },
-                  })
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          timings: { ...prev.timings, winter: e.target.value },
+                        }
+                      : prev,
+                  )
                 }
                 placeholder="8:30 AM – 2:30 PM"
+              />
+
+              <Input
+                label="Office Timing"
+                value={data.timings.office ?? ""}
+                onChange={(e) =>
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          timings: { ...prev.timings, office: e.target.value },
+                        }
+                      : prev,
+                  )
+                }
+                placeholder="9:00 AM – 4:00 PM"
               />
             </div>
           </section>
@@ -427,13 +552,17 @@ export default function SettingsForm() {
                   <Checkbox
                     checked={Boolean(data.enabledModules[sec.key])}
                     onChange={(checked) =>
-                      setData({
-                        ...data,
-                        enabledModules: {
-                          ...data.enabledModules,
-                          [sec.key]: checked,
-                        },
-                      })
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              enabledModules: {
+                                ...prev.enabledModules,
+                                [sec.key]: checked,
+                              },
+                            }
+                          : prev,
+                      )
                     }
                     label={sec.title}
                     description={sec.subtitle}
@@ -448,7 +577,11 @@ export default function SettingsForm() {
           schoolType={data.schoolType}
           value={data.themeConfig}
           schoolName={data.name}
-          onChange={(nextTheme) => setData({ ...data, themeConfig: nextTheme })}
+          onChange={(nextTheme) =>
+            setData((prev) =>
+              prev ? { ...prev, themeConfig: nextTheme } : prev,
+            )
+          }
         />
       )}
 
@@ -463,9 +596,9 @@ export default function SettingsForm() {
         </Button>
 
         <a
-          href={`http://${data.slug}.${process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000"}`}
+          href={liveSiteUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
         >
           <span>View School Website</span>
