@@ -7,19 +7,42 @@ import type {
   TenantThemeConfig,
   SchoolTimings,
   MandatoryDisclosureInfo,
-  InstitutionContent
+  InstitutionContent,
 } from "@/types/school";
 import type { SchoolType } from "@/lib/theme-tokens";
-import { isModuleAllowedForType } from "@/lib/institution-capabilities";
+import {
+  isModuleAllowedForType,
+  sanitizeEnabledModules,
+} from "@/lib/institution-capabilities";
 
 const ROOT_DOMAIN = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000")
   .toLowerCase()
   .trim();
 
+const RESERVED_SLUGS = new Set([
+  "admin",
+  "super-admin",
+  "api",
+  "login",
+  "logout",
+  "auth",
+  "static",
+  "public",
+  "assets",
+  "www",
+]);
+
 export type SchoolModuleKey = keyof EnabledModules;
 
 export function normalizeDomainInput(rawDomain: string): string | null {
-  const cleaned = decodeURIComponent(rawDomain || "")
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawDomain || "");
+  } catch {
+    return null;
+  }
+
+  const cleaned = decoded
     .toLowerCase()
     .trim()
     .replace(/:\d+$/, "")
@@ -36,17 +59,16 @@ export function normalizeDomainInput(rawDomain: string): string | null {
 
   if (cleaned.endsWith(`.${rootHost}`)) {
     const slugPart = cleaned.slice(0, -(rootHost.length + 1));
-    // Reject nested/reserved platform hosts
-    if (
-      !slugPart ||
-      slugPart.includes(".") ||
-      slugPart === "admin" ||
-      slugPart === "super-admin" ||
-      slugPart === "api"
-    ) {
+    // Reject nested or reserved platform hosts
+    if (!slugPart || slugPart.includes(".") || RESERVED_SLUGS.has(slugPart)) {
       return null;
     }
     return slugPart;
+  }
+
+  // Reject bare reserved platform words (e.g. from root-domain path fallback)
+  if (!cleaned.includes(".") && RESERVED_SLUGS.has(cleaned)) {
+    return null;
   }
 
   return cleaned;
@@ -60,19 +82,44 @@ export const getSchoolByDomain = cache(async (rawDomain: string) => {
   const normalized = normalizeDomainInput(rawDomain);
   if (!normalized) return null;
 
-  const school = await db.orm.public.Schools.where((s) =>
-    and(
-      s.isActive.eq(true),
-      or(s.slug.eq(normalized), s.customDomain.eq(normalized)),
-    ),
-  ).first();
+  const school = await db.orm.public.Schools.select(
+    "id",
+    "name",
+    "slug",
+    "customDomain",
+    "logoUrl",
+    "phone",
+    "email",
+    "whatsapp",
+    "address",
+    "announcementText",
+    "timings",
+    "themeConfig",
+    "enabledModules",
+    "isActive",
+    "disclosureInfo",
+    "schoolType",
+    "institutionContent",
+  )
+    .where((s) =>
+      and(
+        s.isActive.eq(true),
+        or(s.slug.eq(normalized), s.customDomain.eq(normalized)),
+      ),
+    )
+    .first();
 
   if (!school) return null;
 
+  const schoolType = school.schoolType as SchoolType;
+
   return {
     ...school,
-    schoolType: school.schoolType as SchoolType,
-    enabledModules: school.enabledModules as EnabledModules,
+    schoolType,
+    enabledModules: sanitizeEnabledModules(
+      schoolType,
+      (school.enabledModules ?? {}) as Partial<EnabledModules>,
+    ),
     themeConfig: school.themeConfig as TenantThemeConfig,
     timings: (school.timings ?? {}) as SchoolTimings,
     disclosureInfo: (school.disclosureInfo ?? {}) as MandatoryDisclosureInfo,
@@ -82,7 +129,7 @@ export const getSchoolByDomain = cache(async (rawDomain: string) => {
 
 export async function requireTenantPage(
   rawDomain: string,
-  requiredModule?: SchoolModuleKey
+  requiredModule?: SchoolModuleKey,
 ) {
   const school = await getSchoolByDomain(rawDomain);
   if (!school) {
@@ -124,14 +171,17 @@ export async function resolvePublicTenantFromRequest(req: Request) {
     return getSchoolByDomain(rawHost);
   }
 
-  // 2. Root domain path-based demo fallback (e.g. localhost:3000/greenvalley/admission)
+  // 2. Root domain path-based fallback (e.g. localhost:3000/greenvalley/admission)
   // Only trust same-origin Referer path segment, never body.schoolId
   const referer = req.headers.get("referer");
   if (!referer) return null;
 
   try {
     const refUrl = new URL(referer);
-    const refHost = refUrl.host.toLowerCase().replace(/:\d+$/, "").replace(/^www\./, "");
+    const refHost = refUrl.host
+      .toLowerCase()
+      .replace(/:\d+$/, "")
+      .replace(/^www\./, "");
     if (refHost !== rootWithoutPort) return null;
 
     const firstSegment = refUrl.pathname.split("/").filter(Boolean)[0];
