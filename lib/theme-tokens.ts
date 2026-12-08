@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export type SchoolType = "preschool" | "k12" | "college";
 
 export type ThemeTokens = {
@@ -7,13 +9,13 @@ export type ThemeTokens = {
   accent_foreground: string;
   radius: string;
   font_heading: string;
-}
+};
 
 export type TenantThemeConfig = {
   school_type: SchoolType;
   preset_id: string;
   tokens: ThemeTokens;
-}
+};
 
 export interface ThemePreset {
   id: string;
@@ -21,6 +23,10 @@ export interface ThemePreset {
   school_type: SchoolType;
   tokens: ThemeTokens;
 }
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const CSS_LENGTH_RE = /^\d+(\.\d+)?(rem|px|em)$/;
+const FONT_NAME_RE = /^[a-zA-Z0-9\s-]+$/;
 
 function normalizeHex(hex: string): string {
   const clean = hex.trim().replace(/^#/, "");
@@ -38,6 +44,26 @@ function normalizeHex(hex: string): string {
     return "#" + clean.toLowerCase();
   }
   return "#112b4f";
+}
+
+function sanitizeColor(value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeRadius(value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const trimmed = value.trim();
+  return CSS_LENGTH_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeFont(value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const trimmed = value.trim();
+  return trimmed.length <= 60 && FONT_NAME_RE.test(trimmed)
+    ? trimmed
+    : fallback;
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -118,8 +144,8 @@ export const THEME_PRESETS: ThemePreset[] = [
     label: "Sunny Play",
     school_type: "preschool",
     tokens: {
-      primary: "#D97706", // WCAG AA >= 4.5 on white; darkened from #F59E0B or use auto-fix
-      primary_foreground: "#0F172A",
+      primary: "#B45309", // 5.02:1 contrast on white (WCAG AA)
+      primary_foreground: "#FFFFFF",
       accent: "#0284C7",
       accent_foreground: "#FFFFFF",
       radius: "1rem",
@@ -133,7 +159,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     tokens: {
       primary: "#15803D",
       primary_foreground: "#FFFFFF",
-      accent: "#EA580C",
+      accent: "#C2410C",
       accent_foreground: "#FFFFFF",
       radius: "1rem",
       font_heading: "Fredoka",
@@ -178,17 +204,36 @@ export const THEME_PRESETS: ThemePreset[] = [
       font_heading: "Inter",
     },
   },
+  {
+    id: "academic_emerald",
+    label: "Academic Emerald",
+    school_type: "college",
+    tokens: {
+      primary: "#065F46",
+      primary_foreground: "#FFFFFF",
+      accent: "#1D4ED8",
+      accent_foreground: "#FFFFFF",
+      radius: "0.375rem",
+      font_heading: "Inter",
+    },
+  },
 ];
 
 export function buildCssVariables(
-  tokens?: Partial<ThemeTokens> | null
-): React.CSSProperties {
+  tokens?: Partial<ThemeTokens> | null,
+): CSSProperties {
   return {
-    "--primary": tokens?.primary || "#112b4f",
-    "--primary-foreground": tokens?.primary_foreground || "#FFFFFF",
-    "--accent": tokens?.accent || "#8a5300",
-    "--accent-foreground": tokens?.accent_foreground || "#FFFFFF",
-    "--radius": tokens?.radius || "0.375rem",
-    "--font-heading": tokens?.font_heading || "Merriweather",
-  } as React.CSSProperties;
+    "--primary": sanitizeColor(tokens?.primary, "#112b4f"),
+    "--primary-foreground": sanitizeColor(
+      tokens?.primary_foreground,
+      "#FFFFFF",
+    ),
+    "--accent": sanitizeColor(tokens?.accent, "#8a5300"),
+    "--accent-foreground": sanitizeColor(
+      tokens?.accent_foreground,
+      "#FFFFFF",
+    ),
+    "--radius": sanitizeRadius(tokens?.radius, "0.375rem"),
+    "--font-heading": sanitizeFont(tokens?.font_heading, "Merriweather"),
+  } as CSSProperties;
 }
