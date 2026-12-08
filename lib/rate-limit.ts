@@ -15,8 +15,25 @@ interface LoginMonitorEntry {
   lockedUntil: number;
 }
 
+const MAX_MAP_ENTRIES = 10_000;
 const rateBuckets = new Map<string, WindowEntry>();
 const loginMonitors = new Map<string, LoginMonitorEntry>();
+
+function sanitizeIp(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  // Accept valid IPv4 or IPv6 characters only, capped at 45 chars
+  if (trimmed.length === 0 || trimmed.length > 45) return null;
+  if (!/^[0-9a-fA-F:.]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function maskEmailForLog(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return "invalid-email";
+  const visible = local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
 
 function cleanupExpired(now: number) {
   if (rateBuckets.size > 5000) {
@@ -24,6 +41,13 @@ function cleanupExpired(now: number) {
       if (entry.resetAt <= now) rateBuckets.delete(key);
     }
   }
+  // Hard cap eviction (Map preserves insertion order)
+  while (rateBuckets.size >= MAX_MAP_ENTRIES) {
+    const oldestKey = rateBuckets.keys().next().value;
+    if (!oldestKey) break;
+    rateBuckets.delete(oldestKey);
+  }
+
   if (loginMonitors.size > 5000) {
     for (const [key, entry] of loginMonitors.entries()) {
       if (
@@ -34,31 +58,37 @@ function cleanupExpired(now: number) {
       }
     }
   }
+  while (loginMonitors.size >= MAX_MAP_ENTRIES) {
+    const oldestKey = loginMonitors.keys().next().value;
+    if (!oldestKey) break;
+    loginMonitors.delete(oldestKey);
+  }
 }
 
 export function getClientIp(req: Request): string {
-  const cfIp = req.headers.get("cf-connecting-ip");
-  if (cfIp) return cfIp.trim();
+  const cfIp = sanitizeIp(req.headers.get("cf-connecting-ip"));
+  if (cfIp) return cfIp;
 
-  const realIp = req.headers.get("x-real-ip");
-  if (realIp) return realIp.trim();
+  const realIp = sanitizeIp(req.headers.get("x-real-ip"));
+  if (realIp) return realIp;
 
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const hops = forwarded
       .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+      .map((s) => sanitizeIp(s))
+      .filter((s): s is string => Boolean(s));
     if (hops.length > 0) return hops[hops.length - 1];
   }
 
   return "unknown";
 }
+
 export async function checkDistributedRateLimit(
   key: string,
   limit: number,
   windowMs: number,
-): Promise<{ allowed: boolean; retryAfterSec: number }> {
+): Promise<RateLimitResult> {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
 
@@ -67,7 +97,7 @@ export async function checkDistributedRateLimit(
   }
 
   const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
-  const redisKey = `rl:${key}`;
+  const redisKey = `rl:${key.slice(0, 160)}`;
 
   try {
     const res = await fetch(`${url}/pipeline`, {
@@ -81,6 +111,7 @@ export async function checkDistributedRateLimit(
         ["EXPIRE", redisKey, windowSec, "NX"],
         ["TTL", redisKey],
       ]),
+      signal: AbortSignal.timeout(3000),
     });
 
     if (!res.ok) {
@@ -102,23 +133,32 @@ export async function checkDistributedRateLimit(
     const count = Number(data[0]?.result ?? 1);
     let ttl = Number(data[2]?.result ?? windowSec);
 
-    // Safety net: agar key par expiry missing ho (ttl === -1), toh expiry set karo
+    // Safety net: ensure TTL exists if NX missed
     if (ttl < 0) {
       await fetch(
         `${url}/EXPIRE/${encodeURIComponent(redisKey)}/${windowSec}`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(2000),
         },
       ).catch(() => {});
       ttl = windowSec;
     }
 
     if (count > limit) {
-      return { allowed: false, retryAfterSec: Math.max(1, ttl) };
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSec: Math.max(1, ttl),
+      };
     }
 
-    return { allowed: true, retryAfterSec: 0 };
+    return {
+      allowed: true,
+      remaining: Math.max(0, limit - count),
+      retryAfterSec: Math.max(1, ttl),
+    };
   } catch (err) {
     console.error("[rate-limit] Upstash fetch failed:", err);
     return checkRateLimit(key, limit, windowMs);
@@ -133,9 +173,10 @@ export function checkRateLimit(
   const now = Date.now();
   cleanupExpired(now);
 
-  const existing = rateBuckets.get(bucketKey);
+  const safeKey = bucketKey.slice(0, 160);
+  const existing = rateBuckets.get(safeKey);
   if (!existing || existing.resetAt <= now) {
-    rateBuckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
+    rateBuckets.set(safeKey, { count: 1, resetAt: now + windowMs });
     return {
       allowed: true,
       remaining: Math.max(0, maxRequests - 1),
@@ -167,7 +208,7 @@ export function checkLoginLockout(
   retryAfterSec: number;
 } {
   const now = Date.now();
-  const key = `${ip}:${email.toLowerCase().trim()}`;
+  const key = `${ip}:${email.toLowerCase().trim().slice(0, 120)}`;
   const entry = loginMonitors.get(key);
 
   if (!entry || entry.lockedUntil <= now) {
@@ -182,7 +223,9 @@ export function checkLoginLockout(
 
 export function recordLoginFailure(ip: string, email: string): void {
   const now = Date.now();
-  const normalizedEmail = email.toLowerCase().trim() || "unknown";
+  cleanupExpired(now);
+
+  const normalizedEmail = email.toLowerCase().trim().slice(0, 120) || "unknown";
   const key = `${ip}:${normalizedEmail}`;
 
   const current = loginMonitors.get(key) ?? {
@@ -206,7 +249,7 @@ export function recordLoginFailure(ip: string, email: string): void {
 
   if (streak >= 3) {
     console.warn(
-      `[auth-monitor] Repeated failed login attempt | ip=${ip} | email=${normalizedEmail} | failures=${streak}${
+      `[auth-monitor] Repeated failed login attempt | ip=${ip} | email=${maskEmailForLog(normalizedEmail)} | failures=${streak}${
         lockedUntil > now ? " | locked=15m" : ""
       }`,
     );
@@ -214,6 +257,6 @@ export function recordLoginFailure(ip: string, email: string): void {
 }
 
 export function clearLoginFailures(ip: string, email: string): void {
-  const key = `${ip}:${email.toLowerCase().trim()}`;
+  const key = `${ip}:${email.toLowerCase().trim().slice(0, 120)}`;
   loginMonitors.delete(key);
 }
