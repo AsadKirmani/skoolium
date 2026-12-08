@@ -4,7 +4,10 @@ import { updateSchoolSettingsSchema } from "@/lib/validators";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
 import type { SchoolType } from "@/lib/theme-tokens";
+import type { EnabledModules } from "@/types/school";
 import { requireAdmin } from "@/lib/guards";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function GET() {
   const auth = await requireAdmin({
@@ -31,17 +34,30 @@ export async function GET() {
     .first();
 
   if (!school) {
-    return NextResponse.json({ error: "School not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "School not found" },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
   }
 
+  const lockedType = school.schoolType as SchoolType;
   const content = (school.institutionContent ?? {}) as Record<string, unknown>;
+  const { institutionContent: _omitContent, ...safeSchool } = school;
 
-  return NextResponse.json({
-    school: {
-      ...school,
-      mapEmbedUrl: (content.mapEmbedUrl as string) ?? "",
+  return NextResponse.json(
+    {
+      school: {
+        ...safeSchool,
+        enabledModules: sanitizeEnabledModules(
+          lockedType,
+          (school.enabledModules ?? {}) as Partial<EnabledModules>,
+        ),
+        mapEmbedUrl:
+          typeof content.mapEmbedUrl === "string" ? content.mapEmbedUrl : "",
+      },
     },
-  });
+    { headers: NO_STORE_HEADERS },
+  );
 }
 
 export async function PATCH(req: Request) {
@@ -58,7 +74,10 @@ export async function PATCH(req: Request) {
     .first();
 
   if (!current) {
-    return NextResponse.json({ error: "School not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "School not found" },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
   }
 
   let rawBody: unknown;
@@ -67,7 +86,7 @@ export async function PATCH(req: Request) {
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON payload" },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -75,32 +94,44 @@ export async function PATCH(req: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid settings data" },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
   const lockedType = current.schoolType as SchoolType;
   const data = parsed.data;
-
-  let resolvedMapUrl = "";
-  if (data.mapEmbedUrl) {
-    const resolved = await resolveGoogleMapEmbedUrl(data.mapEmbedUrl);
-    if (resolved === null) {
-      return NextResponse.json(
-        {
-          error:
-            "Could not extract location from this Google Maps link. Try typing your school name & city instead.",
-        },
-        { status: 400 },
-      );
-    }
-    resolvedMapUrl = resolved;
-  }
-
   const existingContent = (current.institutionContent ?? {}) as Record<
     string,
     unknown
   >;
+
+  let resolvedMapUrl =
+    typeof existingContent.mapEmbedUrl === "string"
+      ? existingContent.mapEmbedUrl
+      : "";
+
+  if (data.mapEmbedUrl !== undefined) {
+    if (data.mapEmbedUrl === "") {
+      resolvedMapUrl = "";
+    } else {
+      const resolved = await resolveGoogleMapEmbedUrl(data.mapEmbedUrl);
+      if (resolved === null) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not extract location from this Google Maps link. Paste a valid Google Maps share link (maps.app.goo.gl) or Embed <iframe> code.",
+          },
+          { status: 400, headers: NO_STORE_HEADERS },
+        );
+      }
+      resolvedMapUrl = resolved;
+    }
+  }
+
+  const sanitizedModules = sanitizeEnabledModules(
+    lockedType,
+    data.enabledModules,
+  );
 
   const updated = await db.orm.public.Schools.where({
     id: auth.session.schoolId!,
@@ -120,17 +151,34 @@ export async function PATCH(req: Request) {
       ...data.themeConfig,
       school_type: lockedType,
     },
-    enabledModules: sanitizeEnabledModules(lockedType, data.enabledModules),
+    enabledModules: sanitizedModules,
     institutionContent: {
       ...existingContent,
       mapEmbedUrl: resolvedMapUrl,
     },
   });
 
-  return NextResponse.json({
-    school: {
-      ...updated,
-      mapEmbedUrl: resolvedMapUrl,
+  if (!updated) {
+    return NextResponse.json(
+      { error: "School not found" },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const {
+    institutionContent: _omitContent,
+    disclosureInfo: _omitDisclosure,
+    ...safeUpdated
+  } = updated;
+
+  return NextResponse.json(
+    {
+      school: {
+        ...safeUpdated,
+        enabledModules: sanitizedModules,
+        mapEmbedUrl: resolvedMapUrl,
+      },
     },
-  });
+    { headers: NO_STORE_HEADERS },
+  );
 }
