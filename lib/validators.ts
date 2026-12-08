@@ -3,7 +3,11 @@ import type { SchoolType } from "@/types/school";
 
 const preschoolMetaSchema = z
   .object({
-    childDob: z.string().trim().max(20).optional(),
+    childDob: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date of birth")
+      .optional(),
     trialClassRequested: z.boolean().optional(),
   })
   .strict();
@@ -54,13 +58,21 @@ const safeUrlOrPathSchema = z
       if (val.startsWith("/")) return !val.startsWith("//");
       try {
         const parsed = new URL(val);
-        return parsed.protocol === "https:" || parsed.protocol === "http:";
+        return parsed.protocol === "https:";
       } catch {
         return false;
       }
     },
-    { message: "Must be a valid http(s) URL or relative /path" },
+    { message: "Must be a valid https:// URL or relative /path" },
   );
+
+const ALLOWED_MAP_HOSTS = new Set([
+  "maps.app.goo.gl",
+  "goo.gl",
+  "google.com",
+  "www.google.com",
+  "maps.google.com",
+]);
 
 const googleMapsEmbedSchema = z
   .string()
@@ -69,19 +81,14 @@ const googleMapsEmbedSchema = z
   .refine(
     (val) => {
       if (val === "") return true;
-      if (val.includes("<iframe") && val.includes("google.com/maps"))
-        return true;
+      const iframeMatch = val.match(/src=["']([^"']+)["']/i);
+      const target = (iframeMatch ? iframeMatch[1] : val).trim();
+      if (val.includes("<iframe") && !iframeMatch) return false;
+
       try {
-        const parsed = new URL(val);
-        const allowedHosts = [
-          "maps.app.goo.gl",
-          "goo.gl",
-          "google.com",
-          "www.google.com",
-          "maps.google.com",
-        ];
+        const parsed = new URL(target);
         return (
-          parsed.protocol === "https:" && allowedHosts.includes(parsed.hostname)
+          parsed.protocol === "https:" && ALLOWED_MAP_HOSTS.has(parsed.hostname)
         );
       } catch {
         return false;
@@ -92,26 +99,6 @@ const googleMapsEmbedSchema = z
         "Paste a valid Google Maps share link (maps.app.goo.gl) or Embed code",
     },
   );
-export const NAV_MODULE_KEYS = [
-  "about",
-  "contact",
-  "notices",
-  "programs",
-  "faculty",
-  "campusLife",
-  "achievements",
-  "gallery",
-  "admissionCrm",
-  "mandatoryDisclosure",
-  "tcVerification",
-] as const;
-
-export type NavModuleKey = (typeof NAV_MODULE_KEYS)[number];
-
-export const hiddenNavModulesSchema = z
-  .array(z.enum(NAV_MODULE_KEYS))
-  .max(NAV_MODULE_KEYS.length)
-  .transform((arr) => Array.from(new Set(arr)));
 
 // ==========================================
 // 1. SCHOOL SETTINGS, THEME & MODULES
@@ -124,7 +111,12 @@ export const themeTokensSchema = z
     accent: hexColorSchema,
     accent_foreground: hexColorSchema,
     radius: cssLengthSchema,
-    font_heading: z.string().trim().min(1).max(60),
+    font_heading: z
+      .string()
+      .trim()
+      .min(1)
+      .max(60)
+      .regex(/^[a-zA-Z0-9\s-]+$/, "Invalid font name"),
   })
   .strict();
 
@@ -143,11 +135,11 @@ export const enabledModulesSchema = z
     achievements: z.boolean(),
     mandatoryDisclosure: z.boolean(),
     tcVerification: z.boolean(),
-    videoGallery: z.boolean(),
-    admissionCrm: z.boolean(),
-    programs: z.boolean().default(false),
-    faculty: z.boolean().default(false),
-    campusLife: z.boolean().default(false),
+    videoGallery: z.boolean().default(false),
+    admissionCrm: z.boolean().default(true),
+    programs: z.boolean().default(true),
+    faculty: z.boolean().default(true),
+    campusLife: z.boolean().default(true),
   })
   .strict();
 
@@ -201,7 +193,6 @@ export const updateSchoolSettingsSchema = z
       .optional()
       .nullable()
       .transform((v) => (v && v.length > 0 ? v : null)),
-    hiddenNavModules: hiddenNavModulesSchema.optional(),
     timings: schoolTimingsSchema.optional().default({}),
     themeConfig: themeConfigSchema,
     enabledModules: enabledModulesSchema,
@@ -260,7 +251,7 @@ export const toggleGalleryPublishSchema = z
   .strict();
 
 // ==========================================
-// 3. PUBLIC ADMISSION ENQUIRY
+// 3. PUBLIC ADMISSION ENQUIRY & DISCLOSURE
 // ==========================================
 
 export const enquiryDetailsSchema = z
@@ -304,74 +295,82 @@ export const publicEnquirySchema = z
   })
   .strict();
 
-const safeFileUrl = z
-  .string()
-  .trim()
-  .min(1, "Document URL is required")
-  .refine(
-    (val) => val.startsWith("https://") || val.startsWith("/"),
-    "URL must start with https:// or /",
-  );
+const safeFileUrl = safeUrlOrPathSchema.refine(
+  (val) => val.length > 0,
+  "Document URL is required",
+);
 
-export const createDisclosureDocSchema = z.object({
-  code: z.string().trim().min(1, "Code is required").max(20),
-  title: z.string().trim().min(3, "Title is required").max(200),
-  fileUrl: safeFileUrl,
-  fileSizeLabel: z.string().trim().max(30).optional().nullable(),
-  displayOrder: z.coerce.number().int().min(0).max(999).default(0),
-});
+export const createDisclosureDocSchema = z
+  .object({
+    code: z.string().trim().min(1, "Code is required").max(20),
+    title: z.string().trim().min(3, "Title is required").max(200),
+    fileUrl: safeFileUrl,
+    fileSizeLabel: z.string().trim().max(30).optional().nullable(),
+    displayOrder: z.coerce.number().int().min(0).max(999).default(0),
+  })
+  .strict();
 
 export const updateDisclosureDocSchema = createDisclosureDocSchema
   .partial()
   .extend({
     id: z.string().uuid("Invalid document ID"),
-  });
-const resultRowSchema = z.object({
-  year: z.string().trim().min(4).max(10),
-  registered: z.coerce.number().int().min(0),
-  passed: z.coerce.number().int().min(0),
-  passPercentage: z.string().trim().max(10),
-});
+  })
+  .strict();
 
-export const disclosureInfoSchema = z.object({
-  general: z
-    .object({
-      affiliationNo: z.string().trim().max(50).optional(),
-      schoolCode: z.string().trim().max(50).optional(),
-      principalName: z.string().trim().max(100).optional(),
-      principalQualification: z.string().trim().max(120).optional(),
-    })
-    .optional(),
-  staff: z
-    .object({
-      principalCount: z.coerce.number().int().min(0).optional(),
-      totalTeachers: z.coerce.number().int().min(0).optional(),
-      pgt: z.coerce.number().int().min(0).optional(),
-      tgt: z.coerce.number().int().min(0).optional(),
-      prt: z.coerce.number().int().min(0).optional(),
-      teacherSectionRatio: z.string().trim().max(20).optional(),
-      specialEducator: z.string().trim().max(100).optional(),
-      counsellor: z.string().trim().max(100).optional(),
-    })
-    .optional(),
-  infrastructure: z
-    .object({
-      campusAreaSqMtr: z.string().trim().max(50).optional(),
-      classroomsCount: z.string().trim().max(50).optional(),
-      labsCount: z.string().trim().max(50).optional(),
-      internetFacility: z.boolean().optional(),
-      girlsToilets: z.coerce.number().int().min(0).optional(),
-      boysToilets: z.coerce.number().int().min(0).optional(),
-      inspectionVideoUrl: z.string().trim().max(300).optional(),
-    })
-    .optional(),
-  academics: z
-    .object({
-      classXResults: z.array(resultRowSchema).optional(),
-      classXIIResults: z.array(resultRowSchema).optional(),
-    })
-    .optional(),
-});
+const resultRowSchema = z
+  .object({
+    year: z.string().trim().min(4).max(10),
+    registered: z.coerce.number().int().min(0),
+    passed: z.coerce.number().int().min(0),
+    passPercentage: z.string().trim().max(10),
+  })
+  .strict();
+
+export const disclosureInfoSchema = z
+  .object({
+    general: z
+      .object({
+        affiliationNo: z.string().trim().max(50).optional(),
+        schoolCode: z.string().trim().max(50).optional(),
+        principalName: z.string().trim().max(100).optional(),
+        principalQualification: z.string().trim().max(120).optional(),
+      })
+      .strict()
+      .optional(),
+    staff: z
+      .object({
+        principalCount: z.coerce.number().int().min(0).optional(),
+        totalTeachers: z.coerce.number().int().min(0).optional(),
+        pgt: z.coerce.number().int().min(0).optional(),
+        tgt: z.coerce.number().int().min(0).optional(),
+        prt: z.coerce.number().int().min(0).optional(),
+        teacherSectionRatio: z.string().trim().max(20).optional(),
+        specialEducator: z.string().trim().max(100).optional(),
+        counsellor: z.string().trim().max(100).optional(),
+      })
+      .strict()
+      .optional(),
+    infrastructure: z
+      .object({
+        campusAreaSqMtr: z.string().trim().max(50).optional(),
+        classroomsCount: z.string().trim().max(50).optional(),
+        labsCount: z.string().trim().max(50).optional(),
+        internetFacility: z.boolean().optional(),
+        girlsToilets: z.coerce.number().int().min(0).optional(),
+        boysToilets: z.coerce.number().int().min(0).optional(),
+        inspectionVideoUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+      })
+      .strict()
+      .optional(),
+    academics: z
+      .object({
+        classXResults: z.array(resultRowSchema).max(10).optional(),
+        classXIIResults: z.array(resultRowSchema).max(10).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
 
 // ==========================================
 // 4. PROGRAMS, FACULTY & INSTITUTION CONTENT
@@ -481,165 +480,255 @@ export const updateAboutSchema = z
   })
   .strict();
 
+export const k12InstitutionContentSchema = z
+  .object({
+    boardName: z.string().trim().max(100).optional(),
+    affiliationNumber: z.string().trim().max(60).optional(),
+    curriculumOverview: z.string().trim().max(1000).optional(),
+    academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    examScheduleUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    handbookUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    reportCardNote: z.string().trim().max(400).optional(),
+    transportRoutes: z
+      .array(
+        z
+          .object({
+            routeName: z.string().trim().min(1).max(100),
+            stops: z.string().trim().max(300),
+            timing: z.string().trim().max(80).optional(),
+          })
+          .strict(),
+      )
+      .max(30)
+      .optional(),
+    facilities: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(100),
+            description: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(25)
+      .optional(),
+    clubsAndHouses: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(100),
+            type: z.enum(["club", "house", "activity"]).default("club"),
+            description: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(25)
+      .optional(),
+  })
+  .strict();
+
+export const preschoolInstitutionContentSchema = z
+  .object({
+    curriculumApproach: z.string().trim().max(1000).optional(),
+    teacherChildRatio: z.string().trim().max(40).optional(),
+    daycareTimings: z.string().trim().max(120).optional(),
+    daycareDetails: z.string().trim().max(800).optional(),
+    safetyAndCctvPolicy: z.string().trim().max(1000).optional(),
+    transportInfo: z.string().trim().max(600).optional(),
+    holidayCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    ageCriteria: z
+      .array(
+        z
+          .object({
+            programName: z.string().trim().min(1).max(80),
+            minMonths: z.coerce.number().int().min(6).max(120),
+            maxMonths: z.coerce.number().int().min(6).max(120),
+          })
+          .strict()
+          .refine((v) => v.minMonths <= v.maxMonths, {
+            message: "Minimum age cannot exceed maximum age",
+          }),
+      )
+      .max(10)
+      .optional(),
+    parentTestimonials: z
+      .array(
+        z
+          .object({
+            parentName: z.string().trim().min(1).max(100),
+            childProgram: z.string().trim().max(80).optional(),
+            quote: z.string().trim().min(5).max(400),
+          })
+          .strict(),
+      )
+      .max(15)
+      .optional(),
+  })
+  .strict();
+
+export const collegeInstitutionContentSchema = z
+  .object({
+    affiliationDetails: z.string().trim().max(300).optional(),
+    naacGrade: z.string().trim().max(40).optional(),
+    nirfRank: z.string().trim().max(60).optional(),
+    prospectusUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    placementOverview: z.string().trim().max(800).optional(),
+    scholarshipInfo: z.string().trim().max(800).optional(),
+    placementStats: z
+      .array(
+        z
+          .object({
+            label: z.string().trim().min(1).max(80),
+            value: z.string().trim().min(1).max(60),
+          })
+          .strict(),
+      )
+      .max(10)
+      .optional(),
+    topRecruiters: z
+      .array(z.string().trim().min(1).max(80))
+      .max(30)
+      .optional(),
+    facilities: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(100),
+            description: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(25)
+      .optional(),
+    departments: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(100),
+            hodName: z.string().trim().max(100).optional().or(z.literal("")),
+            description: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(25)
+      .optional(),
+    researchHighlights: z
+      .array(
+        z
+          .object({
+            title: z.string().trim().min(1).max(160),
+            summary: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(20)
+      .optional(),
+    clubsAndSocieties: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(100),
+            description: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(25)
+      .optional(),
+    committees: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1).max(120),
+            contactOrUrl: z.string().trim().max(200).optional(),
+            description: z.string().trim().max(300).optional(),
+          })
+          .strict(),
+      )
+      .max(15)
+      .optional(),
+    accreditationDocs: z
+      .array(
+        z
+          .object({
+            title: z.string().trim().min(1).max(140),
+            fileUrl: safeUrlOrPathSchema,
+          })
+          .strict(),
+      )
+      .max(20)
+      .optional(),
+  })
+  .strict();
+
 export const institutionContentSchema = z
   .object({
     about: aboutContentSchema.optional(),
     mapEmbedUrl: googleMapsEmbedSchema.optional().or(z.literal("")),
-    k12: z
-      .object({
-        boardName: z.string().trim().max(100).optional(),
-        affiliationNumber: z.string().trim().max(60).optional(),
-        curriculumOverview: z.string().trim().max(1000).optional(),
-        academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-        examScheduleUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-        handbookUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-        reportCardNote: z.string().trim().max(400).optional(),
-        transportRoutes: z
-          .array(
-            z.object({
-              routeName: z.string().trim().min(1).max(100),
-              stops: z.string().trim().max(300),
-              timing: z.string().trim().max(80).optional(),
-            }),
-          )
-          .max(30)
-          .optional(),
-        facilities: z
-          .array(
-            z.object({
-              name: z.string().trim().min(1).max(100),
-              description: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(25)
-          .optional(),
-        clubsAndHouses: z
-          .array(
-            z.object({
-              name: z.string().trim().min(1).max(100),
-              type: z.enum(["club", "house", "activity"]).default("club"),
-              description: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(25)
-          .optional(),
-      })
-      .optional(),
-
-    preschool: z
-      .object({
-        curriculumApproach: z.string().trim().max(1000).optional(),
-        teacherChildRatio: z.string().trim().max(40).optional(),
-        daycareTimings: z.string().trim().max(120).optional(),
-        daycareDetails: z.string().trim().max(800).optional(),
-        safetyAndCctvPolicy: z.string().trim().max(1000).optional(),
-        transportInfo: z.string().trim().max(600).optional(),
-        holidayCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-        ageCriteria: z
-          .array(
-            z.object({
-              programName: z.string().trim().min(1).max(80),
-              minMonths: z.coerce.number().int().min(6).max(120),
-              maxMonths: z.coerce.number().int().min(6).max(120),
-            }),
-          )
-          .max(10)
-          .optional(),
-        parentTestimonials: z
-          .array(
-            z.object({
-              parentName: z.string().trim().min(1).max(100),
-              childProgram: z.string().trim().max(80).optional(),
-              quote: z.string().trim().min(5).max(400),
-            }),
-          )
-          .max(15)
-          .optional(),
-      })
-      .optional(),
-
-    college: z
-      .object({
-        affiliationDetails: z.string().trim().max(300).optional(),
-        naacGrade: z.string().trim().max(40).optional(),
-        nirfRank: z.string().trim().max(60).optional(),
-        prospectusUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-        academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-        placementOverview: z.string().trim().max(800).optional(),
-        scholarshipInfo: z.string().trim().max(800).optional(),
-        placementStats: z
-          .array(
-            z.object({
-              label: z.string().trim().min(1).max(80),
-              value: z.string().trim().min(1).max(60),
-            }),
-          )
-          .max(10)
-          .optional(),
-        topRecruiters: z
-          .array(z.string().trim().min(1).max(80))
-          .max(30)
-          .optional(),
-        facilities: z
-          .array(
-            z.object({
-              name: z.string().trim().min(1).max(100),
-              description: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(25)
-          .optional(),
-          departments: z
-          .array(
-            z.object({
-              name: z.string().trim().min(1).max(100),
-              hodName: z.string().trim().min(1).max(100),
-              description: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(25)
-          .optional(),
-        researchHighlights: z
-          .array(
-            z.object({
-              title: z.string().trim().min(1).max(160),
-              summary: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(20)
-          .optional(),
-        clubsAndSocieties: z
-          .array(
-            z.object({
-              name: z.string().trim().min(1).max(100),
-              description: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(25)
-          .optional(),
-        committees: z
-          .array(
-            z.object({
-              name: z.string().trim().min(1).max(120),
-              contactOrUrl: z.string().trim().max(200).optional(),
-              description: z.string().trim().max(300).optional(),
-            }),
-          )
-          .max(15)
-          .optional(),
-        accreditationDocs: z
-          .array(
-            z.object({
-              title: z.string().trim().min(1).max(140),
-              fileUrl: safeUrlOrPathSchema,
-            }),
-          )
-          .max(20)
-          .optional(),
-      })
-      .optional(),
+    k12: k12InstitutionContentSchema.optional(),
+    preschool: preschoolInstitutionContentSchema.optional(),
+    college: collegeInstitutionContentSchema.optional(),
   })
   .strict();
+
+export function validateInstitutionContentForType(
+  schoolType: SchoolType,
+  rawBody: unknown,
+):
+  | { success: true; categoryData: Record<string, unknown> }
+  | { success: false; message: string } {
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return { success: false, message: "Invalid content payload" };
+  }
+
+  const body = rawBody as Record<string, unknown>;
+  const allCategories: SchoolType[] = ["preschool", "k12", "college"];
+  const unrelatedKeys = allCategories.filter(
+    (cat) => cat !== schoolType && body[cat] !== undefined,
+  );
+
+  if (unrelatedKeys.length > 0) {
+    return {
+      success: false,
+      message: `Fields for ${unrelatedKeys.join(", ")} are not allowed for a ${schoolType} institution`,
+    };
+  }
+
+  const unknownTopKeys = Object.keys(body).filter((k) => k !== schoolType);
+  if (unknownTopKeys.length > 0) {
+    return {
+      success: false,
+      message: `Unexpected field(s): ${unknownTopKeys.join(", ")}`,
+    };
+  }
+
+  if (body[schoolType] === undefined) {
+    return {
+      success: false,
+      message: `Missing ${schoolType} content payload`,
+    };
+  }
+
+  const schema =
+    schoolType === "preschool"
+      ? preschoolInstitutionContentSchema
+      : schoolType === "k12"
+        ? k12InstitutionContentSchema
+        : collegeInstitutionContentSchema;
+
+  const parsed = schema.safeParse(body[schoolType]);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message || "Invalid content payload",
+    };
+  }
+
+  return {
+    success: true,
+    categoryData: parsed.data as Record<string, unknown>,
+  };
+}
 
 export const MANUAL_LOG_ACTIONS = [
   "note",
