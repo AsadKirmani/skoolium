@@ -6,6 +6,7 @@ import {
   isModuleAllowedForType,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
+import type { EnabledModules } from "@/types/school";
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
@@ -24,22 +25,31 @@ function getJwtSecret(): Uint8Array {
       : "dev-only-secret-change-in-prod",
   );
 }
+
 const COOKIE_NAME = "school_cms_session";
 
 export type UserRole =
-  "super_admin" | "school_admin" | "cms_manager" | "crm_manager";
+  | "super_admin"
+  | "school_admin"
+  | "cms_manager"
+  | "crm_manager";
 
 export interface SessionPayload {
   userId: string;
   schoolId: string | null;
   schoolType?: SchoolType | null;
+  enabledModules?: EnabledModules;
   role: UserRole;
   name: string;
   email: string;
 }
 
 export async function createSession(payload: SessionPayload) {
-  const token = await new SignJWT({ ...payload })
+  const token = await new SignJWT({
+    userId: payload.userId,
+    schoolId: payload.schoolId,
+    role: payload.role,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -61,32 +71,55 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!token) return null;
 
   try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    const claims = payload as unknown as SessionPayload;
-    if (!claims?.userId) return null;
+    const { payload } = await jwtVerify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    });
+    const userId = typeof payload.userId === "string" ? payload.userId : null;
+    if (!userId) return null;
 
-    const dbUser = await db.orm.public.Users.where({
-      id: claims.userId,
-    }).first();
+    const dbUser = await db.orm.public.Users.select(
+      "id",
+      "schoolId",
+      "role",
+      "name",
+      "email",
+      "isActive",
+    )
+      .where({ id: userId })
+      .first();
 
     if (!dbUser || !dbUser.isActive) return null;
 
+    const role = dbUser.role as UserRole;
+
+    // Enforce strict role <-> tenant boundary
+    if (role === "super_admin" && dbUser.schoolId !== null) return null;
+    if (role !== "super_admin" && !dbUser.schoolId) return null;
+
     let schoolType: SchoolType | null = null;
+    let enabledModules: EnabledModules | undefined;
 
     if (dbUser.schoolId) {
-      const school = await db.orm.public.Schools.where({
-        id: dbUser.schoolId,
-      }).first();
+      const school = await db.orm.public.Schools.select(
+        "id",
+        "schoolType",
+        "isActive",
+        "enabledModules",
+      )
+        .where({ id: dbUser.schoolId })
+        .first();
 
       if (!school || !school.isActive) return null;
       schoolType = school.schoolType as SchoolType;
+      enabledModules = school.enabledModules as EnabledModules;
     }
 
     return {
       userId: dbUser.id,
       schoolId: dbUser.schoolId,
       schoolType,
-      role: dbUser.role as UserRole,
+      enabledModules,
+      role,
       name: dbUser.name,
       email: dbUser.email,
     };
@@ -100,6 +133,9 @@ export async function clearSession() {
   cookieStore.delete(COOKIE_NAME);
 }
 
+/**
+ * @deprecated Prefer `requireAdmin` from `@/lib/guards`.
+ */
 export async function requireSchoolAuth(
   allowedRoles?: UserRole[],
   requiredModule?: SchoolModuleKey,
@@ -125,10 +161,11 @@ export async function requireSchoolAuth(
   if (
     requiredModule &&
     (!session.schoolType ||
-      !isModuleAllowedForType(session.schoolType, requiredModule))
+      !isModuleAllowedForType(session.schoolType, requiredModule) ||
+      !session.enabledModules?.[requiredModule])
   ) {
     return {
-      error: "This module is not available for your institution type",
+      error: "This module is disabled or unavailable for your institution",
       status: 403 as const,
       session: null,
     };
