@@ -1,65 +1,37 @@
-import { db } from "@/prisma/db";
-import { requireSchoolAuth, type UserRole } from "@/lib/auth";
-import { isModuleAllowedForType } from "@/lib/institution-capabilities";
-import type { EnabledModules, SchoolType } from "@/types/school";
+import type { UserRole } from "@/lib/auth";
+import { requireAdmin, type OptionalModuleKey } from "@/lib/guards";
 
-export type OptionalModuleKey =
-  | "tcVerification"
-  | "mandatoryDisclosure"
-  | "achievements";
+export type { OptionalModuleKey };
 
-const MODULE_LABELS: Record<OptionalModuleKey, string> = {
-  tcVerification: "TC Verification",
-  mandatoryDisclosure: "Mandatory Disclosure",
-  achievements: "Achievements",
-};
-
+/**
+ * @deprecated Prefer `requireAdmin({ roles, module })` from `@/lib/guards`.
+ * Delegates to `requireAdmin` so all routes share one auth and module-gating source of truth.
+ */
 export async function requireSchoolModuleAuth(
   allowedRoles: UserRole[],
   moduleKey: OptionalModuleKey,
 ) {
-  const auth = await requireSchoolAuth(allowedRoles);
-  if (!auth.session) {
-    return auth;
-  }
+  const auth = await requireAdmin({
+    roles: allowedRoles,
+    module: moduleKey,
+  });
 
-  const school = await db.orm.public.Schools.select(
-    "id",
-    "isActive",
-    "schoolType",
-    "enabledModules",
-  )
-    .where({ id: auth.session.schoolId! })
-    .first();
+  if (!auth.ok) {
+    const body = (await auth.response
+      .clone()
+      .json()
+      .catch(() => ({ error: "Forbidden" }))) as { error?: string };
 
-  if (!school || !school.isActive) {
     return {
       session: null,
-      error: "Institution not found or inactive",
-      status: 403 as const,
+      error: body.error || "Forbidden",
+      status: auth.response.status as 401 | 403,
     };
   }
 
-  const schoolType = school.schoolType as SchoolType;
-  const enabledModules = (school.enabledModules ?? {}) as Partial<EnabledModules>;
-
-  // 1. Category eligibility check
-  if (!isModuleAllowedForType(schoolType, moduleKey)) {
-    return {
-      session: null,
-      error: `${MODULE_LABELS[moduleKey]} is not available for this institution type`,
-      status: 403 as const,
-    };
-  }
-
-  // 2. Institution enabled-state check
-  if (!enabledModules[moduleKey]) {
-    return {
-      session: null,
-      error: `${MODULE_LABELS[moduleKey]} module is disabled in school settings`,
-      status: 403 as const,
-    };
-  }
-
-  return auth;
+  return {
+    error: null,
+    status: 200 as const,
+    session: auth.session,
+  };
 }
