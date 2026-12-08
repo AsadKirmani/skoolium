@@ -1,10 +1,27 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
-import { buildCssVariables, type TenantThemeConfig } from "@/lib/theme-tokens";
+import {
+  buildCssVariables,
+  type SchoolType,
+  type TenantThemeConfig,
+} from "@/lib/theme-tokens";
 import AdminSidebar from "@/components/admin/sidebar";
-import type { Metadata } from "next";
-import { connection } from "next/server";
+
+export const dynamic = "force-dynamic";
+
+function isSafeIconUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  if (url.startsWith("/")) return !url.startsWith("//");
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
@@ -13,13 +30,19 @@ export async function generateMetadata(): Promise<Metadata> {
   let schoolName = "School Admin";
   let logoUrl: string | null = null;
 
-  if (session?.schoolId) {
-    const school = await db.orm.public.Schools.select("name", "logoUrl")
+  if (session && session.role !== "super_admin" && session.schoolId) {
+    const school = await db.orm.public.Schools.select(
+      "name",
+      "logoUrl",
+      "isActive",
+    )
       .where({ id: session.schoolId })
       .first();
 
-    if (school?.name) schoolName = school.name;
-    if (school?.logoUrl) logoUrl = school.logoUrl;
+    if (school?.isActive) {
+      if (school.name) schoolName = school.name;
+      if (isSafeIconUrl(school.logoUrl)) logoUrl = school.logoUrl;
+    }
   }
 
   return {
@@ -37,30 +60,55 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
   const session = await getSession();
 
   if (!session) {
-    return <>{children}</>;
+    redirect("/login");
+  }
+
+  if (session.role === "super_admin") {
+    if (session.schoolId === null) {
+      redirect("/super-admin");
+    }
+    redirect("/login");
+  }
+
+  if (!session.schoolId) {
+    redirect("/login");
+  }
+
+  const school = await db.orm.public.Schools.select(
+    "name",
+    "schoolType",
+    "isActive",
+    "themeConfig",
+  )
+    .where({ id: session.schoolId })
+    .first();
+
+  if (!school || !school.isActive) {
+    redirect("/login");
   }
 
   let cssVars: React.CSSProperties = {};
-  let schoolName = "School Admin";
-
-  if (session.schoolId) {
-    const school = await db.orm.public.Schools.select("name", "themeConfig")
-      .where({ id: session.schoolId })
-      .first();
-
-    if (school?.name) {
-      schoolName = school.name;
-    }
-
-    const themeConfig = school?.themeConfig as TenantThemeConfig | null;
-    if (themeConfig?.tokens) {
-      cssVars = buildCssVariables(themeConfig.tokens);
-    }
+  const themeConfig = school.themeConfig as TenantThemeConfig | null;
+  if (
+    themeConfig &&
+    typeof themeConfig === "object" &&
+    themeConfig.tokens &&
+    typeof themeConfig.tokens === "object"
+  ) {
+    cssVars = buildCssVariables(themeConfig.tokens);
   }
+
+  const liveSchoolType = (school.schoolType ??
+    session.schoolType ??
+    "k12") as SchoolType;
 
   return (
     <div style={cssVars} className="min-h-screen bg-slate-50">
-      <AdminSidebar schoolName={schoolName} userEmail={session.email} schoolType={session.schoolType ?? "k12"} />
+      <AdminSidebar
+        schoolName={school.name}
+        userEmail={session.email}
+        schoolType={liveSchoolType}
+      />
       <main className="lg:pl-64 min-h-screen">
         <div className="p-4 sm:p-6 lg:p-8">{children}</div>
       </main>
