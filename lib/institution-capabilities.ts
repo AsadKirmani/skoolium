@@ -9,9 +9,9 @@ export const COMMON_MODULES: readonly SchoolModuleKey[] = [
   "campusLife",
 ];
 
+// Only truly toggleable optional modules in v1.0
 export const OPTIONAL_MODULES: readonly SchoolModuleKey[] = [
   "achievements",
-  "mandatoryDisclosure",
   "tcVerification",
 ];
 
@@ -78,6 +78,7 @@ export function isModuleAllowedForType(
   moduleKey: SchoolModuleKey,
 ): boolean {
   if (COMMON_MODULES.includes(moduleKey)) return true;
+  if (moduleKey === "mandatoryDisclosure") return schoolType === "k12";
   return INSTITUTION_CAPABILITIES[schoolType].allowedOptionalModules.includes(
     moduleKey,
   );
@@ -89,31 +90,35 @@ export function getDefaultEnabledModules(
   return { ...INSTITUTION_CAPABILITIES[schoolType].defaultEnabledModules };
 }
 
+/**
+ * Common modules remain enabled across all institution types.
+ * Mandatory Disclosure is locked ON for K-12 and OFF for Preschool/College.
+ * Only optional modules (achievements, tcVerification) are toggleable per schoolType.
+ */
 export function sanitizeEnabledModules(
   schoolType: SchoolType,
-  modules: Partial<EnabledModules>,
+  modules?: Partial<EnabledModules> | null,
 ): EnabledModules {
   const allowedOptional = new Set(
     INSTITUTION_CAPABILITIES[schoolType].allowedOptionalModules,
   );
 
   return {
-    // Common v1.0 modules (always available)
+    // Common v1.0 modules (always enabled)
     admissionCrm: true,
     programs: true,
     faculty: true,
     campusLife: true,
+    // Mandatory for K-12, disabled for Preschool & College
+    mandatoryDisclosure: schoolType === "k12",
     // Deferred / unused in v1.0
     videoGallery: false,
-    // Only 3 optional modules in v1.0
+    // Toggleable optional modules
     achievements: allowedOptional.has("achievements")
-      ? Boolean(modules.achievements)
-      : false,
-    mandatoryDisclosure: allowedOptional.has("mandatoryDisclosure")
-      ? Boolean(modules.mandatoryDisclosure)
+      ? Boolean(modules?.achievements)
       : false,
     tcVerification: allowedOptional.has("tcVerification")
-      ? Boolean(modules.tcVerification)
+      ? Boolean(modules?.tcVerification)
       : false,
   };
 }
