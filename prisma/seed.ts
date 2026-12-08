@@ -54,7 +54,7 @@ async function seed() {
     email: "info@greenvalley.in",
     whatsapp: "919876543210",
     address: "Civil Lines, Lucknow, UP",
-    marqueeText: "Admissions Open for Session 2026–27 — Nursery to Class XI",
+    announcementText: "Admissions Open for Session 2026–27 — Nursery to Class XI",
     timings: {
       summer: "7:20 AM – 1:30 PM",
       winter: "8:20 AM – 2:30 PM",
@@ -368,7 +368,7 @@ async function seed() {
     email: "hello@littlebuds.in",
     whatsapp: "919811122233",
     address: "Gomti Nagar, Lucknow, UP",
-    marqueeText: "Playgroup, Nursery & Daycare Admissions Open for 2026–27",
+    announcementText: "Playgroup, Nursery & Daycare Admissions Open for 2026–27",
     timings: {
       summer: "8:30 AM – 12:00 PM",
       winter: "9:00 AM – 12:30 PM",
@@ -566,7 +566,7 @@ async function seed() {
     email: "admissions@apexcollege.edu.in",
     whatsapp: "919822233344",
     address: "Sitapur Road, Lucknow, UP",
-    marqueeText: "B.Tech, BCA & MBA Admissions Open for 2026–27 — Merit Scholarships Available",
+    announcementText: "B.Tech, BCA & MBA Admissions Open for 2026–27 — Merit Scholarships Available",
     timings: {
       summer: "9:00 AM – 4:30 PM",
       winter: "9:30 AM – 5:00 PM",

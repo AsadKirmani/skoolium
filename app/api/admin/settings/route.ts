@@ -124,9 +124,6 @@ export async function PATCH(req: Request) {
     institutionContent: {
       ...existingContent,
       mapEmbedUrl: resolvedMapUrl,
-      ...(data.hiddenNavModules !== undefined
-        ? { hiddenNavModules: data.hiddenNavModules }
-        : {}),
     },
   });
 
