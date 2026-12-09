@@ -2339,6 +2339,14 @@
                 },
                 {
                   "columns": [
+                    "school_id",
+                    "idempotency_key"
+                  ],
+                  "name": "admission_enquiries_school_idempotency_idx",
+                  "unique": true
+                },
+                {
+                  "columns": [
                     "stage_id"
                   ],
                   "name": "admission_enquiries_stage_id_idx_1ce9a73f",
@@ -2368,14 +2376,7 @@
                 ],
                 "name": "admission_enquiries_pkey"
               },
-              "uniques": [
-                {
-                  "columns": [
-                    "idempotency_key"
-                  ],
-                  "name": "admission_enquiries_idempotency_key_unique"
-                }
-              ]
+              "uniques": []
             },
             "crm_stages": {
               "columns": {
@@ -2677,18 +2678,19 @@
               "indexes": [
                 {
                   "columns": [
-                    "enquiry_id",
-                    "created_at"
-                  ],
-                  "name": "enquiry_logs_enquiry_created_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
                     "enquiry_id"
                   ],
                   "name": "enquiry_logs_enquiry_id_idx_bedbbff2",
                   "prefix": "enquiry_logs_enquiry_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "school_id",
+                    "enquiry_id",
+                    "created_at"
+                  ],
+                  "name": "enquiry_logs_school_enquiry_created_idx",
                   "unique": false
                 }
               ],
@@ -2785,7 +2787,7 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "faculty_school_idx"
+                    "name": "faculty_school_published_idx"
                   },
                   "name": "faculty_school_id_schools_id_fk",
                   "onDelete": "cascade",
@@ -2806,13 +2808,6 @@
                 }
               ],
               "indexes": [
-                {
-                  "columns": [
-                    "school_id"
-                  ],
-                  "name": "faculty_school_idx",
-                  "unique": false
-                },
                 {
                   "columns": [
                     "school_id",
@@ -3033,14 +3028,6 @@
                     "is_published"
                   ],
                   "name": "notices_school_pub_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "school_id",
-                    "is_published"
-                  ],
-                  "name": "notices_school_published_idx",
                   "unique": false
                 }
               ],
@@ -3629,7 +3616,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "759efe85cb805ff489fba191b1500f13dc03ec9b93212ccb41bb770b559521db"
+    "storageHash": "0635884cf38dd7ddf61b2abf3489b4ed7bfaba4a7054c3cb4960ff905ec7df86"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

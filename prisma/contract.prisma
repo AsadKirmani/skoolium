@@ -72,7 +72,7 @@ namespace public {
     metadata         Json(storage: jsonb)?                       @default(json`{}`)
     createdAt        DateTime(storage: timestamp, precision: 6)  @default(now()) @map("created_at")
     updatedAt        DateTime(storage: timestamp, precision: 6)  @default(now()) @map("updated_at")
-    idempotencyKey   String?                                     @unique(map: "admission_enquiries_idempotency_key_unique") @map("idempotency_key")
+    idempotencyKey   String?                                     @map("idempotency_key")
     school           Schools                                     @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "admission_enquiries_school_id_schools_id_fk", index: "enquiries_followup_idx")
     stage            CrmStages?                                  @relation(fields: [stageId], references: [id], onDelete: SetNull, map: "admission_enquiries_stage_id_crm_stages_id_fk")
     assignedUser     Users?                                      @relation(fields: [assignedTo], references: [id], onDelete: SetNull, map: "admission_enquiries_assigned_to_users_id_fk")
@@ -80,6 +80,7 @@ namespace public {
 
     @@index([schoolId, nextFollowUpAt], map: "enquiries_followup_idx")
     @@index([schoolId, stageId], map: "enquiries_school_stage_idx")
+    @@index([schoolId, idempotencyKey], map: "admission_enquiries_school_idempotency_idx", unique: true)
     @@map("admission_enquiries")
   }
 
@@ -142,7 +143,7 @@ namespace public {
     enquiry        AdmissionEnquiries                          @relation(fields: [enquiryId], references: [id], onDelete: Cascade, map: "enquiry_logs_enquiry_id_admission_enquiries_id_fk")
     user           Users?                                      @relation(fields: [userId], references: [id], onDelete: SetNull, map: "enquiry_logs_user_id_users_id_fk", index: false)
 
-    @@index([enquiryId, createdAt], map: "enquiry_logs_enquiry_created_idx")
+    @@index([schoolId, enquiryId, createdAt], map: "enquiry_logs_school_enquiry_created_idx")
     @@map("enquiry_logs")
   }
 
@@ -173,7 +174,6 @@ namespace public {
     createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
     school        Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "notices_school_id_schools_id_fk", index: "notices_school_pub_idx")
 
-    @@index([schoolId, isPublished], map: "notices_school_published_idx")
     @@index([schoolId, isPublished], map: "notices_school_pub_idx")
     @@map("notices")
   }
@@ -229,10 +229,9 @@ namespace public {
     displayOrder  Int                                        @default(0) @map("display_order")
     isPublished   Boolean                                    @default(false) @map("is_published")
     createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
-    school        Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "faculty_school_id_schools_id_fk", index: "faculty_school_idx")
+    school        Schools                                    @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "faculty_school_id_schools_id_fk", index: "faculty_school_published_idx")
 
     @@index([schoolId, isPublished], map: "faculty_school_published_idx")
-    @@index([schoolId], map: "faculty_school_idx")
     @@map("faculty")
   }
 
@@ -265,8 +264,6 @@ namespace public {
     crm_manager = "crm_manager"
     @@map("user_role")
   }
-}
-
 native_enum EnquiryLogAction {
     created = "created"
     note = "note"
@@ -277,3 +274,5 @@ native_enum EnquiryLogAction {
     stage_change = "stage_change"
     @@map("enquiry_log_action")
   }
+}
+

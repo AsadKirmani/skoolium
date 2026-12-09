@@ -5,6 +5,8 @@ import { parseEnquiryMetadata, publicEnquirySchema } from "@/lib/validators";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import { requirePublicTenant } from "@/lib/guards";
 
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
 function buildEnquiryIdempotencyKey(
   schoolId: string,
   cleanPhone: string,
@@ -19,10 +21,6 @@ function buildEnquiryIdempotencyKey(
     .digest("hex");
 }
 
-/**
- * Strips empty strings / undefined values from form `details` so untouched
- * inputs do not fail category-strict schemas or pollute JSONB metadata.
- */
 function stripEmptyDetails(
   raw: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
@@ -51,8 +49,8 @@ export async function POST(req: Request) {
       {
         status: 429,
         headers: {
+          ...NO_STORE_HEADERS,
           "Retry-After": String(ipLimit.retryAfterSec),
-          "Cache-Control": "no-store",
         },
       },
     );
@@ -63,32 +61,38 @@ export async function POST(req: Request) {
     try {
       rawBody = await req.json();
     } catch {
-      return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid form data" },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
     }
 
     const parsed = publicEnquirySchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid form data" },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
 
     const data = parsed.data;
 
-    // 2. Honeypot check (silently accept bots without inserting)
+    // 2. Honeypot check (silently accept bots without DB writes)
     if (data.website && data.website.trim().length > 0) {
-      return NextResponse.json({ ok: true }, { status: 201 });
-    }
-
-    // Ensure phone contains at least 10 actual digits (not just spaces/dashes)
-    const cleanPhone = data.phone.replace(/\D/g, "").slice(-10);
-    if (cleanPhone.length < 10) {
       return NextResponse.json(
-        { error: "Enter a valid 10-digit phone number" },
-        { status: 400 },
+        { ok: true },
+        { status: 201, headers: NO_STORE_HEADERS },
       );
     }
+
+    const digits = data.phone.replace(/\D/g, "");
+    if (digits.length < 10 || digits.length > 15) {
+      return NextResponse.json(
+        { error: "Enter a valid 10-digit phone number" },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
+    const cleanPhone = digits.slice(-10);
 
     // 3. Resolve active tenant from trusted request host
     const tenant = await requirePublicTenant(req);
@@ -107,8 +111,8 @@ export async function POST(req: Request) {
         {
           status: 429,
           headers: {
+            ...NO_STORE_HEADERS,
             "Retry-After": String(schoolLimit.retryAfterSec),
-            "Cache-Control": "no-store",
           },
         },
       );
@@ -117,7 +121,7 @@ export async function POST(req: Request) {
     if (!school.enabledModules?.admissionCrm) {
       return NextResponse.json(
         { error: "Admissions are currently closed for this school" },
-        { status: 403 },
+        { status: 403, headers: NO_STORE_HEADERS },
       );
     }
 
@@ -131,18 +135,17 @@ export async function POST(req: Request) {
           error:
             metaResult.error.issues[0]?.message || "Invalid category details",
         },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
 
-    // Category-specific required checks
     if (
       schoolType === "preschool" &&
       (!("childDob" in metaResult.data) || !metaResult.data.childDob)
     ) {
       return NextResponse.json(
         { error: "Child's date of birth is required" },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
     if (
@@ -152,15 +155,9 @@ export async function POST(req: Request) {
     ) {
       return NextResponse.json(
         { error: "Last qualification is required" },
-        { status: 400 },
+        { status: 400, headers: NO_STORE_HEADERS },
       );
     }
-
-    // 4. Fetch lowest-position stage for this school
-    const firstStage = await db.orm.public.CrmStages.select("id")
-      .where({ schoolId: school.id })
-      .orderBy((s) => s.position.asc())
-      .first();
 
     const idempotencyKey = buildEnquiryIdempotencyKey(
       school.id,
@@ -169,13 +166,19 @@ export async function POST(req: Request) {
     );
 
     const result = await db.transaction(async (tx) => {
+      // Strictly tenant-scoped idempotency check
       const existing = await tx.orm.public.AdmissionEnquiries.select("id")
-        .where({ idempotencyKey })
+        .where({ schoolId: school.id, idempotencyKey })
         .first();
 
       if (existing) {
         return { duplicate: true as const };
       }
+
+      const firstStage = await tx.orm.public.CrmStages.select("id")
+        .where({ schoolId: school.id })
+        .orderBy((s) => s.position.asc())
+        .first();
 
       const inserted = await tx.orm.public.AdmissionEnquiries.create({
         schoolId: school.id,
@@ -204,27 +207,27 @@ export async function POST(req: Request) {
     if (result.duplicate) {
       return NextResponse.json(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200, headers: { "Cache-Control": "no-store" } },
+        { status: 200, headers: NO_STORE_HEADERS },
       );
     }
 
     return NextResponse.json(
       { ok: true },
-      { status: 201, headers: { "Cache-Control": "no-store" } },
+      { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch (err: unknown) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200, headers: { "Cache-Control": "no-store" } },
+        { status: 200, headers: NO_STORE_HEADERS },
       );
     }
 
     console.error("Public enquiry error:", err);
     return NextResponse.json(
       { error: "Something went wrong. Please try again." },
-      { status: 500 },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }

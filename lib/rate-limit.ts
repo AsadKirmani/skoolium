@@ -66,8 +66,14 @@ function cleanupExpired(now: number) {
 }
 
 export function getClientIp(req: Request): string {
-  const cfIp = sanitizeIp(req.headers.get("cf-connecting-ip"));
-  if (cfIp) return cfIp;
+  // Only trust CF-Connecting-IP when traffic is guaranteed to arrive via Cloudflare
+  if (process.env.TRUST_CLOUDFLARE_HEADERS === "true") {
+    const cfIp = sanitizeIp(req.headers.get("cf-connecting-ip"));
+    if (cfIp) return cfIp;
+  }
+
+  const vercelIp = sanitizeIp(req.headers.get("x-vercel-forwarded-for"));
+  if (vercelIp) return vercelIp;
 
   const realIp = sanitizeIp(req.headers.get("x-real-ip"));
   if (realIp) return realIp;

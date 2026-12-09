@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'759efe85cb805ff489fba191b1500f13dc03ec9b93212ccb41bb770b559521db'>;
+  StorageHashBase<'0635884cf38dd7ddf61b2abf3489b4ed7bfaba4a7054c3cb4960ff905ec7df86'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
@@ -829,18 +829,18 @@ type ContractBase = Omit<
                 readonly columns: readonly ['id'];
                 readonly name: 'admission_enquiries_pkey';
               };
-              uniques: readonly [
-                {
-                  readonly columns: readonly ['idempotency_key'];
-                  readonly name: 'admission_enquiries_idempotency_key_unique';
-                },
-              ];
+              uniques: readonly [];
               indexes: readonly [
                 {
                   readonly name: 'admission_enquiries_assigned_to_idx_7227a9a2';
                   readonly prefix: 'admission_enquiries_assigned_to_idx';
                   readonly columns: readonly ['assigned_to'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'admission_enquiries_school_idempotency_idx';
+                  readonly columns: readonly ['school_id', 'idempotency_key'];
+                  readonly unique: true;
                 },
                 {
                   readonly name: 'admission_enquiries_stage_id_idx_1ce9a73f';
@@ -1120,14 +1120,14 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
-                  readonly name: 'enquiry_logs_enquiry_created_idx';
-                  readonly columns: readonly ['enquiry_id', 'created_at'];
-                  readonly unique: false;
-                },
-                {
                   readonly name: 'enquiry_logs_enquiry_id_idx_bedbbff2';
                   readonly prefix: 'enquiry_logs_enquiry_id_idx';
                   readonly columns: readonly ['enquiry_id'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'enquiry_logs_school_enquiry_created_idx';
+                  readonly columns: readonly ['school_id', 'enquiry_id', 'created_at'];
                   readonly unique: false;
                 },
               ];
@@ -1265,11 +1265,6 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'faculty_pkey' };
               uniques: readonly [];
               indexes: readonly [
-                {
-                  readonly name: 'faculty_school_idx';
-                  readonly columns: readonly ['school_id'];
-                  readonly unique: false;
-                },
                 {
                   readonly name: 'faculty_school_published_idx';
                   readonly columns: readonly ['school_id', 'is_published'];
@@ -1460,11 +1455,6 @@ type ContractBase = Omit<
               indexes: readonly [
                 {
                   readonly name: 'notices_school_pub_idx';
-                  readonly columns: readonly ['school_id', 'is_published'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'notices_school_published_idx';
                   readonly columns: readonly ['school_id', 'is_published'];
                   readonly unique: false;
                 },
