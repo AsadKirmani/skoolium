@@ -23,28 +23,9 @@ import {
 import type { SchoolType } from "@/lib/theme-tokens";
 import type { EnabledModules } from "@/types/school";
 import { getEndOfTodayIst } from "@/lib/date-utils";
+import { buildLiveSiteUrl } from "@/lib/url-helpers";
 
 export const dynamic = "force-dynamic";
-
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
-const PROTOCOL = ROOT_DOMAIN.startsWith("localhost") ? "http" : "https";
-
-function buildLiveSiteUrl(
-  customDomain: string | null | undefined,
-  slug: string | null | undefined,
-): string | null {
-  if (customDomain) {
-    const cleanHost = customDomain
-      .replace(/^https?:\/\//i, "")
-      .split("/")[0]
-      .trim();
-    if (cleanHost) return `https://${cleanHost}`;
-  }
-  if (slug) {
-    return `${PROTOCOL}://${ROOT_DOMAIN}/${encodeURIComponent(slug)}`;
-  }
-  return null;
-}
 
 async function AdminOverviewContent() {
   const session = await getSession();
@@ -155,7 +136,7 @@ async function AdminOverviewContent() {
       : allEnquiries.slice(0, 5);
 
   const recentNotices = publishedNotices.slice(0, 4);
-  const liveUrl = buildLiveSiteUrl(school.customDomain, school.slug);
+  const liveUrl = buildLiveSiteUrl({slug: school.slug, customDomain: school.customDomain});
   const programsLabel = MODULE_LABELS[schoolType]?.programs ?? "Programs";
 
   const cards = [
@@ -230,7 +211,7 @@ async function AdminOverviewContent() {
 
         {liveUrl && (
           <a
-            href={liveUrl}
+            href={liveUrl.href}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 px-4 py-2 rounded-lg hover:bg-slate-800 w-fit"

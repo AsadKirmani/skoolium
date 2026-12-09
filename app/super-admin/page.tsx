@@ -11,9 +11,7 @@ import {
 } from "react-icons/fi";
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
-
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
-const PROTOCOL = ROOT_DOMAIN.startsWith("localhost") ? "http" : "https";
+import { ROOT_DOMAIN, PROTOCOL } from "@/lib/url-helpers";
 
 async function SuperAdminOverviewContent() {
   const session = await getSession();

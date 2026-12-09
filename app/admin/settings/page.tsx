@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import SettingsForm from "@/components/admin/settings-form";
+import SettingsForm from "@/components/admin/settings/settings-form";
 import { Suspense } from "react";
 
 async function AdminSettingsContent() {

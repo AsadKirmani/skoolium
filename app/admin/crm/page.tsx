@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import CrmBoard from "@/components/admin/crm-board";
+import CrmBoard from "@/components/admin/crm/crm-board";
 
 async function AdminCrmContent() {
   const session = await getSession();

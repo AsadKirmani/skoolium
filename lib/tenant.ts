@@ -1,23 +1,20 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { db } from "@/prisma/db";
 import { and, or } from "@prisma/orm-postgres/orm-client";
-import type {
-  EnabledModules,
-  TenantThemeConfig,
-  SchoolTimings,
-  MandatoryDisclosureInfo,
-  InstitutionContent,
-} from "@/types/school";
-import type { SchoolType } from "@/lib/theme-tokens";
+import { db } from "@/prisma/db";
 import {
   isModuleAllowedForType,
   sanitizeEnabledModules,
 } from "@/lib/institution-capabilities";
-
-const ROOT_DOMAIN = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000")
-  .toLowerCase()
-  .trim();
+import type { SchoolType } from "@/lib/theme-tokens";
+import { normalizeDomainHost, ROOT_DOMAIN } from "@/lib/url-helpers";
+import type {
+  EnabledModules,
+  InstitutionContent,
+  MandatoryDisclosureInfo,
+  SchoolTimings,
+  TenantThemeConfig,
+} from "@/types/school";
 
 const RESERVED_SLUGS = new Set([
   "admin",
@@ -34,6 +31,12 @@ const RESERVED_SLUGS = new Set([
 
 export type SchoolModuleKey = keyof EnabledModules;
 
+function stripHostPortAndWww(hostOrSlug: string): string {
+  return normalizeDomainHost(hostOrSlug)
+    .replace(/:\d+$/, "")
+    .replace(/^www\./, "");
+}
+
 export function normalizeDomainInput(rawDomain: string): string | null {
   let decoded: string;
   try {
@@ -42,16 +45,11 @@ export function normalizeDomainInput(rawDomain: string): string | null {
     return null;
   }
 
-  const cleaned = decoded
-    .toLowerCase()
-    .trim()
-    .replace(/:\d+$/, "")
-    .replace(/^www\./, "");
-
+  const cleaned = stripHostPortAndWww(decoded);
   if (!cleaned || cleaned.length > 253) return null;
   if (!/^[a-z0-9.-]+$/.test(cleaned)) return null;
 
-  const rootHost = ROOT_DOMAIN.replace(/:\d+$/, "").replace(/^www\./, "");
+  const rootHost = stripHostPortAndWww(ROOT_DOMAIN);
 
   if (cleaned === rootHost) {
     return null;
@@ -59,14 +57,12 @@ export function normalizeDomainInput(rawDomain: string): string | null {
 
   if (cleaned.endsWith(`.${rootHost}`)) {
     const slugPart = cleaned.slice(0, -(rootHost.length + 1));
-    // Reject nested or reserved platform hosts
     if (!slugPart || slugPart.includes(".") || RESERVED_SLUGS.has(slugPart)) {
       return null;
     }
     return slugPart;
   }
 
-  // Reject bare reserved platform words (e.g. from root-domain path fallback)
   if (!cleaned.includes(".") && RESERVED_SLUGS.has(cleaned)) {
     return null;
   }
@@ -74,10 +70,6 @@ export function normalizeDomainInput(rawDomain: string): string | null {
   return cleaned;
 }
 
-/**
- * Resolves an active school tenant by slug or customDomain.
- * Wrapped in `cache()` so layout, `generateMetadata`, and page share one DB lookup per request.
- */
 export const getSchoolByDomain = cache(async (rawDomain: string) => {
   const normalized = normalizeDomainInput(rawDomain);
   if (!normalized) return null;
@@ -149,39 +141,26 @@ export async function requireTenantPage(
 
 function getTrustedHost(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-host");
-  const raw = (forwarded?.split(",")[0] || req.headers.get("host") || "")
-    .toLowerCase()
-    .trim();
-  return raw;
+  return (forwarded?.split(",")[0] || req.headers.get("host") || "").trim();
 }
 
-/**
- * Resolves active school tenant for public API routes from trusted request host.
- * Never trusts client-supplied `schoolId` in request body/query.
- */
 export async function resolvePublicTenantFromRequest(req: Request) {
   const rawHost = getTrustedHost(req);
   if (!rawHost) return null;
 
-  const hostWithoutPort = rawHost.replace(/:\d+$/, "").replace(/^www\./, "");
-  const rootWithoutPort = ROOT_DOMAIN.replace(/:\d+$/, "").replace(/^www\./, "");
+  const hostWithoutPort = stripHostPortAndWww(rawHost);
+  const rootWithoutPort = stripHostPortAndWww(ROOT_DOMAIN);
 
-  // 1. Subdomain or Custom Domain -> resolve directly from host
   if (hostWithoutPort !== rootWithoutPort) {
     return getSchoolByDomain(rawHost);
   }
 
-  // 2. Root domain path-based fallback (e.g. localhost:3000/greenvalley/admission)
-  // Only trust same-origin Referer path segment, never body.schoolId
   const referer = req.headers.get("referer");
   if (!referer) return null;
 
   try {
     const refUrl = new URL(referer);
-    const refHost = refUrl.host
-      .toLowerCase()
-      .replace(/:\d+$/, "")
-      .replace(/^www\./, "");
+    const refHost = stripHostPortAndWww(refUrl.host);
     if (refHost !== rootWithoutPort) return null;
 
     const firstSegment = refUrl.pathname.split("/").filter(Boolean)[0];

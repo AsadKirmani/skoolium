@@ -1,4 +1,4 @@
-import SchoolsManager from "@/components/super-admin/schools-manager";
+import SchoolsManager from "@/components/super-admin/schools/schools-manager";
 
 export default function SuperAdminSchoolsPage() {
   return (

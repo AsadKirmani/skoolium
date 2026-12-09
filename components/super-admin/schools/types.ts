@@ -1,0 +1,21 @@
+export type InstitutionType = "preschool" | "k12" | "college";
+
+export interface SchoolRow {
+  id: string;
+  name: string;
+  slug: string;
+  schoolType: InstitutionType;
+  customDomain: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface OnboardSchoolInput {
+  name: string;
+  slug: string;
+  customDomain: string;
+  schoolType: InstitutionType;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+}

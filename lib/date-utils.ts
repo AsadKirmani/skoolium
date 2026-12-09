@@ -48,3 +48,16 @@ export function formatDateIst(value: Date | string | null | undefined): string {
     year: "numeric",
   }).format(date);
 }
+
+export function formatDateInputIst(
+  value: Date | string | null | undefined,
+): string {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
