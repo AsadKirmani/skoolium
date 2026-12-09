@@ -107,7 +107,7 @@ export async function PATCH(req: Request) {
   };
 
   await db.orm.public.Schools.where({ id: schoolId }).update({
-    //institutionContent: nextInstitutionContent,
+    institutionContent: nextInstitutionContent,
   });
 
   const scopedResponse: Record<string, unknown> = {
