@@ -9,9 +9,10 @@ export const COMMON_MODULES: readonly SchoolModuleKey[] = [
   "campusLife",
 ];
 
-// Only truly toggleable optional modules in v1.0
+// Exactly 3 approved toggleable optional modules in v1.0
 export const OPTIONAL_MODULES: readonly SchoolModuleKey[] = [
   "achievements",
+  "mandatoryDisclosure",
   "tcVerification",
 ];
 
@@ -78,7 +79,6 @@ export function isModuleAllowedForType(
   moduleKey: SchoolModuleKey,
 ): boolean {
   if (COMMON_MODULES.includes(moduleKey)) return true;
-  if (moduleKey === "mandatoryDisclosure") return schoolType === "k12";
   return INSTITUTION_CAPABILITIES[schoolType].allowedOptionalModules.includes(
     moduleKey,
   );
@@ -91,17 +91,18 @@ export function getDefaultEnabledModules(
 }
 
 /**
- * Common modules remain enabled across all institution types.
- * Mandatory Disclosure is locked ON for K-12 and OFF for Preschool/College.
- * Only optional modules (achievements, tcVerification) are toggleable per schoolType.
+ * - Common modules remain enabled across all institution types.
+ * - Optional modules (achievements, mandatoryDisclosure, tcVerification) are
+ *   toggleable only when permitted for the institution's schoolType.
+ * - Unknown legacy keys (e.g. `marquee`) are stripped automatically.
  */
 export function sanitizeEnabledModules(
   schoolType: SchoolType,
   modules?: Partial<EnabledModules> | null,
 ): EnabledModules {
-  const allowedOptional = new Set(
-    INSTITUTION_CAPABILITIES[schoolType].allowedOptionalModules,
-  );
+  const capability = INSTITUTION_CAPABILITIES[schoolType];
+  const allowedOptional = new Set(capability.allowedOptionalModules);
+  const defaults = capability.defaultEnabledModules;
 
   return {
     // Common v1.0 modules (always enabled)
@@ -109,16 +110,17 @@ export function sanitizeEnabledModules(
     programs: true,
     faculty: true,
     campusLife: true,
-    // Mandatory for K-12, disabled for Preschool & College
-    mandatoryDisclosure: schoolType === "k12",
-    // Deferred / unused in v1.0
+    // Deferred in v1.0
     videoGallery: false,
-    // Toggleable optional modules
+    // Approved toggleable optional modules (fallback to type default if undefined)
     achievements: allowedOptional.has("achievements")
-      ? Boolean(modules?.achievements)
+      ? Boolean(modules?.achievements ?? defaults.achievements)
+      : false,
+    mandatoryDisclosure: allowedOptional.has("mandatoryDisclosure")
+      ? Boolean(modules?.mandatoryDisclosure ?? defaults.mandatoryDisclosure)
       : false,
     tcVerification: allowedOptional.has("tcVerification")
-      ? Boolean(modules?.tcVerification)
+      ? Boolean(modules?.tcVerification ?? defaults.tcVerification)
       : false,
   };
 }

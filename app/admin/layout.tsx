@@ -9,6 +9,8 @@ import {
   type SchoolType,
   type TenantThemeConfig,
 } from "@/lib/theme-tokens";
+import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
+import type { EnabledModules } from "@/types/school";
 import AdminSidebar from "@/components/admin/sidebar";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +81,7 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
     "schoolType",
     "isActive",
     "themeConfig",
+    "enabledModules",
   )
     .where({ id: session.schoolId })
     .first();
@@ -102,12 +105,19 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
     session.schoolType ??
     "k12") as SchoolType;
 
+  const enabledModules = sanitizeEnabledModules(
+    liveSchoolType,
+    school.enabledModules as Partial<EnabledModules> | null,
+  );
+
   return (
     <div style={cssVars} className="min-h-screen bg-slate-50">
       <AdminSidebar
         schoolName={school.name}
         userEmail={session.email}
         schoolType={liveSchoolType}
+        role={session.role}
+        enabledModules={enabledModules}
       />
       <main className="lg:pl-64 min-h-screen">
         <div className="p-4 sm:p-6 lg:p-8">{children}</div>

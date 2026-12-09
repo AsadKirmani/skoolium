@@ -1,67 +1,80 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
+import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
+import {
+  jsonError,
+  jsonOk,
+  parseDeleteId,
+  parseJsonBody,
+} from "@/lib/api-helpers";
+import { safeUrlOrPathSchema } from "@/lib/validators";
+import { deleteTenantObject } from "@/lib/storage";
 
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+const PRIVATE_TC_FILENAME_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i;
 
-const safeUrlOrPathSchema = z
-  .string()
-  .trim()
-  .max(500, "URL is too long")
-  .refine(
-    (val) => {
-      if (val.startsWith("/")) return !val.startsWith("//");
-      try {
-        return new URL(val).protocol === "https:";
-      } catch {
-        return false;
-      }
-    },
-    { message: "Must be a valid https:// URL or relative /path" },
-  );
+function isTenantPrivateTcKey(schoolId: string, value: string): boolean {
+  const prefix = `tenants/${schoolId}/tc/`;
+  if (!value.startsWith(prefix)) return false;
+  return PRIVATE_TC_FILENAME_RE.test(value.slice(prefix.length));
+}
 
-const createTcSchema = z
-  .object({
-    tcNumber: z
-      .string()
-      .trim()
-      .min(1, "TC number is required")
-      .max(80)
-      .transform((v) => v.replace(/\s+/g, " ")),
-    admissionNo: z
-      .string()
-      .trim()
-      .min(1, "Admission number is required")
-      .max(80)
-      .transform((v) => v.replace(/\s+/g, " ")),
-    studentName: z.string().trim().min(2, "Student name is required").max(120),
-    fatherName: z.string().trim().min(2, "Father's name is required").max(120),
-    classLastStudied: z
-      .string()
-      .trim()
-      .min(1, "Class last studied is required")
-      .max(50),
-    issueDate: z.string().trim().min(2, "Issue date is required").max(40),
-    fileUrl: safeUrlOrPathSchema
-      .optional()
-      .or(z.literal(""))
-      .nullable()
-      .transform((v) => (v ? v : null)),
-    isVerified: z.boolean().default(true),
-  })
-  .strict();
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function buildCreateTcSchema(schoolId: string) {
+  const tcFileRefSchema = z
+    .string()
+    .trim()
+    .max(500, "File reference is too long")
+    .refine(
+      (val) =>
+        isTenantPrivateTcKey(schoolId, val) ||
+        safeUrlOrPathSchema.safeParse(val).success,
+      {
+        message:
+          "File must be an uploaded TC PDF or a valid https:// URL",
+      },
+    );
+
+  return z
+    .object({
+      tcNumber: z
+        .string()
+        .trim()
+        .min(1, "TC number is required")
+        .max(80)
+        .transform((v) => v.replace(/\s+/g, " ")),
+      admissionNo: z
+        .string()
+        .trim()
+        .min(1, "Admission number is required")
+        .max(80)
+        .transform((v) => v.replace(/\s+/g, " ")),
+      studentName: z.string().trim().min(2, "Student name is required").max(120),
+      fatherName: z.string().trim().min(2, "Father's name is required").max(120),
+      classLastStudied: z
+        .string()
+        .trim()
+        .min(1, "Class last studied is required")
+        .max(50),
+      issueDate: z.string().trim().min(2, "Issue date is required").max(40),
+      fileUrl: tcFileRefSchema
+        .optional()
+        .or(z.literal(""))
+        .nullable()
+        .transform((v) => (v ? v : null)),
+      isVerified: z.boolean().default(true),
+    })
+    .strict();
+}
 
 const toggleTcVerifiedSchema = z
   .object({
     id: z.string().uuid("Invalid record ID"),
     isVerified: z.boolean(),
-  })
-  .strict();
-
-const deleteTcSchema = z
-  .object({
-    id: z.string().uuid("Invalid record ID"),
   })
   .strict();
 
@@ -72,13 +85,18 @@ export async function GET() {
   });
   if (!auth.ok) return auth.response;
 
-  const records = await db.orm.public.TcRecords.where({
-    schoolId: auth.session.schoolId!,
-  })
-    .orderBy((t) => t.createdAt.desc())
-    .all();
+  try {
+    const records = await db.orm.public.TcRecords.where({
+      schoolId: auth.session.schoolId!,
+    })
+      .orderBy((t) => t.createdAt.desc())
+      .all();
 
-  return NextResponse.json({ records }, { headers: NO_STORE_HEADERS });
+    return jsonOk({ records });
+  } catch (err) {
+    console.error("GET TC records error:", err);
+    return jsonError("Failed to load TC records", 500);
+  }
 }
 
 export async function POST(req: Request) {
@@ -88,50 +106,48 @@ export async function POST(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  let rawBody: unknown;
-  try {
-    rawBody = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid request payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
 
-  const parsed = createTcSchema.safeParse(rawBody);
+  const schoolId = auth.session.schoolId!;
+  const parsed = buildCreateTcSchema(schoolId).safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid TC record data" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid TC record data",
+      400,
     );
   }
 
   try {
+    // Prevent case-insensitive TC duplicates (public lookup uses ILIKE)
+    const escapedTc = escapeLikePattern(parsed.data.tcNumber);
+    const duplicate = await db.orm.public.TcRecords.select("id")
+      .where((t) => and(t.schoolId.eq(schoolId), t.tcNumber.ilike(escapedTc)))
+      .first();
+
+    if (duplicate) {
+      return jsonError(
+        "A Transfer Certificate with this TC Number already exists for your school",
+        409,
+      );
+    }
+
     const created = await db.orm.public.TcRecords.create({
-      schoolId: auth.session.schoolId!,
+      schoolId,
       ...parsed.data,
     });
 
-    return NextResponse.json(
-      { record: created },
-      { status: 201, headers: NO_STORE_HEADERS },
-    );
+    return jsonOk({ record: created }, 201);
   } catch (err: unknown) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
-      return NextResponse.json(
-        {
-          error:
-            "A Transfer Certificate with this TC Number already exists for your school",
-        },
-        { status: 409, headers: NO_STORE_HEADERS },
+      return jsonError(
+        "A Transfer Certificate with this TC Number already exists for your school",
+        409,
       );
     }
     console.error("Create TC error:", err);
-    return NextResponse.json(
-      { error: "Failed to save TC record" },
-      { status: 500, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Failed to save TC record", 500);
   }
 }
 
@@ -142,37 +158,32 @@ export async function PATCH(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  let rawBody: unknown;
-  try {
-    rawBody = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid request payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
 
-  const parsed = toggleTcVerifiedSchema.safeParse(rawBody);
+  const parsed = toggleTcVerifiedSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid update payload",
+      400,
     );
   }
 
-  const updated = await db.orm.public.TcRecords.where({
-    id: parsed.data.id,
-    schoolId: auth.session.schoolId!,
-  }).update({ isVerified: parsed.data.isVerified });
+  try {
+    const updated = await db.orm.public.TcRecords.where({
+      id: parsed.data.id,
+      schoolId: auth.session.schoolId!,
+    }).update({ isVerified: parsed.data.isVerified });
 
-  if (!updated) {
-    return NextResponse.json(
-      { error: "TC record not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    if (!updated) {
+      return jsonError("TC record not found", 404);
+    }
+
+    return jsonOk({ record: updated });
+  } catch (err) {
+    console.error("PATCH TC error:", err);
+    return jsonError("Failed to update TC record", 500);
   }
-
-  return NextResponse.json({ record: updated }, { headers: NO_STORE_HEADERS });
 }
 
 export async function DELETE(req: Request) {
@@ -182,30 +193,37 @@ export async function DELETE(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const body = await req.json().catch(() => null);
-  const queryId = new URL(req.url).searchParams.get("id");
-  const candidate =
-    body && typeof body === "object" ? body : queryId ? { id: queryId } : null;
+  const target = await parseDeleteId(req, "TC record ID");
+  if (!target.ok) return target.response;
 
-  const parsed = deleteTcSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid record ID" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+  const schoolId = auth.session.schoolId!;
+
+  try {
+    const existing = await db.orm.public.TcRecords.select("id", "fileUrl")
+      .where({ id: target.id, schoolId })
+      .first();
+
+    if (!existing) {
+      return jsonError("TC record not found", 404);
+    }
+
+    await db.orm.public.TcRecords.where({
+      id: existing.id,
+      schoolId,
+    }).delete();
+
+    // Best-effort cleanup of private R2 PDF after DB delete succeeds
+    if (existing.fileUrl && isTenantPrivateTcKey(schoolId, existing.fileUrl)) {
+      try {
+        await deleteTenantObject(schoolId, existing.fileUrl, "private");
+      } catch (storageErr) {
+        console.warn("Failed to delete orphaned TC PDF from R2:", storageErr);
+      }
+    }
+
+    return jsonOk({ ok: true });
+  } catch (err) {
+    console.error("DELETE TC error:", err);
+    return jsonError("Failed to delete TC record", 500);
   }
-
-  const deleted = await db.orm.public.TcRecords.where({
-    id: parsed.data.id,
-    schoolId: auth.session.schoolId!,
-  }).delete();
-
-  if (!deleted) {
-    return NextResponse.json(
-      { error: "TC record not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
-  }
-
-  return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
 }

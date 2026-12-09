@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FiSave, FiCheck, FiExternalLink } from "react-icons/fi";
 import AppearanceTab from "@/components/admin/appearance-tab";
 import { Input, Textarea, Checkbox } from "@/components/ui/form-controls";
@@ -12,6 +13,7 @@ import {
 import {
   INSTITUTION_CAPABILITIES,
   isModuleAllowedForType,
+  sanitizeEnabledModules,
 } from "@/lib/institution-capabilities";
 import type { EnabledModules, SchoolTimings } from "@/types/school";
 import { Button } from "../ui/button";
@@ -154,14 +156,19 @@ function normalizeTheme(
 }
 
 const OPTIONAL_MODULES_LIST: {
-  key: "achievements" | "tcVerification";
+  key: "achievements" | "mandatoryDisclosure" | "tcVerification";
   title: string;
   subtitle: string;
 }[] = [
   {
     key: "achievements",
     title: "Toppers & Achievements",
-    subtitle: "Show student toppers and award highlights",
+    subtitle: "Show student toppers and award highlights on your website",
+  },
+  {
+    key: "mandatoryDisclosure",
+    title: "Mandatory Public Disclosure",
+    subtitle: "Publish CBSE Appendix IX compliance info and statutory documents",
   },
   {
     key: "tcVerification",
@@ -172,6 +179,7 @@ const OPTIONAL_MODULES_LIST: {
 ];
 
 export default function SettingsForm() {
+  const router = useRouter();
   const [data, setData] = useState<SchoolSettings | null>(null);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"details" | "look">("details");
@@ -213,10 +221,10 @@ export default function SettingsForm() {
               office: res.school.timings?.office ?? "",
             },
             themeConfig: normalizeTheme(res.school.themeConfig, schoolType),
-            enabledModules: {
-              ...res.school.enabledModules,
-              mandatoryDisclosure: schoolType === "k12",
-            },
+            enabledModules: sanitizeEnabledModules(
+              schoolType,
+              res.school.enabledModules,
+            ),
           });
         }
       })
@@ -252,10 +260,10 @@ export default function SettingsForm() {
         office: data.timings.office ?? "",
       },
       themeConfig: data.themeConfig,
-      enabledModules: {
-        ...data.enabledModules,
-        mandatoryDisclosure: data.schoolType === "k12",
-      },
+      enabledModules: sanitizeEnabledModules(
+        data.schoolType,
+        data.enabledModules,
+      ),
     };
 
     try {
@@ -279,21 +287,23 @@ export default function SettingsForm() {
             ? {
                 ...prev,
                 name: result.school.name ?? prev.name,
-                announcementText:
-                  result.school.announcementText ?? prev.announcementText,
+                announcementText: result.school.announcementText ?? "",
                 themeConfig: normalizeTheme(
                   result.school.themeConfig,
                   prev.schoolType,
                 ),
-                mapEmbedUrl: result.school.mapEmbedUrl ?? prev.mapEmbedUrl,
-                enabledModules:
+                mapEmbedUrl: result.school.mapEmbedUrl ?? "",
+                enabledModules: sanitizeEnabledModules(
+                  prev.schoolType,
                   result.school.enabledModules ?? prev.enabledModules,
+                ),
               }
             : prev,
         );
       }
 
       setSaved(true);
+      router.refresh();
       setTimeout(() => setSaved(false), 3000);
     } catch {
       setError("Network error while saving settings. Please try again.");
@@ -305,6 +315,7 @@ export default function SettingsForm() {
   if (loadError) {
     return (
       <div
+        role="alert"
         style={{ borderRadius: "var(--radius, 0.375rem)" }}
         className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3 max-w-3xl"
       >
@@ -335,6 +346,7 @@ export default function SettingsForm() {
 
       {error && (
         <div
+          role="alert"
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
           className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3"
         >
@@ -534,41 +546,65 @@ export default function SettingsForm() {
             className="bg-white border border-slate-200 p-5 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
-                Optional Modules
-              </h2>
-              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Optional Modules
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Disabled modules are hidden from your public website and
+                  sidebar.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
                 {INSTITUTION_CAPABILITIES[data.schoolType].label}
               </span>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-3">
-              {optionalModules.map((sec) => (
-                <div
-                  key={sec.key}
-                  style={{ borderRadius: "var(--radius, 0.375rem)" }}
-                  className="p-3 border border-slate-200 hover:bg-slate-50/70 transition"
-                >
-                  <Checkbox
-                    checked={Boolean(data.enabledModules[sec.key])}
-                    onChange={(checked) =>
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              enabledModules: {
-                                ...prev.enabledModules,
-                                [sec.key]: checked,
-                              },
-                            }
-                          : prev,
-                      )
-                    }
-                    label={sec.title}
-                    description={sec.subtitle}
-                  />
-                </div>
-              ))}
+              {optionalModules.map((sec) => {
+                const isEnabled = Boolean(data.enabledModules[sec.key]);
+                return (
+                  <div
+                    key={sec.key}
+                    style={{ borderRadius: "var(--radius, 0.375rem)" }}
+                    className={`p-3 border transition space-y-2 ${
+                      isEnabled
+                        ? "border-slate-300 bg-white"
+                        : "border-slate-200 bg-slate-50/80"
+                    }`}
+                  >
+                    <div className="flex items-center justify-end">
+                      <span
+                        className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          isEnabled
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-slate-200/70 text-slate-600"
+                        }`}
+                      >
+                        {isEnabled ? "Enabled" : "Disabled"}
+                      </span>
+                    </div>
+                    <Checkbox
+                      checked={isEnabled}
+                      onChange={(checked) =>
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                enabledModules: {
+                                  ...prev.enabledModules,
+                                  [sec.key]: checked,
+                                },
+                              }
+                            : prev,
+                        )
+                      }
+                      label={sec.title}
+                      description={sec.subtitle}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </section>
         </div>

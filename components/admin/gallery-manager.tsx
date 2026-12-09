@@ -5,6 +5,7 @@ import { FiPlus, FiTrash2, FiEye, FiEyeOff } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import { Input, Select, DateInput } from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
+import { FileUploadInput } from "../ui/file-upload-input";
 
 interface GalleryItem {
   id: string;
@@ -268,6 +269,15 @@ export default function GalleryManager() {
             onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
             placeholder="https://... or /images/sports-day.jpg"
           />
+        <FileUploadInput
+          label="Gallery Photo"
+          purpose="gallery"
+          required
+          value={form.imageUrl}
+          onChange={(url) =>
+            setForm((prev) => ({ ...prev, imageUrl: url }))
+          }
+        />
         </form>
       </Modal>
 

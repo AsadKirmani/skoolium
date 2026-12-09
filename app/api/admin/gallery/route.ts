@@ -6,6 +6,8 @@ import {
   deleteByIdSchema,
 } from "@/lib/validators";
 import { requireAdmin } from "@/lib/guards";
+import { jsonError, jsonOk, parseDeleteId } from "@/lib/api-helpers";
+import { cleanupPublicAsset } from "@/lib/storage";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
@@ -87,35 +89,33 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
-  });
+  const auth = await requireAdmin({ roles: ["school_admin", "cms_manager"] });
   if (!auth.ok) return auth.response;
 
-  const body = await req.json().catch(() => null);
-  const queryId = new URL(req.url).searchParams.get("id");
-  const candidate =
-    body && typeof body === "object" ? body : queryId ? { id: queryId } : null;
+  const target = await parseDeleteId(req, "gallery item ID");
+  if (!target.ok) return target.response;
 
-  const parsed = deleteByIdSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid gallery item ID" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+  const schoolId = auth.session.schoolId!;
+
+  try {
+    const existing = await db.orm.public.GalleryItems.select("id", "imageUrl")
+      .where({ id: target.id, schoolId })
+      .first();
+
+    if (!existing) {
+      return jsonError("Gallery item not found", 404);
+    }
+
+    await db.orm.public.GalleryItems.where({
+      id: existing.id,
+      schoolId,
+    }).delete();
+
+    await cleanupPublicAsset(schoolId, existing.imageUrl, "gallery");
+
+    return jsonOk({ ok: true });
+  } catch (err) {
+    console.error("DELETE gallery error:", err);
+    return jsonError("Failed to delete gallery item", 500);
   }
-
-  const deleted = await db.orm.public.GalleryItems.where({
-    id: parsed.data.id,
-    schoolId: auth.session.schoolId!,
-  }).delete();
-
-  if (!deleted) {
-    return NextResponse.json(
-      { error: "Gallery item not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
-  }
-
-  return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
 }

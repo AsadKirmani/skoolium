@@ -5,6 +5,7 @@ import { FiPlus, FiTrash2, FiExternalLink, FiSearch } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import { Input, DateInput, Toggle } from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
+import { FileUploadInput } from "../ui/file-upload-input";
 
 interface TcRecord {
   id: string;
@@ -132,6 +133,17 @@ export default function TcManager() {
       );
     }
   }
+  async function handleOpenTcPdf(tcId: string) {
+    const res = await fetch(`/api/admin/tc/${tcId}/file`, {
+      credentials: "same-origin",
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.url) {
+      setError(data?.error || "Could not open TC file");
+      return;
+    }
+    window.open(data.url, "_blank", "noopener,noreferrer");
+  }
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this TC record?")) return;
@@ -252,11 +264,7 @@ export default function TcManager() {
                                 label: "Open TC Document",
                                 icon: <FiExternalLink />,
                                 onClick: () => {
-                                  window.open(
-                                    rec.fileUrl!,
-                                    "_blank",
-                                    "noopener,noreferrer",
-                                  );
+                                  handleOpenTcPdf(rec.id)
                                 },
                               },
                             ]
@@ -355,6 +363,14 @@ export default function TcManager() {
             value={form.fileUrl}
             onChange={(e) => setForm({ ...form, fileUrl: e.target.value })}
             placeholder="https://... or /tc/tc-001.pdf"
+          />
+          <FileUploadInput
+            label="Transfer Certificate PDF"
+            purpose="tc"
+            value={form.fileUrl}
+            onChange={(objectKey) =>
+              setForm((prev) => ({ ...prev, fileUrl: objectKey }))
+            }
           />
 
           <div className="pt-1">
