@@ -11,12 +11,13 @@ const enquiryIdQuerySchema = z.string().uuid("Invalid enquiry ID");
 export async function GET(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
-    
   });
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(req.url);
-  const parsedId = enquiryIdQuerySchema.safeParse(searchParams.get("enquiryId"));
+  const parsedId = enquiryIdQuerySchema.safeParse(
+    searchParams.get("enquiryId"),
+  );
   if (!parsedId.success) {
     return NextResponse.json(
       { error: "Invalid enquiry ID" },
@@ -50,7 +51,6 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
-    
   });
   if (!auth.ok) return auth.response;
 
@@ -94,8 +94,8 @@ export async function POST(req: Request) {
         id: enquiryId,
         schoolId,
       }).update({
-        nextFollowUpAt,
         updatedAt: new Date(),
+        ...(nextFollowUpAt instanceof Date ? { nextFollowUpAt } : {}),
       });
     }
 

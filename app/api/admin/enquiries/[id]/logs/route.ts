@@ -117,12 +117,21 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    const created = await db.orm.public.EnquiryLogs.create({
-      schoolId,
-      enquiryId: enquiry.id,
-      userId,
-      action: parsed.data.action,
-      remark: parsed.data.remark,
+    const created = await db.transaction(async (tx) => {
+      const log = await tx.orm.public.EnquiryLogs.create({
+        schoolId,
+        enquiryId: enquiry.id,
+        userId,
+        action: parsed.data.action,
+        remark: parsed.data.remark,
+      });
+
+      await tx.orm.public.AdmissionEnquiries.where({
+        id: enquiry.id,
+        schoolId,
+      }).update({ updatedAt: new Date() });
+
+      return log;
     });
 
     return NextResponse.json(
