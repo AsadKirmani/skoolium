@@ -1,9 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { db } from "@/prisma/db";
 import { updateAboutSchema } from "@/lib/validators";
 import { requireAdmin } from "@/lib/guards";
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+function asPlainObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
 
 export async function GET() {
   const auth = await requireAdmin({ roles: ["school_admin", "cms_manager"] });
@@ -13,65 +18,33 @@ export async function GET() {
     .where({ id: auth.session.schoolId! })
     .first();
 
-  if (!school) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
-  }
+  if (!school) return jsonError("School not found", 404);
 
-  const content = (school.institutionContent ?? {}) as Record<string, unknown>;
-
-  return NextResponse.json(
-    { about: content.about ?? {} },
-    { headers: NO_STORE_HEADERS },
-  );
+  const content = asPlainObject(school.institutionContent);
+  return jsonOk({ about: asPlainObject(content.about) });
 }
 
 export async function PATCH(req: NextRequest) {
   const auth = await requireAdmin({ roles: ["school_admin", "cms_manager"] });
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
 
-  const parsed = updateAboutSchema.safeParse(body);
+  const parsed = updateAboutSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid input" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+    return jsonError(parsed.error.issues[0]?.message || "Invalid input", 400);
   }
 
   const school = await db.orm.public.Schools.select("institutionContent")
     .where({ id: auth.session.schoolId! })
     .first();
 
-  if (!school) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
-  }
+  if (!school) return jsonError("School not found", 404);
 
-  const existingContent = (school.institutionContent ?? {}) as Record<
-    string,
-    unknown
-  >;
-  const existingAbout =
-    existingContent.about && typeof existingContent.about === "object"
-      ? (existingContent.about as Record<string, unknown>)
-      : {};
-
+  const existingContent = asPlainObject(school.institutionContent);
   const nextAbout = {
-    ...existingAbout,
+    ...asPlainObject(existingContent.about),
     ...parsed.data.about,
   };
 
@@ -82,8 +55,5 @@ export async function PATCH(req: NextRequest) {
     },
   });
 
-  return NextResponse.json(
-    { ok: true, about: nextAbout },
-    { headers: NO_STORE_HEADERS },
-  );
+  return jsonOk({ ok: true, about: nextAbout });
 }

@@ -22,6 +22,7 @@ import {
 } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
 import type { EnabledModules } from "@/types/school";
+import { getEndOfTodayIst } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -132,8 +133,7 @@ async function AdminOverviewContent() {
     ]);
 
   const now = new Date();
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
+  const endOfToday = getEndOfTodayIst(now);
 
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 

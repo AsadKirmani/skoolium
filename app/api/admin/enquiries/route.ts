@@ -4,16 +4,10 @@ import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
 import { parseEnquiryMetadata } from "@/lib/validators";
 import type { SchoolType } from "@/types/school";
+import { formatDateIst, isoDateTimeSchema } from "@/lib/date-utils";
+
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
-
-const followUpDateSchema = z
-  .string()
-  .trim()
-  .refine((val) => !Number.isNaN(Date.parse(val)), {
-    message: "Invalid follow-up date",
-  })
-  .transform((val) => new Date(val));
 
 const createLeadSchema = z
   .object({
@@ -33,7 +27,7 @@ const createLeadSchema = z
       .default("walk_in"),
     stageId: z.string().uuid("Invalid stage ID").optional(),
     nextFollowUpAt: z
-      .union([followUpDateSchema, z.literal(""), z.null()])
+      .union([isoDateTimeSchema, z.literal(""), z.null()])
       .optional()
       .transform((val) => (val instanceof Date ? val : null)),
     notes: z.string().trim().max(500).optional().nullable(),
@@ -47,7 +41,7 @@ const patchLeadSchema = z
     stageId: z.string().uuid("Invalid stage ID").optional(),
     assignedTo: z.string().uuid("Invalid staff ID").nullable().optional(),
     nextFollowUpAt: z
-      .union([followUpDateSchema, z.literal(""), z.null()])
+      .union([isoDateTimeSchema, z.literal(""), z.null()])
       .optional()
       .transform((val) => {
         if (val === undefined) return undefined;
@@ -300,9 +294,10 @@ export async function PATCH(req: Request) {
       logParts.push(`Stage -> ${nextStageName}`);
     }
     if (nextFollowUpAt !== undefined) {
+      const label = formatDateIst(nextFollowUpAt)
       logParts.push(
         nextFollowUpAt instanceof Date
-          ? `Follow-up set for ${nextFollowUpAt.toLocaleDateString("en-GB")}`
+          ? `Follow-up set for ${label}`
           : "Follow-up cleared",
       );
     }

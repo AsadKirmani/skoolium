@@ -1,32 +1,54 @@
 import { z } from "zod";
 import type { SchoolType } from "@/types/school";
+import { isoDateTimeSchema } from "@/lib/date-utils";
+
+function isValidCalendarDate(val: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1990 || year > 2100) return false;
+
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() === month - 1 &&
+    d.getUTCDate() === day
+  );
+}
+
+const dobSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date of birth (YYYY-MM-DD)")
+  .refine(isValidCalendarDate, "Enter a valid calendar date of birth");
 
 const preschoolMetaSchema = z
   .object({
-    childDob: z
-      .string()
-      .trim()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date of birth")
-      .optional(),
+    childDob: dobSchema.optional(),
     trialClassRequested: z.boolean().optional(),
   })
   .strict();
 
 const k12MetaSchema = z
   .object({
-    previousSchool: z.string().trim().max(120).optional(),
+    previousSchool: z.string().trim().max(140).optional(),
   })
   .strict();
 
 const collegeMetaSchema = z
   .object({
-    lastQualification: z.string().trim().max(100).optional(),
-    entranceScore: z.string().trim().max(60).optional(),
+    lastQualification: z.string().trim().max(160).optional(),
+    entranceScore: z.string().trim().max(120).optional(),
   })
   .strict();
 
 export function parseEnquiryMetadata(schoolType: SchoolType, raw: unknown) {
-  const input = raw && typeof raw === "object" ? raw : {};
+  const input = raw === undefined || raw === null ? {} : raw;
+  if (typeof input !== "object" || Array.isArray(input)) {
+    return z.object({}).strict().safeParse(input);
+  }
   if (schoolType === "preschool") return preschoolMetaSchema.safeParse(input);
   if (schoolType === "k12") return k12MetaSchema.safeParse(input);
   if (schoolType === "college") return collegeMetaSchema.safeParse(input);
@@ -49,22 +71,30 @@ const cssLengthSchema = z
     "Must be a valid CSS length like 1rem or 0.375rem",
   );
 
-const safeUrlOrPathSchema = z
+export const safeUrlOrPathSchema = z
   .string()
   .trim()
   .max(500, "URL is too long")
   .refine(
     (val) => {
-      if (val.startsWith("/")) return !val.startsWith("//");
+      if (!val || /[\r\n\0]/.test(val)) return false;
+      if (val.startsWith("/")) {
+        return !val.startsWith("//") && !val.startsWith("/\\");
+      }
       try {
-        const parsed = new URL(val);
-        return parsed.protocol === "https:";
+        return new URL(val).protocol === "https:";
       } catch {
         return false;
       }
     },
     { message: "Must be a valid https:// URL or relative /path" },
   );
+
+const optionalUrlSchema = safeUrlOrPathSchema
+  .optional()
+  .or(z.literal(""))
+  .nullable()
+  .transform((v) => (v ? v : null));
 
 const ALLOWED_MAP_HOSTS = new Set([
   "maps.app.goo.gl",
@@ -174,6 +204,10 @@ export const updateSchoolSettingsSchema = z
       .string()
       .trim()
       .regex(/^[0-9+\-\s]{8,20}$/, "Invalid WhatsApp number")
+      .refine((v) => {
+        const digits = v.replace(/\D/g, "").length;
+        return digits >= 8 && digits <= 15;
+      }, "Invalid WhatsApp number")
       .optional()
       .or(z.literal(""))
       .nullable()
@@ -208,7 +242,7 @@ export const createNoticeSchema = z
     title: z.string().trim().min(3, "Notice title is required").max(220),
     category: z.string().trim().min(1).max(40).default("General"),
     noticeDate: z.string().trim().min(2, "Notice date is required").max(40),
-    attachmentUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
+    attachmentUrl: optionalUrlSchema,
     isPublished: z.boolean().default(false),
   })
   .strict();
@@ -256,17 +290,9 @@ export const toggleGalleryPublishSchema = z
 
 export const enquiryDetailsSchema = z
   .object({
-    // Preschool
-    childDob: z
-      .string()
-      .trim()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date of birth")
-      .optional()
-      .or(z.literal("")),
+    childDob: dobSchema.optional().or(z.literal("")),
     trialClassRequested: z.boolean().optional(),
-    // K-12
     previousSchool: z.string().trim().max(140).optional().or(z.literal("")),
-    // College
     lastQualification: z.string().trim().max(160).optional().or(z.literal("")),
     entranceScore: z.string().trim().max(120).optional().or(z.literal("")),
   })
@@ -283,7 +309,11 @@ export const publicEnquirySchema = z
     phone: z
       .string()
       .trim()
-      .regex(/^[0-9+\-\s]{10,15}$/, "Enter a valid 10-digit phone number"),
+      .regex(/^[0-9+\-\s]{10,15}$/, "Enter a valid 10-digit phone number")
+      .refine((v) => {
+        const digits = v.replace(/\D/g, "").length;
+        return digits >= 10 && digits <= 15;
+      }, "Enter a valid 10-digit phone number"),
     classApplyingFor: z
       .string()
       .trim()
@@ -295,16 +325,11 @@ export const publicEnquirySchema = z
   })
   .strict();
 
-const safeFileUrl = safeUrlOrPathSchema.refine(
-  (val) => val.length > 0,
-  "Document URL is required",
-);
-
 export const createDisclosureDocSchema = z
   .object({
     code: z.string().trim().min(1, "Code is required").max(20),
     title: z.string().trim().min(3, "Title is required").max(200),
-    fileUrl: safeFileUrl,
+    fileUrl: safeUrlOrPathSchema,
     fileSizeLabel: z.string().trim().max(30).optional().nullable(),
     displayOrder: z.coerce.number().int().min(0).max(999).default(0),
   })
@@ -324,7 +349,10 @@ const resultRowSchema = z
     passed: z.coerce.number().int().min(0),
     passPercentage: z.string().trim().max(10),
   })
-  .strict();
+  .strict()
+  .refine((row) => row.passed <= row.registered, {
+    message: "Passed students cannot exceed registered students",
+  });
 
 export const disclosureInfoSchema = z
   .object({
@@ -414,7 +442,7 @@ export const createProgramSchema = z
       .optional()
       .or(z.literal(""))
       .nullable(),
-    syllabusUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
+    syllabusUrl: optionalUrlSchema,
     displayOrder: z.coerce.number().int().min(0).max(999).default(0),
     isPublished: z.boolean().default(false),
   })
@@ -450,7 +478,7 @@ export const createFacultySchema = z
       .optional()
       .or(z.literal(""))
       .nullable(),
-    photoUrl: safeUrlOrPathSchema.optional().or(z.literal("")).nullable(),
+    photoUrl: optionalUrlSchema,
     bio: z.string().trim().max(500).optional().or(z.literal("")).nullable(),
     displayOrder: z.coerce.number().int().min(0).max(999).default(0),
     isPublished: z.boolean().default(false),
@@ -744,11 +772,8 @@ export const createEnquiryLogSchema = z
     action: z.enum(MANUAL_LOG_ACTIONS).default("note"),
     remark: z.string().trim().min(2, "Remark is required").max(1000),
     nextFollowUpAt: z
-      .string()
-      .datetime({ offset: true })
+      .union([isoDateTimeSchema, z.literal(""), z.null()])
       .optional()
-      .nullable()
-      .or(z.literal(""))
-      .transform((v) => (v ? new Date(v) : null)),
+      .transform((v) => (v instanceof Date ? v : null)),
   })
   .strict();
