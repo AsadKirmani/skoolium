@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { FiAlertCircle, FiCheckCircle, FiSearch } from "react-icons/fi";
-import { Input } from "@/components/ui/form-controls";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 interface TcVerificationFormProps {
   schoolName: string;
@@ -80,21 +81,31 @@ export default function TcVerificationForm({
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input
-            required
-            label="TC Number"
-            value={tcNumber}
-            onChange={(e) => setTcNumber(e.target.value)}
-            placeholder="e.g. TC/2026/014"
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="tc-verify-number">
+              TC Number <span className="text-red-600">*</span>
+            </Label>
+            <Input
+              id="tc-verify-number"
+              required
+              value={tcNumber}
+              onChange={(e) => setTcNumber(e.target.value)}
+              placeholder="e.g. TC/2026/014"
+            />
+          </div>
 
-          <Input
-            required
-            label="Admission Number"
-            value={admissionNo}
-            onChange={(e) => setAdmissionNo(e.target.value)}
-            placeholder="e.g. ADM-1024"
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="tc-verify-admission">
+              Admission Number <span className="text-red-600">*</span>
+            </Label>
+            <Input
+              id="tc-verify-admission"
+              required
+              value={admissionNo}
+              onChange={(e) => setAdmissionNo(e.target.value)}
+              placeholder="e.g. ADM-1024"
+            />
+          </div>
         </div>
 
         <button
