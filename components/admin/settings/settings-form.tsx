@@ -1,122 +1,128 @@
 "use client";
 
 import { useState } from "react";
-import { FiCheck, FiExternalLink, FiSave } from "react-icons/fi";
-import { Button } from "@/components/ui/custom-button";
-import { Tabs } from "@/components/ui/custom-tabs";
-import { ContactAddressSection } from "./contact-address-section";
-import { OptionalModulesSection } from "./optional-modules-section";
+import { Loader2 } from "lucide-react";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";
-import { TimingsAnnouncementSection } from "./timings-announcement-section";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FormSkeleton, PageHeader } from "@/components/admin/shared";
+import ThemePreviewTab from "@/components/admin/preview/theme-preview-tab";
+import { SettingsOverview, type SettingsSection } from "./settings-overview";
+import { SettingsSectionSheet } from "./settings-section-sheet";
 import type { SettingsTab } from "./types";
 import { useSchoolSettings } from "./use-school-settings";
-import ThemePreviewTab from "@/components/admin/preview/theme-preview-tab";
 
 export default function SettingsForm() {
   const {
     data,
-    loadError,
+    loading,
     saving,
-    saved,
-    error,
-    updateField,
-    updateTiming,
+    togglingModule,
+    persistSettings,
     toggleModule,
     updateTheme,
-    saveSettings,
   } = useSchoolSettings();
 
   const [tab, setTab] = useState<SettingsTab>("details");
+  const [editingSection, setEditingSection] = useState<SettingsSection | null>(
+    null,
+  );
 
-  if (loadError) {
+  if (loading || !data) {
     return (
-      <div
-        role="alert"
-        style={{ borderRadius: "var(--radius, 0.375rem)" }}
-        className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3 max-w-3xl"
-      >
-        {loadError}
+      <div className="space-y-6">
+        <PageHeader
+          title="School Settings"
+          description="Manage public website branding, contact details, timings, and active modules."
+        />
+        <div className="max-w-4xl space-y-5">
+          <FormSkeleton fields={4} />
+          <FormSkeleton fields={3} />
+        </div>
       </div>
     );
   }
 
-  if (!data) {
-    return <p className="text-sm text-slate-500">Loading settings...</p>;
-  }
-
-  const liveSiteUrl = buildLiveSiteUrl({slug: data.slug, customDomain: data.customDomain});
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await saveSettings();
-  }
+  const liveSiteUrl = buildLiveSiteUrl({
+    slug: data.slug,
+    customDomain: data.customDomain,
+  });
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-6xl">
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        items={[
-          { id: "details", label: "School Info & Sections" },
-          { id: "look", label: "Colors & Style" },
-        ]}
+    <div className="space-y-6">
+      <PageHeader
+        title="School Settings"
+        description="Manage public website branding, contact details, timings, and active modules."
+        actions={
+          <>
+            {liveSiteUrl && (
+              <a
+                href={liveSiteUrl.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Visit Live Site
+              </a>
+            )}
+            {tab === "look" && (
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => void persistSettings(data, "Theme saved")}
+              >
+                {saving && <Loader2 className="size-3.5 animate-spin" />}
+                {saving ? "Saving..." : "Save Theme"}
+              </Button>
+            )}
+          </>
+        }
       />
 
-      {error && (
-        <div
-          role="alert"
-          style={{ borderRadius: "var(--radius, 0.375rem)" }}
-          className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3"
-        >
-          {error}
+      <Tabs
+        value={tab}
+        onValueChange={(val) => setTab(String(val) as SettingsTab)}
+        className="space-y-5"
+      >
+        <div className="border-b border-border">
+          <TabsList variant="line" className="h-9 gap-4">
+            <TabsTrigger value="details" className="px-1 text-xs font-semibold">
+              School Info &amp; Modules
+            </TabsTrigger>
+            <TabsTrigger value="look" className="px-1 text-xs font-semibold">
+              Colors &amp; Style
+            </TabsTrigger>
+          </TabsList>
         </div>
-      )}
 
-      {tab === "details" ? (
-        <div className="space-y-5 max-w-3xl">
-          <ContactAddressSection data={data} onChangeField={updateField} />
-
-          <TimingsAnnouncementSection
-            announcementText={data.announcementText}
-            timings={data.timings}
-            onChangeAnnouncement={(val) => updateField("announcementText", val)}
-            onChangeTiming={updateTiming}
-          />
-
-          <OptionalModulesSection
-            schoolType={data.schoolType}
-            enabledModules={data.enabledModules}
+        <TabsContent value="details">
+          <SettingsOverview
+            data={data}
+            togglingModule={togglingModule}
+            onEditSection={(section) => setEditingSection(section)}
             onToggleModule={toggleModule}
           />
-        </div>
-      ) : (
-        <ThemePreviewTab
-          schoolType={data.schoolType}
-          value={data.themeConfig}
-          schoolName={data.name}
-          onChange={updateTheme}
-        />
-      )}
+        </TabsContent>
 
-      <div className="flex flex-wrap items-center gap-4 pt-1">
-        <Button
-          type="submit"
-          loading={saving}
-          leftIcon={saved ? <FiCheck /> : <FiSave />}
-        >
-          {saving ? "Saving..." : saved ? "Saved" : "Save Settings"}
-        </Button>
+        <TabsContent value="look">
+          <ThemePreviewTab
+            schoolType={data.schoolType}
+            value={data.themeConfig}
+            schoolName={data.name}
+            onChange={updateTheme}
+          />
+        </TabsContent>
+      </Tabs>
 
-        <a
-          href={liveSiteUrl?.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
-        >
-          <span>View School Website</span>
-          <FiExternalLink />
-        </a>
-      </div>
-    </form>
+      <SettingsSectionSheet
+        section={editingSection}
+        onOpenChange={(open) => {
+          if (!open) setEditingSection(null);
+        }}
+        data={data}
+        saving={saving}
+        onSave={(nextData) => persistSettings(nextData, "Settings updated")}
+      />
+    </div>
   );
 }

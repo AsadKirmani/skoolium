@@ -2,19 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens";
-import type { SchoolTimings } from "@/types/school";
 import { normalizeTheme } from "./settings-helpers";
 import type { OptionalModuleKey, SchoolSettings } from "./types";
 
 export function useSchoolSettings() {
   const router = useRouter();
   const [data, setData] = useState<SchoolSettings | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
+  const [togglingModule, setTogglingModule] =
+    useState<OptionalModuleKey | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -26,7 +26,7 @@ export function useSchoolSettings() {
       .then(async (res) => {
         const body = await res.json().catch(() => null);
         if (!res.ok) {
-          throw new Error(body?.error || "Unable to load school settings.");
+          throw new Error(body?.error || "Unable to load school settings");
         }
         return body;
       })
@@ -59,133 +59,120 @@ export function useSchoolSettings() {
       })
       .catch((err: unknown) => {
         if ((err as { name?: string })?.name === "AbortError") return;
-        setLoadError(
-          err instanceof Error ? err.message : "Failed to load settings.",
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load settings",
         );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => controller.abort();
   }, []);
 
-  const updateField = useCallback(
-    <K extends keyof SchoolSettings>(key: K, value: SchoolSettings[K]) => {
-      setData((prev) => (prev ? { ...prev, [key]: value } : prev));
-    },
-    [],
-  );
+  const persistSettings = useCallback(
+    async (
+      nextData: SchoolSettings,
+      successMessage = "Settings saved",
+    ): Promise<boolean> => {
+      setSaving(true);
+      const payload = {
+        name: nextData.name,
+        phone: nextData.phone,
+        email: nextData.email,
+        whatsapp: nextData.whatsapp,
+        address: nextData.address,
+        mapEmbedUrl: nextData.mapEmbedUrl,
+        announcementText: nextData.announcementText,
+        timings: {
+          summer: nextData.timings.summer ?? "",
+          winter: nextData.timings.winter ?? "",
+          office: nextData.timings.office ?? "",
+        },
+        themeConfig: nextData.themeConfig,
+        enabledModules: sanitizeEnabledModules(
+          nextData.schoolType,
+          nextData.enabledModules,
+        ),
+      };
 
-  const updateTiming = useCallback(
-    (key: keyof SchoolTimings, value: string) => {
-      setData((prev) =>
-        prev
-          ? { ...prev, timings: { ...prev.timings, [key]: value } }
-          : prev,
-      );
+      try {
+        const res = await fetch("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(payload),
+        });
+
+        const result = await res.json().catch(() => null);
+        if (!res.ok) {
+          toast.error(result?.error || "Could not save changes");
+          return false;
+        }
+
+        const merged: SchoolSettings = result?.school
+          ? {
+              ...nextData,
+              name: result.school.name ?? nextData.name,
+              announcementText: result.school.announcementText ?? "",
+              themeConfig: normalizeTheme(
+                result.school.themeConfig,
+                nextData.schoolType,
+              ),
+              mapEmbedUrl: result.school.mapEmbedUrl ?? "",
+              enabledModules: sanitizeEnabledModules(
+                nextData.schoolType,
+                result.school.enabledModules ?? nextData.enabledModules,
+              ),
+            }
+          : nextData;
+
+        setData(merged);
+        toast.success(successMessage);
+        router.refresh();
+        return true;
+      } catch {
+        toast.error("Network error while saving settings");
+        return false;
+      } finally {
+        setSaving(false);
+      }
     },
-    [],
+    [router],
   );
 
   const toggleModule = useCallback(
-    (key: OptionalModuleKey, checked: boolean) => {
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              enabledModules: { ...prev.enabledModules, [key]: checked },
-            }
-          : prev,
+    async (key: OptionalModuleKey, checked: boolean) => {
+      if (!data || togglingModule) return;
+      const previous = data;
+      const nextData: SchoolSettings = {
+        ...data,
+        enabledModules: { ...data.enabledModules, [key]: checked },
+      };
+
+      setData(nextData);
+      setTogglingModule(key);
+      const ok = await persistSettings(
+        nextData,
+        checked ? "Module enabled" : "Module disabled",
       );
+      if (!ok) setData(previous);
+      setTogglingModule(null);
     },
-    [],
+    [data, togglingModule, persistSettings],
   );
 
   const updateTheme = useCallback((nextTheme: TenantThemeConfig) => {
     setData((prev) => (prev ? { ...prev, themeConfig: nextTheme } : prev));
   }, []);
 
-  const saveSettings = useCallback(async () => {
-    if (!data || saving) return;
-
-    setSaving(true);
-    setSaved(false);
-    setError("");
-
-    const payload = {
-      name: data.name,
-      phone: data.phone,
-      email: data.email,
-      whatsapp: data.whatsapp,
-      address: data.address,
-      mapEmbedUrl: data.mapEmbedUrl,
-      announcementText: data.announcementText,
-      timings: {
-        summer: data.timings.summer ?? "",
-        winter: data.timings.winter ?? "",
-        office: data.timings.office ?? "",
-      },
-      themeConfig: data.themeConfig,
-      enabledModules: sanitizeEnabledModules(
-        data.schoolType,
-        data.enabledModules,
-      ),
-    };
-
-    try {
-      const res = await fetch("/api/admin/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify(payload),
-      });
-
-      const result = await res.json().catch(() => null);
-
-      if (!res.ok) {
-        setError(result?.error || "Could not save changes.");
-        return;
-      }
-
-      if (result?.school) {
-        setData((prev) =>
-          prev
-            ? {
-                ...prev,
-                name: result.school.name ?? prev.name,
-                announcementText: result.school.announcementText ?? "",
-                themeConfig: normalizeTheme(
-                  result.school.themeConfig,
-                  prev.schoolType,
-                ),
-                mapEmbedUrl: result.school.mapEmbedUrl ?? "",
-                enabledModules: sanitizeEnabledModules(
-                  prev.schoolType,
-                  result.school.enabledModules ?? prev.enabledModules,
-                ),
-              }
-            : prev,
-        );
-      }
-
-      setSaved(true);
-      router.refresh();
-      setTimeout(() => setSaved(false), 3000);
-    } catch {
-      setError("Network error while saving settings. Please try again.");
-    } finally {
-      setSaving(false);
-    }
-  }, [data, saving, router]);
-
   return {
     data,
-    loadError,
+    loading,
     saving,
-    saved,
-    error,
-    updateField,
-    updateTiming,
+    togglingModule,
+    persistSettings,
     toggleModule,
     updateTheme,
-    saveSettings,
   };
 }

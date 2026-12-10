@@ -1,6 +1,7 @@
 "use client";
 
 import type { TenantThemeConfig } from "@/lib/theme-tokens";
+import { Button } from "@/components/ui/button";
 import { RADIUS_OPTIONS } from "./presets";
 
 interface CustomThemePanelProps {
@@ -16,15 +17,12 @@ export function CustomThemePanel({
 }: CustomThemePanelProps) {
   return (
     <div className="space-y-4">
-      <label
-        style={{ borderRadius: "var(--radius, 0.375rem)" }}
-        className="flex items-center justify-between p-3 border border-slate-200 hover:bg-slate-50/70 transition cursor-pointer"
-      >
+      <label className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 p-3 transition hover:border-border-strong cursor-pointer">
         <div>
-          <p className="text-sm font-medium text-slate-900">
+          <p className="text-xs font-semibold text-foreground">
             Main Brand Color
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-[11px] text-muted-foreground">
             Buttons, header &amp; headings
           </p>
         </div>
@@ -32,17 +30,16 @@ export function CustomThemePanel({
           type="color"
           value={tokens.primary}
           onChange={(e) => onUpdateColor("primary", e.target.value)}
-          className="w-9 h-9 rounded cursor-pointer border border-slate-300 bg-transparent shrink-0"
+          className="size-8 shrink-0 cursor-pointer rounded-md border border-border-strong bg-transparent"
         />
       </label>
 
-      <label
-        style={{ borderRadius: "var(--radius, 0.375rem)" }}
-        className="flex items-center justify-between p-3 border border-slate-200 hover:bg-slate-50/70 transition cursor-pointer"
-      >
+      <label className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 p-3 transition hover:border-border-strong cursor-pointer">
         <div>
-          <p className="text-sm font-medium text-slate-900">Highlight Color</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs font-semibold text-foreground">
+            Highlight Color
+          </p>
+          <p className="text-[11px] text-muted-foreground">
             Announcement bar &amp; accents
           </p>
         </div>
@@ -50,31 +47,27 @@ export function CustomThemePanel({
           type="color"
           value={tokens.accent}
           onChange={(e) => onUpdateColor("accent", e.target.value)}
-          className="w-9 h-9 rounded cursor-pointer border border-slate-300 bg-transparent shrink-0"
+          className="size-8 shrink-0 cursor-pointer rounded-md border border-border-strong bg-transparent"
         />
       </label>
 
-      <div>
-        <p className="text-xs font-semibold text-slate-600 mb-2">
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">
           Corner Roundness
         </p>
         <div className="grid grid-cols-3 gap-2">
           {RADIUS_OPTIONS.map((opt) => {
             const active = tokens.radius === opt.value;
             return (
-              <button
+              <Button
                 key={opt.value}
                 type="button"
+                size="sm"
+                variant={active ? "default" : "outline"}
                 onClick={() => onUpdateRadius(opt.value)}
-                style={{ borderRadius: "var(--radius, 0.375rem)" }}
-                className={`px-3 py-2 text-xs font-semibold border outline-none focus:outline-none transition cursor-pointer ${
-                  active
-                    ? "bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900/15"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 focus-visible:border-slate-400 focus-visible:ring-2 focus-visible:ring-slate-900/15"
-                }`}
               >
                 {opt.label}
-              </button>
+              </Button>
             );
           })}
         </div>
