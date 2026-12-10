@@ -2,13 +2,17 @@
 
 import { useEffect, useState } from "react";
 import {
-  FiActivity,
-  FiCalendar,
-  FiFileText,
-  FiMessageSquare,
-  FiPhone,
-  FiSend,
-} from "react-icons/fi";
+  Activity,
+  Calendar,
+  FileText,
+  Loader2,
+  MessageSquare,
+  Phone,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 
 interface EnquiryLogItem {
   id: string;
@@ -18,15 +22,21 @@ interface EnquiryLogItem {
   actorName: string | null;
 }
 
-const ACTION_META: Record<string, { label: string; icon: React.ReactNode }> = {
-  call: { label: "Phone Call", icon: <FiPhone className="h-3.5 w-3.5" /> },
-  whatsapp: { label: "WhatsApp", icon: <FiMessageSquare className="h-3.5 w-3.5" /> },
-  visit: { label: "Campus Visit", icon: <FiCalendar className="h-3.5 w-3.5" /> },
-  note: { label: "Note", icon: <FiFileText className="h-3.5 w-3.5" /> },
+type LogAction = "call" | "whatsapp" | "visit" | "note";
+
+const ACTION_META: Record<
+  LogAction,
+  { label: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  call: { label: "Phone Call", icon: Phone },
+  whatsapp: { label: "WhatsApp", icon: MessageSquare },
+  visit: { label: "Campus Visit", icon: Calendar },
+  note: { label: "Note", icon: FileText },
 };
 
-function formatDateTime(iso: string) {
+function formatDateTimeIst(iso: string) {
   return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     hour: "2-digit",
@@ -34,39 +44,48 @@ function formatDateTime(iso: string) {
   }).format(new Date(iso));
 }
 
-export function EnquiryTimeline({ enquiryId, refreshKey = 0 }: { enquiryId: string, refreshKey?: number }) {
+export function EnquiryTimeline({
+  enquiryId,
+  refreshKey = 0,
+}: {
+  enquiryId: string;
+  refreshKey?: number;
+}) {
   const [logs, setLogs] = useState<EnquiryLogItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [action, setAction] = useState<"note" | "call" | "whatsapp" | "visit">("call");
+  const [action, setAction] = useState<LogAction>("call");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
-    fetch(`/api/admin/enquiries/${encodeURIComponent(enquiryId)}/logs`)
+    const controller = new AbortController();
+    setLoading(true);
+
+    fetch(`/api/admin/enquiries/${encodeURIComponent(enquiryId)}/logs`, {
+      signal: controller.signal,
+    })
       .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load activity");
-        if (active) setLogs(data.logs ?? []);
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.error || "Failed to load activity");
+        setLogs(data?.logs ?? []);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Error loading logs");
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load activity",
+        );
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [enquiryId, refreshKey]);
 
   async function handleAddLog(e: React.FormEvent) {
     e.preventDefault();
     if (!note.trim()) return;
     setSaving(true);
-    setError(null);
 
     try {
       const res = await fetch(
@@ -74,16 +93,21 @@ export function EnquiryTimeline({ enquiryId, refreshKey = 0 }: { enquiryId: stri
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action, remark: note }),
-        }
+          body: JSON.stringify({ action, remark: note.trim() }),
+        },
       );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to add log");
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Failed to log activity");
 
-      setLogs((prev) => [data.log, ...prev]);
+      if (data?.log) {
+        setLogs((prev) => [data.log, ...prev]);
+      }
       setNote("");
+      toast.success("Activity logged");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save log");
+      toast.error(
+        err instanceof Error ? err.message : "Could not save activity",
+      );
     } finally {
       setSaving(false);
     }
@@ -94,88 +118,89 @@ export function EnquiryTimeline({ enquiryId, refreshKey = 0 }: { enquiryId: stri
       {/* Quick-add follow-up log */}
       <form
         onSubmit={handleAddLog}
-        className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+        className="space-y-3 rounded-xl border border-border bg-surface-muted/50 p-3.5"
       >
         <div className="flex flex-wrap gap-1.5">
           {(["call", "whatsapp", "visit", "note"] as const).map((type) => (
-            <button
+            <Button
               key={type}
               type="button"
+              size="xs"
+              variant={action === type ? "default" : "outline"}
               onClick={() => setAction(type)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                action === type
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-              }`}
             >
-              {ACTION_META[type].icon}
-              <span>{ACTION_META[type].label}</span>
-            </button>
+              {ACTION_META[type].label}
+            </Button>
           ))}
         </div>
 
-        <textarea
+        <Textarea
           rows={2}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="Add follow-up summary (e.g. Parent asked for fee structure, will visit Saturday)..."
           required
-          className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+          className="bg-surface text-xs"
         />
 
-        <div className="flex items-center justify-between">
-          {error ? <p className="text-xs text-red-600">{error}</p> : <span />}
-          <button
-            type="submit"
-            disabled={saving || !note.trim()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            <FiSend className="h-3.5 w-3.5" />
-            <span>{saving ? "Saving..." : "Log Activity"}</span>
-          </button>
+        <div className="flex justify-end">
+          <Button type="submit" size="sm" disabled={saving || !note.trim()}>
+            {saving && <Loader2 className="size-3.5 animate-spin" />}
+            {saving ? "Saving..." : "Log Activity"}
+          </Button>
         </div>
       </form>
 
       {/* Activity Timeline */}
       {loading ? (
-        <p className="py-6 text-center text-xs text-slate-500">
-          Loading activity timeline...
-        </p>
+        <div className="space-y-3 pl-5">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="space-y-2 rounded-lg border border-border bg-surface p-3"
+            >
+              <div className="flex justify-between">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <Skeleton className="h-4 w-5/6" />
+            </div>
+          ))}
+        </div>
       ) : logs.length === 0 ? (
-        <p className="py-6 text-center text-xs text-slate-500">
+        <p className="rounded-lg border border-dashed border-border-strong bg-surface-muted/30 py-6 text-center text-xs text-muted-foreground">
           No activity recorded for this lead yet.
         </p>
       ) : (
-        <ol className="relative space-y-4 border-l border-slate-200 pl-5">
+        <ol className="relative space-y-3.5 border-l border-border pl-5">
           {logs.map((item) => {
-            const meta = ACTION_META[item.action] ?? {
-              label: item.action.replace(/_/g, " "),
-              icon: <FiActivity className="h-3.5 w-3.5" />,
-            };
+            const known = ACTION_META[item.action as LogAction];
+            const Icon = known?.icon ?? Activity;
+            const label = known?.label ?? item.action.replace(/_/g, " ");
 
             return (
               <li key={item.id} className="relative">
-                <span className="absolute -left-[29px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600">
-                  {meta.icon}
+                <span className="absolute -left-[29px] top-1 flex size-5 items-center justify-center rounded-full border border-border-strong bg-surface text-primary">
+                  <Icon className="size-3" />
                 </span>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="rounded-lg border border-border bg-surface p-3">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold capitalize text-slate-900">
-                      {meta.label}
+                    <span className="font-semibold capitalize text-foreground">
+                      {label}
                     </span>
-                    <span className="text-slate-400">
-                      {formatDateTime(item.createdAt)}
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {formatDateTimeIst(item.createdAt)}
                     </span>
                   </div>
 
                   {item.remark && (
-                    <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-700">
+                    <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-foreground/90">
                       {item.remark}
                     </p>
                   )}
 
-                  <p className="mt-1.5 text-[11px] text-slate-400">
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
                     By {item.actorName || "System"}
                   </p>
                 </div>

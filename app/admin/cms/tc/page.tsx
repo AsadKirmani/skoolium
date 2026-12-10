@@ -1,25 +1,21 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import TcManager from "@/components/admin/tc-manager";
+import { isModuleAllowedForType } from "@/lib/institution-capabilities";
+import { TcManager } from "@/components/admin/tc/tc-manager";
 
 export default async function AdminTcPage() {
   const session = await getSession();
-  if (!session || !session.schoolId) {
-    redirect("/admin/login");
+
+  if (!session || !session.schoolId || !session.schoolType) {
+    redirect("/login");
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-          Transfer Certificates (TC)
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Publish and verify issued Transfer Certificates for public online verification.
-        </p>
-      </div>
+  if (
+    !["school_admin", "cms_manager"].includes(session.role) ||
+    !isModuleAllowedForType(session.schoolType, "tcVerification")
+  ) {
+    redirect("/admin");
+  }
 
-      <TcManager />
-    </div>
-  );
+  return <TcManager />;
 }

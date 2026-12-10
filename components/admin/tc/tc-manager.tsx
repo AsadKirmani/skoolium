@@ -1,0 +1,164 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Award, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+  TableSkeleton,
+} from "@/components/admin/shared";
+import { TcFormSheet } from "./tc-form-sheet";
+import { TcTable } from "./tc-table";
+import { useTcRecords } from "./use-tc";
+import type { TcRecord, TcStatusFilter } from "./types";
+
+export function TcManager() {
+  const {
+    records,
+    loading,
+    saving,
+    togglingId,
+    openingFileId,
+    deletingId,
+    createRecord,
+    toggleVerified,
+    openTcPdf,
+    deleteRecord,
+  } = useTcRecords();
+
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<TcStatusFilter>("all");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<TcRecord | null>(null);
+
+  const filteredRecords = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return records.filter((r) => {
+      if (statusFilter === "verified" && !r.isVerified) return false;
+      if (statusFilter === "unverified" && r.isVerified) return false;
+      if (!q) return true;
+      return (
+        r.tcNumber.toLowerCase().includes(q) ||
+        r.admissionNo.toLowerCase().includes(q) ||
+        r.studentName.toLowerCase().includes(q) ||
+        r.fatherName.toLowerCase().includes(q)
+      );
+    });
+  }, [records, query, statusFilter]);
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const ok = await deleteRecord(deleteTarget.id);
+    if (ok) setDeleteTarget(null);
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Transfer Certificates"
+        description="Manage and verify issued Transfer Certificates for public online verification."
+        count={!loading ? records.length : undefined}
+        actions={
+          <Button onClick={() => setSheetOpen(true)}>Add TC Record</Button>
+        }
+      />
+
+      {!loading && records.length > 0 && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search TC no., admission no., student..."
+              className="pl-8.5"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { value: "all", label: "All" },
+                { value: "verified", label: "Verified" },
+                { value: "unverified", label: "Unverified" },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.value}
+                type="button"
+                size="sm"
+                variant={statusFilter === tab.value ? "default" : "outline"}
+                onClick={() => setStatusFilter(tab.value)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <TableSkeleton rows={5} columns={5} />
+      ) : records.length === 0 ? (
+        <EmptyState
+          icon={<Award />}
+          title="No Transfer Certificates added yet"
+          description="Issue and verify student TC records so parents and institutions can validate them online."
+          action={
+            <Button onClick={() => setSheetOpen(true)}>
+              Add First TC Record
+            </Button>
+          }
+        />
+      ) : filteredRecords.length === 0 ? (
+        <EmptyState
+          icon={<Search />}
+          title="No matching records"
+          description="Try a different TC number, admission number, or clear the status filter."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setQuery("");
+                setStatusFilter("all");
+              }}
+            >
+              Reset Filters
+            </Button>
+          }
+        />
+      ) : (
+        <TcTable
+          records={filteredRecords}
+          togglingId={togglingId}
+          openingFileId={openingFileId}
+          onToggleVerified={toggleVerified}
+          onOpenPdf={openTcPdf}
+          onDeleteRequest={setDeleteTarget}
+        />
+      )}
+
+      <TcFormSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        saving={saving}
+        onSubmit={createRecord}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete TC Record"
+        description={`Permanently delete certificate "${deleteTarget?.tcNumber ?? ""}" for ${deleteTarget?.studentName ?? ""}? This cannot be undone.`}
+        confirmLabel="Delete"
+        loading={Boolean(deletingId)}
+        onConfirm={confirmDelete}
+      />
+    </div>
+  );
+}

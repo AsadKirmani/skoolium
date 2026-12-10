@@ -31,7 +31,8 @@ interface MediaUploadProps {
 
 interface PresignResponse {
   uploadUrl: string;
-  publicUrl: string;
+  objectKey?: string;
+  publicUrl?: string | null;
   headers?: Record<string, string>;
   error?: string;
 }
@@ -88,7 +89,8 @@ export function MediaUpload({
   const [progress, setProgress] = React.useState(0);
 
   const effectiveAccept =
-    accept ?? (kind === "pdf" ? "application/pdf" : "image/jpeg,image/png,image/webp");
+    accept ??
+    (kind === "pdf" ? "application/pdf" : "image/jpeg,image/png,image/webp");
   const effectiveMaxMb = maxSizeMb ?? (kind === "pdf" ? 10 : 5);
 
   async function handleFile(file: File | undefined) {
@@ -109,14 +111,19 @@ export function MediaUpload({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           purpose,
-          contentType: file.type || (kind === "pdf" ? "application/pdf" : "image/jpeg"),
+          contentType:
+            file.type || (kind === "pdf" ? "application/pdf" : "image/jpeg"),
           sizeBytes: file.size,
         }),
       });
 
-      const presignData = (await presignRes.json().catch(() => null)) as PresignResponse | null;
+      const presignData = (await presignRes
+        .json()
+        .catch(() => null)) as PresignResponse | null;
 
-      if (!presignRes.ok || !presignData?.uploadUrl || !presignData?.publicUrl) {
+      const storedValue = presignData?.publicUrl || presignData?.objectKey;
+
+      if (!presignRes.ok || !presignData?.uploadUrl || !storedValue) {
         throw new Error(presignData?.error || "Could not prepare upload");
       }
 
@@ -129,7 +136,7 @@ export function MediaUpload({
         (pct) => setProgress(Math.max(15, pct)),
       );
 
-      onChange(presignData.publicUrl);
+      onChange(storedValue);
       toast.success(kind === "pdf" ? "PDF uploaded" : "Image uploaded");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Upload failed");
@@ -170,15 +177,23 @@ export function MediaUpload({
                 <p className="truncate text-xs font-medium text-foreground">
                   {value.split("/").pop() || "Uploaded PDF"}
                 </p>
-                <a
-                  href={value}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
-                >
-                  Open file
-                  <ExternalLink className="size-3" />
-                </a>
+                {value.startsWith("http://") ||
+                value.startsWith("https://") ||
+                value.startsWith("/") ? (
+                  <a
+                    href={value}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Open file
+                    <ExternalLink className="size-3" />
+                  </a>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    Stored securely in private bucket
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -212,7 +227,11 @@ export function MediaUpload({
             if (!disabled && !uploading) inputRef.current?.click();
           }}
           onKeyDown={(e) => {
-            if ((e.key === "Enter" || e.key === " ") && !disabled && !uploading) {
+            if (
+              (e.key === "Enter" || e.key === " ") &&
+              !disabled &&
+              !uploading
+            ) {
               e.preventDefault();
               inputRef.current?.click();
             }
