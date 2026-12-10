@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { formatDateInputIst } from "@/lib/date-utils";
 import type {
   CreateLeadInput,
@@ -23,7 +24,7 @@ export function useCrmLeads() {
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [timelineKey, setTimelineKey] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [patchingId, setPatchingId] = useState<string | null>(null);
 
   const requestSeqRef = useRef(0);
 
@@ -33,7 +34,6 @@ export function useCrmLeads() {
     setStages([...rawStages].sort((a, b) => a.position - b.position));
     setStaff((data.staff as StaffMember[]) ?? []);
     setCurrentUser((data.currentUser as CrmUser) ?? null);
-    setError(null);
   }, []);
 
   const refreshLeads = useCallback(async () => {
@@ -50,7 +50,9 @@ export function useCrmLeads() {
       applyPayload(data ?? {});
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
-      setError(err instanceof Error ? err.message : "Failed to load CRM data");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to load CRM data",
+      );
     } finally {
       if (seq === requestSeqRef.current) {
         setLoading(false);
@@ -81,7 +83,7 @@ export function useCrmLeads() {
       .catch((err: unknown) => {
         if ((err as { name?: string })?.name === "AbortError") return;
         if (seq === requestSeqRef.current) {
-          setError(
+          toast.error(
             err instanceof Error ? err.message : "Failed to load CRM data",
           );
         }
@@ -108,18 +110,17 @@ export function useCrmLeads() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
-          return {
-            ok: false,
-            error: data?.error || "Failed to create enquiry",
-          };
+          const message = data?.error || "Failed to create enquiry";
+          toast.error(message);
+          return { ok: false, error: message };
         }
+        toast.success("Enquiry added");
         await refreshLeads();
         return { ok: true };
       } catch {
-        return {
-          ok: false,
-          error: "Network error while creating enquiry",
-        };
+        const message = "Network error while creating enquiry";
+        toast.error(message);
+        return { ok: false, error: message };
       }
     },
     [refreshLeads],
@@ -127,6 +128,7 @@ export function useCrmLeads() {
 
   const patchLead = useCallback(
     async (leadId: string, payload: PatchLeadInput): Promise<void> => {
+      setPatchingId(leadId);
       try {
         const res = await fetch("/api/admin/enquiries", {
           method: "PATCH",
@@ -136,13 +138,16 @@ export function useCrmLeads() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
-          setError(data?.error || "Failed to update enquiry");
+          toast.error(data?.error || "Failed to update enquiry");
           return;
         }
         setTimelineKey((k) => k + 1);
+        toast.success("Enquiry updated");
         await refreshLeads();
       } catch {
-        setError("Network error while updating enquiry");
+        toast.error("Network error while updating enquiry");
+      } finally {
+        setPatchingId(null);
       }
     },
     [refreshLeads],
@@ -205,8 +210,7 @@ export function useCrmLeads() {
     setQuickFilter,
     timelineKey,
     loading,
-    error,
-    clearError: () => setError(null),
+    patchingId,
     createLead,
     patchLead,
   };

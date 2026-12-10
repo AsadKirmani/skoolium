@@ -2,27 +2,25 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import CrmBoard from "@/components/admin/crm/crm-board";
+import { TableSkeleton } from "@/components/admin/shared";
 
 async function AdminCrmContent() {
   const session = await getSession();
-  if (!session) redirect("/admin/login");
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Admission CRM</h1>
-        <p className="text-sm text-slate-500">
-          Track enquiries, update pipeline stages, and follow up.
-        </p>
-      </div>
-      <CrmBoard />
-    </div>
-  );
+  if (!session || !session.schoolId) {
+    redirect("/login");
+  }
+
+  if (!["school_admin", "crm_manager"].includes(session.role)) {
+    redirect("/admin");
+  }
+
+  return <CrmBoard />;
 }
 
 export default function AdminCrmPage() {
   return (
-    <Suspense fallback={<div className="text-sm text-slate-500">Loading CRM...</div>}>
+    <Suspense fallback={<TableSkeleton rows={6} columns={6} />}>
       <AdminCrmContent />
     </Suspense>
   );
