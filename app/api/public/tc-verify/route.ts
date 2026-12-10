@@ -1,11 +1,9 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import { requirePublicTenant } from "@/lib/guards";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 
 const tcVerifyBodySchema = z
   .object({
@@ -48,34 +46,22 @@ export async function POST(req: Request) {
   );
 
   if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Too many verification attempts. Please try again later." },
-      {
-        status: 429,
-        headers: {
-          ...NO_STORE_HEADERS,
-          "Retry-After": String(rate.retryAfterSec),
-        },
-      },
+    return jsonError(
+      "Too many verification attempts. Please try again later.",
+      429,
+      { "Retry-After": String(rate.retryAfterSec) },
     );
   }
 
   try {
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid JSON payload" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
-    }
+    const body = await parseJsonBody(req);
+    if (!body.ok) return;
 
-    const parsed = tcVerifyBodySchema.safeParse(rawBody);
+    const parsed = tcVerifyBodySchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid lookup details" },
-        { status: 400, headers: NO_STORE_HEADERS },
+      return jsonError(
+        parsed.error.issues[0]?.message || "Invalid lookup details",
+        400,
       );
     }
 
@@ -88,15 +74,10 @@ export async function POST(req: Request) {
       15 * 60 * 1000,
     );
     if (!schoolRate.allowed) {
-      return NextResponse.json(
-        { error: "Too many verification attempts right now. Please try shortly." },
-        {
-          status: 429,
-          headers: {
-            ...NO_STORE_HEADERS,
-            "Retry-After": String(schoolRate.retryAfterSec),
-          },
-        },
+      return jsonError(
+        "Too many verification attempts right now. Please try shortly.",
+        429,
+        { "Retry-After": String(schoolRate.retryAfterSec) },
       );
     }
 
@@ -121,32 +102,23 @@ export async function POST(req: Request) {
       .first();
 
     if (!record) {
-      return NextResponse.json(
-        {
-          error:
-            "No matching verified Transfer Certificate found for the provided details.",
-        },
-        { status: 404, headers: NO_STORE_HEADERS },
+      return jsonError(
+        "No matching verified Transfer Certificate found for the provided details.",
+        404,
       );
     }
 
-    return NextResponse.json(
-      {
-        record: {
-          tcNumber: record.tcNumber,
-          studentName: maskStudentName(record.studentName),
-          classLastStudied: record.classLastStudied,
-          issueDate: record.issueDate,
-          isVerified: record.isVerified,
-        },
+    return jsonOk({
+      record: {
+        tcNumber: record.tcNumber,
+        studentName: maskStudentName(record.studentName),
+        classLastStudied: record.classLastStudied,
+        issueDate: record.issueDate,
+        isVerified: record.isVerified,
       },
-      { headers: NO_STORE_HEADERS },
-    );
+    });
   } catch (err) {
     console.error("TC verification error:", err);
-    return NextResponse.json(
-      { error: "Unable to verify Transfer Certificate right now." },
-      { status: 500, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Unable to verify Transfer Certificate right now.", 500);
   }
 }

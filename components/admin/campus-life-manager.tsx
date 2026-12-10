@@ -8,10 +8,8 @@ type K12Content = NonNullable<InstitutionContent["k12"]>;
 
 export function CampusLifeManager({
   initialContent,
-  canEdit,
 }: {
   initialContent: InstitutionContent;
-  canEdit: boolean;
 }) {
   const [k12, setK12] = useState<K12Content>({
     boardName: initialContent.k12?.boardName ?? "",
@@ -76,19 +74,25 @@ export function CampusLifeManager({
           />
           <input
             value={k12.affiliationNumber ?? ""}
-            onChange={(e) => setK12({ ...k12, affiliationNumber: e.target.value })}
+            onChange={(e) =>
+              setK12({ ...k12, affiliationNumber: e.target.value })
+            }
             placeholder="Affiliation Number"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             value={k12.academicCalendarUrl ?? ""}
-            onChange={(e) => setK12({ ...k12, academicCalendarUrl: e.target.value })}
+            onChange={(e) =>
+              setK12({ ...k12, academicCalendarUrl: e.target.value })
+            }
             placeholder="Academic Calendar PDF URL (https://...)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             value={k12.examScheduleUrl ?? ""}
-            onChange={(e) => setK12({ ...k12, examScheduleUrl: e.target.value })}
+            onChange={(e) =>
+              setK12({ ...k12, examScheduleUrl: e.target.value })
+            }
             placeholder="Exam Schedule PDF URL (https://...)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
@@ -101,7 +105,9 @@ export function CampusLifeManager({
           <textarea
             rows={2}
             value={k12.curriculumOverview ?? ""}
-            onChange={(e) => setK12({ ...k12, curriculumOverview: e.target.value })}
+            onChange={(e) =>
+              setK12({ ...k12, curriculumOverview: e.target.value })
+            }
             placeholder="Curriculum & subject overview..."
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
           />
@@ -173,7 +179,9 @@ export function CampusLifeManager({
               onClick={() =>
                 setK12({
                   ...k12,
-                  transportRoutes: (k12.transportRoutes ?? []).filter((_, i) => i !== idx),
+                  transportRoutes: (k12.transportRoutes ?? []).filter(
+                    (_, i) => i !== idx,
+                  ),
                 })
               }
               className="text-red-600 hover:text-red-700 p-2 cursor-pointer"
@@ -195,7 +203,10 @@ export function CampusLifeManager({
             onClick={() =>
               setK12({
                 ...k12,
-                facilities: [...(k12.facilities ?? []), { name: "", description: "" }],
+                facilities: [
+                  ...(k12.facilities ?? []),
+                  { name: "", description: "" },
+                ],
               })
             }
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
@@ -231,7 +242,9 @@ export function CampusLifeManager({
               onClick={() =>
                 setK12({
                   ...k12,
-                  facilities: (k12.facilities ?? []).filter((_, i) => i !== idx),
+                  facilities: (k12.facilities ?? []).filter(
+                    (_, i) => i !== idx,
+                  ),
                 })
               }
               className="text-red-600 hover:text-red-700 p-2 cursor-pointer"
@@ -308,7 +321,9 @@ export function CampusLifeManager({
               onClick={() =>
                 setK12({
                   ...k12,
-                  clubsAndHouses: (k12.clubsAndHouses ?? []).filter((_, i) => i !== idx),
+                  clubsAndHouses: (k12.clubsAndHouses ?? []).filter(
+                    (_, i) => i !== idx,
+                  ),
                 })
               }
               className="text-red-600 hover:text-red-700 p-2 cursor-pointer"
@@ -318,17 +333,18 @@ export function CampusLifeManager({
           </div>
         ))}
       </section>
-
-      {canEdit && (
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-        >
-          {saved ? <FiCheck className="h-4 w-4" /> : <FiSave className="h-4 w-4" />}
-          {saving ? "Saving..." : saved ? "Saved" : "Save Campus & Academic Info"}
-        </button>
-      )}
+      <button
+        type="submit"
+        disabled={saving}
+        className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+      >
+        {saved ? (
+          <FiCheck className="h-4 w-4" />
+        ) : (
+          <FiSave className="h-4 w-4" />
+        )}
+        {saving ? "Saving..." : saved ? "Saved" : "Save Campus & Academic Info"}
+      </button>
     </form>
   );
 }

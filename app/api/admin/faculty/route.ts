@@ -1,10 +1,12 @@
-import { NextResponse } from "next/server";
-import { z } from "zod";
 import { db } from "@/prisma/db";
-import { createFacultySchema, updateFacultySchema } from "@/lib/validators";
+import {
+  jsonError,
+  jsonOk,
+  parseDeleteId,
+  parseJsonBody,
+} from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+import { createFacultySchema, updateFacultySchema } from "@/lib/validators";
 
 const NULLABLE_TEXT_FIELDS = [
   "department",
@@ -20,13 +22,17 @@ export async function GET() {
   });
   if (!auth.ok) return auth.response;
 
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
   const items = await db.orm.public.Faculty.where({
-    schoolId: auth.session.schoolId!,
+    schoolId: auth.session.schoolId,
   })
     .orderBy([(f) => f.displayOrder.asc(), (f) => f.createdAt.desc()])
     .all();
 
-  return NextResponse.json({ faculty: items }, { headers: NO_STORE_HEADERS });
+  return jsonOk({ faculty: items });
 }
 
 export async function POST(req: Request) {
@@ -35,19 +41,24 @@ export async function POST(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const parsed = createFacultySchema.safeParse(
-    await req.json().catch(() => null),
-  );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = createFacultySchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid faculty data" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid faculty data",
+      400,
     );
   }
 
   const d = parsed.data;
   const created = await db.orm.public.Faculty.create({
-    schoolId: auth.session.schoolId!,
+    schoolId: auth.session.schoolId,
     name: d.name,
     designation: d.designation,
     department: d.department || null,
@@ -59,10 +70,7 @@ export async function POST(req: Request) {
     isPublished: d.isPublished,
   });
 
-  return NextResponse.json(
-    { member: created },
-    { status: 201, headers: NO_STORE_HEADERS },
-  );
+  return jsonOk({ member: created }, 201);
 }
 
 export async function PATCH(req: Request) {
@@ -71,17 +79,25 @@ export async function PATCH(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const body = await req.json().catch(() => null);
-  const parsed = updateFacultySchema.safeParse(body);
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = updateFacultySchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid update payload",
+      400,
     );
   }
 
   const rawObj =
-    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    body.data && typeof body.data === "object"
+      ? (body.data as Record<string, unknown>)
+      : {};
   const { id, ...updates } = parsed.data;
 
   // Prevent Zod defaults on createFacultySchema from overwriting omitted fields
@@ -99,25 +115,19 @@ export async function PATCH(req: Request) {
   }
 
   if (Object.keys(updates).length === 0) {
-    return NextResponse.json(
-      { error: "No fields to update" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("No fields to update", 400);
   }
 
   const updated = await db.orm.public.Faculty.where({
     id,
-    schoolId: auth.session.schoolId!,
+    schoolId: auth.session.schoolId,
   }).update(updates);
 
   if (!updated) {
-    return NextResponse.json(
-      { error: "Faculty member not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Faculty member not found", 404);
   }
 
-  return NextResponse.json({ member: updated }, { headers: NO_STORE_HEADERS });
+  return jsonOk({ member: updated });
 }
 
 export async function DELETE(req: Request) {
@@ -126,26 +136,21 @@ export async function DELETE(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const { searchParams } = new URL(req.url);
-  const id = searchParams.get("id");
-  if (!id || !z.string().uuid().safeParse(id).success) {
-    return NextResponse.json(
-      { error: "Valid faculty ID is required" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
   }
 
+  const parsedId = await parseDeleteId(req, "faculty ID");
+  if (!parsedId.ok) return parsedId.response;
+
   const deleted = await db.orm.public.Faculty.where({
-    id,
-    schoolId: auth.session.schoolId!,
+    id: parsedId.id,
+    schoolId: auth.session.schoolId,
   }).delete();
 
   if (!deleted) {
-    return NextResponse.json(
-      { error: "Faculty member not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Faculty member not found", 404);
   }
 
-  return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
+  return jsonOk({ ok: true });
 }

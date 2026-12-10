@@ -1,4 +1,3 @@
-// app/api/admin/upload/presign/route.ts
 import { z } from "zod";
 import { requireAdmin } from "@/lib/guards";
 import { checkDistributedRateLimit } from "@/lib/rate-limit";
@@ -40,16 +39,22 @@ export async function POST(req: Request) {
   }
 
   const { purpose, contentType, sizeBytes } = parsed.data;
+  const normalizedType = contentType.split(";")[0].trim().toLowerCase();
   const rule = UPLOAD_PURPOSE_RULES[purpose];
 
   // Enforce role and optional-module access for this specific upload purpose
   const auth = await requireAdmin({
     roles: [...rule.roles],
-   // ...(rule.module ? { module: rule.module } : {}),
+    ...("module" in rule && rule.module ? { module: rule.module } : {}),
   });
   if (!auth.ok) return auth.response;
 
-  const schoolId = auth.session.schoolId!;
+  if (!auth.session.schoolId) {
+    return jsonError("School context is required for uploads", 400);
+  }
+
+  const schoolId = auth.session.schoolId;
+
   const rate = await checkDistributedRateLimit(
     `upload-presign:${schoolId}:${auth.session.userId}`,
     30,
@@ -65,7 +70,7 @@ export async function POST(req: Request) {
   const policy = UPLOAD_POLICY[rule.kind];
   const allowedTypes: readonly string[] = policy.allowedMimeTypes;
 
-  if (!allowedTypes.includes(contentType)) {
+  if (!allowedTypes.includes(normalizedType)) {
     return jsonError(
       `Unsupported file type. Allowed: ${allowedTypes.join(", ")}`,
       400,
@@ -81,7 +86,7 @@ export async function POST(req: Request) {
     const signed = await createPresignedUpload({
       schoolId,
       purpose,
-      contentType,
+      contentType: normalizedType,
       sizeBytes,
     });
 
@@ -92,7 +97,7 @@ export async function POST(req: Request) {
         publicUrl: signed.publicUrl,
         expiresInSec: signed.expiresInSec,
         headers: {
-          "Content-Type": contentType,
+          "Content-Type": normalizedType,
         },
       },
       200,

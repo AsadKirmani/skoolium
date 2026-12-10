@@ -1,41 +1,31 @@
-import { NextResponse } from "next/server";
-import { z } from "zod";
 import { db } from "@/prisma/db";
+import { jsonError, jsonOk, parseJsonBody, parseUuid } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
 import { createEnquiryLogSchema } from "@/lib/validators";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
-
-const enquiryIdQuerySchema = z.string().uuid("Invalid enquiry ID");
 
 export async function GET(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
+    module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  const { searchParams } = new URL(req.url);
-  const parsedId = enquiryIdQuerySchema.safeParse(
-    searchParams.get("enquiryId"),
-  );
-  if (!parsedId.success) {
-    return NextResponse.json(
-      { error: "Invalid enquiry ID" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
   }
 
-  const schoolId = auth.session.schoolId!;
+  const enquiryIdParam = new URL(req.url).searchParams.get("enquiryId");
+  const parsedId = parseUuid(enquiryIdParam, "enquiry ID");
+  if (!parsedId.ok) return parsedId.response;
+
+  const schoolId = auth.session.schoolId;
 
   const enquiry = await db.orm.public.AdmissionEnquiries.select("id")
-    .where({ id: parsedId.data, schoolId })
+    .where({ id: parsedId.id, schoolId })
     .first();
 
   if (!enquiry) {
-    return NextResponse.json(
-      { error: "Enquiry not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Enquiry not found", 404);
   }
 
   const logs = await db.orm.public.EnquiryLogs.where({
@@ -45,26 +35,32 @@ export async function GET(req: Request) {
     .orderBy((l) => l.createdAt.desc())
     .all();
 
-  return NextResponse.json({ logs }, { headers: NO_STORE_HEADERS });
+  return jsonOk({ logs });
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
+    module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  const parsed = createEnquiryLogSchema.safeParse(
-    await req.json().catch(() => null),
-  );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = createEnquiryLogSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid log payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid log payload",
+      400,
     );
   }
 
-  const schoolId = auth.session.schoolId!;
+  const schoolId = auth.session.schoolId;
   const userId = auth.session.userId;
   const { enquiryId, action, remark, nextFollowUpAt } = parsed.data;
 
@@ -73,10 +69,7 @@ export async function POST(req: Request) {
     .first();
 
   if (!enquiry) {
-    return NextResponse.json(
-      { error: "Enquiry not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Enquiry not found", 404);
   }
 
   const created = await db.transaction(async (tx) => {
@@ -95,15 +88,12 @@ export async function POST(req: Request) {
         schoolId,
       }).update({
         updatedAt: new Date(),
-        ...(nextFollowUpAt instanceof Date ? { nextFollowUpAt } : {}),
+        nextFollowUpAt,
       });
     }
 
     return log;
   });
 
-  return NextResponse.json(
-    { log: created },
-    { status: 201, headers: NO_STORE_HEADERS },
-  );
+  return jsonOk({ log: created }, 201);
 }

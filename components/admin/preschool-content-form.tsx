@@ -8,10 +8,8 @@ type PreschoolContent = NonNullable<InstitutionContent["preschool"]>;
 
 export function PreschoolContentForm({
   initialContent,
-  canEdit,
 }: {
   initialContent: InstitutionContent;
-  canEdit: boolean;
 }) {
   const [data, setData] = useState<PreschoolContent>({
     curriculumApproach: initialContent.preschool?.curriculumApproach ?? "",
@@ -47,7 +45,8 @@ export function PreschoolContentForm({
         body: JSON.stringify({ preschool: data }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to save preschool info");
+      if (!res.ok)
+        throw new Error(json.error || "Failed to save preschool info");
 
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -74,33 +73,43 @@ export function PreschoolContentForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <input
             value={data.teacherChildRatio ?? ""}
-            onChange={(e) => setData({ ...data, teacherChildRatio: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, teacherChildRatio: e.target.value })
+            }
             placeholder="Teacher-to-Child Ratio (e.g. 1:8)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             value={data.daycareTimings ?? ""}
-            onChange={(e) => setData({ ...data, daycareTimings: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, daycareTimings: e.target.value })
+            }
             placeholder="Daycare Timings (e.g. 8:30 AM – 6:30 PM)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             value={data.holidayCalendarUrl ?? ""}
-            onChange={(e) => setData({ ...data, holidayCalendarUrl: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, holidayCalendarUrl: e.target.value })
+            }
             placeholder="Holiday Calendar PDF URL (https://...)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
           />
           <textarea
             rows={2}
             value={data.curriculumApproach ?? ""}
-            onChange={(e) => setData({ ...data, curriculumApproach: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, curriculumApproach: e.target.value })
+            }
             placeholder="Play-based / Montessori / activity-based curriculum details..."
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
           />
           <textarea
             rows={2}
             value={data.daycareDetails ?? ""}
-            onChange={(e) => setData({ ...data, daycareDetails: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, daycareDetails: e.target.value })
+            }
             placeholder="Daycare, extended care & after-school programme details..."
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
           />
@@ -115,7 +124,9 @@ export function PreschoolContentForm({
         <textarea
           rows={3}
           value={data.safetyAndCctvPolicy ?? ""}
-          onChange={(e) => setData({ ...data, safetyAndCctvPolicy: e.target.value })}
+          onChange={(e) =>
+            setData({ ...data, safetyAndCctvPolicy: e.target.value })
+          }
           placeholder="Safety, hygiene, CCTV monitoring & child protection policy..."
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
@@ -136,7 +147,8 @@ export function PreschoolContentForm({
               Age Calculator Criteria (in Months)
             </h2>
             <p className="text-xs text-slate-500">
-              Powers the interactive Admission Age Calculator on your public website.
+              Powers the interactive Admission Age Calculator on your public
+              website.
             </p>
           </div>
           <button
@@ -199,7 +211,9 @@ export function PreschoolContentForm({
               onClick={() =>
                 setData({
                   ...data,
-                  ageCriteria: (data.ageCriteria ?? []).filter((_, i) => i !== idx),
+                  ageCriteria: (data.ageCriteria ?? []).filter(
+                    (_, i) => i !== idx,
+                  ),
                 })
               }
               className="text-red-600 hover:text-red-700 p-2 cursor-pointer"
@@ -213,7 +227,9 @@ export function PreschoolContentForm({
       {/* Parent Testimonials */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">Parent Testimonials</h2>
+          <h2 className="text-sm font-bold text-slate-900">
+            Parent Testimonials
+          </h2>
           <button
             type="button"
             onClick={() =>
@@ -269,7 +285,7 @@ export function PreschoolContentForm({
                 setData({
                   ...data,
                   parentTestimonials: (data.parentTestimonials ?? []).filter(
-                    (_, i) => i !== idx
+                    (_, i) => i !== idx,
                   ),
                 })
               }
@@ -280,17 +296,18 @@ export function PreschoolContentForm({
           </div>
         ))}
       </section>
-
-      {canEdit && (
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-        >
-          {saved ? <FiCheck className="h-4 w-4" /> : <FiSave className="h-4 w-4" />}
-          {saving ? "Saving..." : saved ? "Saved" : "Save Preschool Info"}
-        </button>
-      )}
+      <button
+        type="submit"
+        disabled={saving}
+        className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+      >
+        {saved ? (
+          <FiCheck className="h-4 w-4" />
+        ) : (
+          <FiSave className="h-4 w-4" />
+        )}
+        {saving ? "Saving..." : saved ? "Saved" : "Save Preschool Info"}
+      </button>
     </form>
   );
 }

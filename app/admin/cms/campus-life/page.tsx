@@ -15,7 +15,7 @@ export default async function CampusLifePage() {
   }
 
   if (
-    !["school_admin", "clerk"].includes(session.role) ||
+    !["school_admin", "cms-manager"].includes(session.role) ||
     !isModuleAllowedForType(session.schoolType, "campusLife")
   ) {
     redirect("/admin");
@@ -26,7 +26,6 @@ export default async function CampusLifePage() {
     .first();
 
   const content = (school?.institutionContent ?? {}) as InstitutionContent;
-  const canEdit = session.role === "school_admin";
 
   const PAGE_COPY = {
     preschool: {
@@ -56,11 +55,11 @@ export default async function CampusLifePage() {
       </div>
 
       {session.schoolType === "preschool" ? (
-        <PreschoolContentForm initialContent={content} canEdit={canEdit} />
+        <PreschoolContentForm initialContent={content} />
       ) : session.schoolType === "college" ? (
-        <CollegeContentForm initialContent={content} canEdit={canEdit} />
+        <CollegeContentForm initialContent={content} />
       ) : (
-        <CampusLifeManager initialContent={content} canEdit={canEdit} />
+        <CampusLifeManager initialContent={content} />
       )}
     </div>
   );

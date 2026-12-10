@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { notFound } from "next/navigation";
 import { db } from "@/prisma/db";
 import { getSession, type UserRole } from "@/lib/auth";
-import { isModuleAllowedForType } from "@/lib/institution-capabilities";
+import {
+  isModuleAllowedForType,
+  type SchoolModuleKey,
+} from "@/lib/institution-capabilities";
 import {
   getSchoolByDomain,
   resolvePublicTenantFromRequest,
@@ -14,21 +17,22 @@ export type OptionalModuleKey =
   | "mandatoryDisclosure"
   | "achievements";
 
+export type GuardModuleKey = SchoolModuleKey;
+
 interface AdminGuardOptions {
   roles: UserRole[];
-  module?: OptionalModuleKey;
+  module?: GuardModuleKey;
 }
 
 interface PublicGuardOptions {
-  module?: OptionalModuleKey;
+  module?: GuardModuleKey;
 }
 
-function isOptionalModuleActive(
+function isModuleActiveForSchool(
   schoolType: SchoolType,
   enabledModules: Partial<EnabledModules> | undefined,
-  module: OptionalModuleKey,
+  module: GuardModuleKey,
 ): boolean {
-  // Mandatory Disclosure is locked ON for K-12 and OFF for Preschool/College
   if (module === "mandatoryDisclosure") {
     return schoolType === "k12";
   }
@@ -62,7 +66,7 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
     return { ok: true as const, session, school: null };
   }
 
-  // 4. Tenant Scope & Active School Check
+  // 4. Tenant Scope & Live School Status Check
   if (!session.schoolId) {
     return {
       ok: false as const,
@@ -73,54 +77,36 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
     };
   }
 
-  // Reuse live school data from getSession() when available; fallback to DB
-  let school: {
-    id: string;
-    isActive: boolean;
-    schoolType: SchoolType;
-    enabledModules: EnabledModules;
-  } | null =
-    session.schoolType && session.enabledModules
-      ? {
-          id: session.schoolId,
-          isActive: true,
-          schoolType: session.schoolType,
-          enabledModules: session.enabledModules,
-        }
-      : null;
+  const dbSchool = await db.orm.public.Schools.select(
+    "id",
+    "isActive",
+    "schoolType",
+    "enabledModules",
+  )
+    .where({ id: session.schoolId })
+    .first();
 
-  if (!school) {
-    const dbSchool = await db.orm.public.Schools.select(
-      "id",
-      "isActive",
-      "schoolType",
-      "enabledModules",
-    )
-      .where({ id: session.schoolId })
-      .first();
-
-    if (!dbSchool || !dbSchool.isActive) {
-      return {
-        ok: false as const,
-        response: NextResponse.json(
-          { error: "Institution inactive or not found" },
-          { status: 403 },
-        ),
-      };
-    }
-
-    school = {
-      id: dbSchool.id,
-      isActive: dbSchool.isActive,
-      schoolType: dbSchool.schoolType as SchoolType,
-      enabledModules: (dbSchool.enabledModules ?? {}) as EnabledModules,
+  if (!dbSchool || !dbSchool.isActive) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: "Institution inactive or not found" },
+        { status: 403 },
+      ),
     };
   }
+
+  const school = {
+    id: dbSchool.id,
+    isActive: dbSchool.isActive,
+    schoolType: dbSchool.schoolType as SchoolType,
+    enabledModules: (dbSchool.enabledModules ?? {}) as EnabledModules,
+  };
 
   // 5. Optional / Category-Locked Module Guard
   if (
     module &&
-    !isOptionalModuleActive(school.schoolType, school.enabledModules, module)
+    !isModuleActiveForSchool(school.schoolType, school.enabledModules, module)
   ) {
     return {
       ok: false as const,
@@ -154,7 +140,7 @@ export async function requirePublicTenant(
 
   if (
     options.module &&
-    !isOptionalModuleActive(
+    !isModuleActiveForSchool(
       school.schoolType,
       school.enabledModules,
       options.module,
@@ -162,10 +148,7 @@ export async function requirePublicTenant(
   ) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { error: "Not found" },
-        { status: 404 },
-      ),
+      response: NextResponse.json({ error: "Not found" }, { status: 404 }),
     };
   }
 
@@ -186,7 +169,7 @@ export async function requirePublicPage(
 
   if (
     options.module &&
-    !isOptionalModuleActive(
+    !isModuleActiveForSchool(
       school.schoolType,
       school.enabledModules,
       options.module,

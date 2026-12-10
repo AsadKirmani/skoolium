@@ -1,11 +1,9 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
-import { parseEnquiryMetadata, publicEnquirySchema } from "@/lib/validators";
-import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requirePublicTenant } from "@/lib/guards";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
+import { parseEnquiryMetadata, publicEnquirySchema } from "@/lib/validators";
 
 function buildEnquiryIdempotencyKey(
   schoolId: string,
@@ -44,34 +42,22 @@ export async function POST(req: Request) {
     15 * 60 * 1000,
   );
   if (!ipLimit.allowed) {
-    return NextResponse.json(
-      { error: "Too many enquiries submitted. Please try again later." },
-      {
-        status: 429,
-        headers: {
-          ...NO_STORE_HEADERS,
-          "Retry-After": String(ipLimit.retryAfterSec),
-        },
-      },
+    return jsonError(
+      "Too many enquiries submitted. Please try again later.",
+      429,
+      { "Retry-After": String(ipLimit.retryAfterSec) },
     );
   }
 
   try {
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid form data" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
-    }
+    const body = await parseJsonBody(req);
+    if (!body.ok) return body.response;
 
-    const parsed = publicEnquirySchema.safeParse(rawBody);
+    const parsed = publicEnquirySchema.safeParse(body.data);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid form data" },
-        { status: 400, headers: NO_STORE_HEADERS },
+      return jsonError(
+        parsed.error.issues[0]?.message || "Invalid form data",
+        400,
       );
     }
 
@@ -79,22 +65,16 @@ export async function POST(req: Request) {
 
     // 2. Honeypot check (silently accept bots without DB writes)
     if (data.website && data.website.trim().length > 0) {
-      return NextResponse.json(
-        { ok: true },
-        { status: 201, headers: NO_STORE_HEADERS },
-      );
+      return jsonOk({ ok: true }, 201);
     }
 
     const digits = data.phone.replace(/\D/g, "");
     if (digits.length < 10 || digits.length > 15) {
-      return NextResponse.json(
-        { error: "Enter a valid 10-digit phone number" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
+      return jsonError("Enter a valid 10-digit phone number", 400);
     }
     const cleanPhone = digits.slice(-10);
 
-    // 3. Resolve active tenant from trusted request host
+    // 3. Resolve active tenant from trusted request host / same-origin referer path
     const tenant = await requirePublicTenant(req);
     if (!tenant.ok) return tenant.response;
     const { school } = tenant;
@@ -106,22 +86,17 @@ export async function POST(req: Request) {
       15 * 60 * 1000,
     );
     if (!schoolLimit.allowed) {
-      return NextResponse.json(
-        { error: "Too many enquiries right now. Please try again shortly." },
-        {
-          status: 429,
-          headers: {
-            ...NO_STORE_HEADERS,
-            "Retry-After": String(schoolLimit.retryAfterSec),
-          },
-        },
+      return jsonError(
+        "Too many enquiries right now. Please try again shortly.",
+        429,
+        { "Retry-After": String(schoolLimit.retryAfterSec) },
       );
     }
 
     if (!school.enabledModules?.admissionCrm) {
-      return NextResponse.json(
-        { error: "Admissions are currently closed for this school" },
-        { status: 403, headers: NO_STORE_HEADERS },
+      return jsonError(
+        "Admissions are currently closed for this school",
+        403,
       );
     }
 
@@ -130,12 +105,9 @@ export async function POST(req: Request) {
 
     const metaResult = parseEnquiryMetadata(schoolType, normalizedDetails);
     if (!metaResult.success) {
-      return NextResponse.json(
-        {
-          error:
-            metaResult.error.issues[0]?.message || "Invalid category details",
-        },
-        { status: 400, headers: NO_STORE_HEADERS },
+      return jsonError(
+        metaResult.error.issues[0]?.message || "Invalid category details",
+        400,
       );
     }
 
@@ -143,20 +115,14 @@ export async function POST(req: Request) {
       schoolType === "preschool" &&
       (!("childDob" in metaResult.data) || !metaResult.data.childDob)
     ) {
-      return NextResponse.json(
-        { error: "Child's date of birth is required" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
+      return jsonError("Child's date of birth is required", 400);
     }
     if (
       schoolType === "college" &&
       (!("lastQualification" in metaResult.data) ||
         !metaResult.data.lastQualification)
     ) {
-      return NextResponse.json(
-        { error: "Last qualification is required" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
+      return jsonError("Last qualification is required", 400);
     }
 
     const idempotencyKey = buildEnquiryIdempotencyKey(
@@ -166,7 +132,6 @@ export async function POST(req: Request) {
     );
 
     const result = await db.transaction(async (tx) => {
-      // Strictly tenant-scoped idempotency check
       const existing = await tx.orm.public.AdmissionEnquiries.select("id")
         .where({ schoolId: school.id, idempotencyKey })
         .first();
@@ -205,29 +170,23 @@ export async function POST(req: Request) {
     });
 
     if (result.duplicate) {
-      return NextResponse.json(
+      return jsonOk(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200, headers: NO_STORE_HEADERS },
+        200,
       );
     }
 
-    return NextResponse.json(
-      { ok: true },
-      { status: 201, headers: NO_STORE_HEADERS },
-    );
+    return jsonOk({ ok: true }, 201);
   } catch (err: unknown) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
-      return NextResponse.json(
+      return jsonOk(
         { ok: true, duplicate: true, message: "Enquiry already received." },
-        { status: 200, headers: NO_STORE_HEADERS },
+        200,
       );
     }
 
     console.error("Public enquiry error:", err);
-    return NextResponse.json(
-      { error: "Something went wrong. Please try again." },
-      { status: 500, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Something went wrong. Please try again.", 500);
   }
 }

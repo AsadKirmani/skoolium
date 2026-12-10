@@ -1,13 +1,10 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/prisma/db";
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
+import { formatDateIst, isoDateTimeSchema } from "@/lib/date-utils";
 import { requireAdmin } from "@/lib/guards";
 import { parseEnquiryMetadata } from "@/lib/validators";
 import type { SchoolType } from "@/types/school";
-import { formatDateIst, isoDateTimeSchema } from "@/lib/date-utils";
-
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 const createLeadSchema = z
   .object({
@@ -75,11 +72,15 @@ function stripEmptyMetadata(
 export async function GET() {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
-
+    module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  const schoolId = auth.session.schoolId!;
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const schoolId = auth.session.schoolId;
 
   const [leads, stages, allStaff] = await Promise.all([
     db.orm.public.AdmissionEnquiries.where({ schoolId })
@@ -97,37 +98,41 @@ export async function GET() {
     ["school_admin", "crm_manager"].includes(u.role),
   );
 
-  return NextResponse.json(
-    {
-      leads,
-      stages,
-      staff,
-      schoolType: auth.school?.schoolType ?? "k12",
-      currentUser: {
-        id: auth.session.userId,
-        role: auth.session.role,
-      },
+  return jsonOk({
+    leads,
+    stages,
+    staff,
+    schoolType: auth.school?.schoolType ?? "k12",
+    currentUser: {
+      id: auth.session.userId,
+      role: auth.session.role,
     },
-    { headers: NO_STORE_HEADERS },
-  );
+  });
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
-   
+    module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  const parsed = createLeadSchema.safeParse(await req.json().catch(() => null));
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = createLeadSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid lead payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid lead payload",
+      400,
     );
   }
 
-  const schoolId = auth.session.schoolId!;
+  const schoolId = auth.session.schoolId;
   const userId = auth.session.userId;
   const data = parsed.data;
   const schoolType = (auth.school?.schoolType ?? "k12") as SchoolType;
@@ -137,26 +142,19 @@ export async function POST(req: Request) {
     stripEmptyMetadata(data.metadata),
   );
   if (!metaResult.success) {
-    return NextResponse.json(
-      {
-        error:
-          metaResult.error.issues[0]?.message || "Invalid category details",
-      },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      metaResult.error.issues[0]?.message || "Invalid category details",
+      400,
     );
   }
 
-  // Verify stageId belongs to this school or fallback to lowest-position stage
   let validStageId: string | null = null;
   if (data.stageId) {
     const st = await db.orm.public.CrmStages.select("id")
       .where({ id: data.stageId, schoolId })
       .first();
     if (!st) {
-      return NextResponse.json(
-        { error: "Invalid pipeline stage" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
+      return jsonError("Invalid pipeline stage", 400);
     }
     validStageId = st.id;
   } else {
@@ -192,27 +190,32 @@ export async function POST(req: Request) {
     return lead;
   });
 
-  return NextResponse.json(created, {
-    status: 201,
-    headers: NO_STORE_HEADERS,
-  });
+  return jsonOk(created, 201);
 }
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
+    module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  const parsed = patchLeadSchema.safeParse(await req.json().catch(() => null));
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = patchLeadSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid update payload",
+      400,
     );
   }
 
-  const schoolId = auth.session.schoolId!;
+  const schoolId = auth.session.schoolId;
   const userId = auth.session.userId;
   const { id, stageId, assignedTo, nextFollowUpAt, remark } = parsed.data;
 
@@ -232,12 +235,9 @@ export async function PATCH(req: Request) {
       !targetUser.isActive ||
       !["school_admin", "crm_manager"].includes(targetUser.role)
     ) {
-      return NextResponse.json(
-        {
-          error:
-            "Assigned staff must be an active admin or CRM manager in this school",
-        },
-        { status: 400, headers: NO_STORE_HEADERS },
+      return jsonError(
+        "Assigned staff must be an active admin or CRM manager in this school",
+        400,
       );
     }
     assignedStaffName = targetUser.name;
@@ -249,10 +249,7 @@ export async function PATCH(req: Request) {
   }).first();
 
   if (!existing) {
-    return NextResponse.json(
-      { error: "Enquiry not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Enquiry not found", 404);
   }
 
   let nextStageName: string | null = null;
@@ -262,10 +259,7 @@ export async function PATCH(req: Request) {
       .first();
 
     if (!targetStage) {
-      return NextResponse.json(
-        { error: "Invalid pipeline stage for this school" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
+      return jsonError("Invalid pipeline stage for this school", 400);
     }
     nextStageName = targetStage.name;
   }
@@ -294,7 +288,7 @@ export async function PATCH(req: Request) {
       logParts.push(`Stage -> ${nextStageName}`);
     }
     if (nextFollowUpAt !== undefined) {
-      const label = formatDateIst(nextFollowUpAt)
+      const label = formatDateIst(nextFollowUpAt);
       logParts.push(
         nextFollowUpAt instanceof Date
           ? `Follow-up set for ${label}`
@@ -327,5 +321,5 @@ export async function PATCH(req: Request) {
     return row;
   });
 
-  return NextResponse.json(updated, { headers: NO_STORE_HEADERS });
+  return jsonOk(updated);
 }

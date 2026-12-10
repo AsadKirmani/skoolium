@@ -8,10 +8,8 @@ type CollegeContent = NonNullable<InstitutionContent["college"]>;
 
 export function CollegeContentForm({
   initialContent,
-  canEdit,
 }: {
   initialContent: InstitutionContent;
-  canEdit: boolean;
 }) {
   const [data, setData] = useState<CollegeContent>({
     affiliationDetails: initialContent.college?.affiliationDetails ?? "",
@@ -31,7 +29,7 @@ export function CollegeContentForm({
   });
 
   const [recruitersText, setRecruitersText] = useState(
-    (initialContent.college?.topRecruiters ?? []).join(", ")
+    (initialContent.college?.topRecruiters ?? []).join(", "),
   );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -85,7 +83,9 @@ export function CollegeContentForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <input
             value={data.affiliationDetails ?? ""}
-            onChange={(e) => setData({ ...data, affiliationDetails: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, affiliationDetails: e.target.value })
+            }
             placeholder="University Affiliation / UGC Recognition"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
           />
@@ -103,20 +103,26 @@ export function CollegeContentForm({
           />
           <input
             value={data.prospectusUrl ?? ""}
-            onChange={(e) => setData({ ...data, prospectusUrl: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, prospectusUrl: e.target.value })
+            }
             placeholder="Prospectus / Brochure PDF URL (https://...)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             value={data.academicCalendarUrl ?? ""}
-            onChange={(e) => setData({ ...data, academicCalendarUrl: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, academicCalendarUrl: e.target.value })
+            }
             placeholder="Academic Calendar PDF URL (https://...)"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <textarea
             rows={2}
             value={data.scholarshipInfo ?? ""}
-            onChange={(e) => setData({ ...data, scholarshipInfo: e.target.value })}
+            onChange={(e) =>
+              setData({ ...data, scholarshipInfo: e.target.value })
+            }
             placeholder="Scholarship & financial aid information..."
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
           />
@@ -149,7 +155,9 @@ export function CollegeContentForm({
         <textarea
           rows={2}
           value={data.placementOverview ?? ""}
-          onChange={(e) => setData({ ...data, placementOverview: e.target.value })}
+          onChange={(e) =>
+            setData({ ...data, placementOverview: e.target.value })
+          }
           placeholder="Placement cell & internship overview..."
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
@@ -188,7 +196,9 @@ export function CollegeContentForm({
               onClick={() =>
                 setData({
                   ...data,
-                  placementStats: (data.placementStats ?? []).filter((_, i) => i !== idx),
+                  placementStats: (data.placementStats ?? []).filter(
+                    (_, i) => i !== idx,
+                  ),
                 })
               }
               className="text-red-600 hover:text-red-700 p-2 cursor-pointer"
@@ -259,7 +269,9 @@ export function CollegeContentForm({
               onClick={() =>
                 setData({
                   ...data,
-                  committees: (data.committees ?? []).filter((_, i) => i !== idx),
+                  committees: (data.committees ?? []).filter(
+                    (_, i) => i !== idx,
+                  ),
                 })
               }
               className="text-red-600 hover:text-red-700 p-2 cursor-pointer"
@@ -321,7 +333,7 @@ export function CollegeContentForm({
                 setData({
                   ...data,
                   accreditationDocs: (data.accreditationDocs ?? []).filter(
-                    (_, i) => i !== idx
+                    (_, i) => i !== idx,
                   ),
                 })
               }
@@ -332,17 +344,18 @@ export function CollegeContentForm({
           </div>
         ))}
       </section>
-
-      {canEdit && (
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-        >
-          {saved ? <FiCheck className="h-4 w-4" /> : <FiSave className="h-4 w-4" />}
-          {saving ? "Saving..." : saved ? "Saved" : "Save College Info"}
-        </button>
-      )}
+      <button
+        type="submit"
+        disabled={saving}
+        className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+      >
+        {saved ? (
+          <FiCheck className="h-4 w-4" />
+        ) : (
+          <FiSave className="h-4 w-4" />
+        )}
+        {saving ? "Saving..." : saved ? "Saved" : "Save College Info"}
+      </button>
     </form>
   );
 }

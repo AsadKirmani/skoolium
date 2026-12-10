@@ -1,13 +1,15 @@
-import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
+import {
+  jsonError,
+  jsonOk,
+  parseDeleteId,
+  parseJsonBody,
+} from "@/lib/api-helpers";
+import { requireAdmin } from "@/lib/guards";
 import {
   createNoticeSchema,
   toggleNoticePublishSchema,
-  deleteByIdSchema,
 } from "@/lib/validators";
-import { requireAdmin } from "@/lib/guards";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function GET() {
   const auth = await requireAdmin({
@@ -15,13 +17,17 @@ export async function GET() {
   });
   if (!auth.ok) return auth.response;
 
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
   const rows = await db.orm.public.Notices.where({
-    schoolId: auth.session.schoolId!,
+    schoolId: auth.session.schoolId,
   })
     .orderBy((n) => n.createdAt.desc())
     .all();
 
-  return NextResponse.json({ notices: rows }, { headers: NO_STORE_HEADERS });
+  return jsonOk({ notices: rows });
 }
 
 export async function POST(req: Request) {
@@ -30,18 +36,23 @@ export async function POST(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const parsed = createNoticeSchema.safeParse(
-    await req.json().catch(() => null),
-  );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = createNoticeSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid notice data" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid notice data",
+      400,
     );
   }
 
   const created = await db.orm.public.Notices.create({
-    schoolId: auth.session.schoolId!,
+    schoolId: auth.session.schoolId,
     title: parsed.data.title,
     category: parsed.data.category,
     noticeDate: parsed.data.noticeDate,
@@ -49,10 +60,7 @@ export async function POST(req: Request) {
     isPublished: parsed.data.isPublished,
   });
 
-  return NextResponse.json(created, {
-    status: 201,
-    headers: NO_STORE_HEADERS,
-  });
+  return jsonOk(created, 201);
 }
 
 export async function PATCH(req: Request) {
@@ -61,29 +69,31 @@ export async function PATCH(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const parsed = toggleNoticePublishSchema.safeParse(
-    await req.json().catch(() => null),
-  );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = toggleNoticePublishSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid update payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid update payload",
+      400,
     );
   }
 
   const updated = await db.orm.public.Notices.where({
     id: parsed.data.id,
-    schoolId: auth.session.schoolId!,
+    schoolId: auth.session.schoolId,
   }).update({ isPublished: parsed.data.isPublished });
 
   if (!updated) {
-    return NextResponse.json(
-      { error: "Notice not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Notice not found", 404);
   }
 
-  return NextResponse.json(updated, { headers: NO_STORE_HEADERS });
+  return jsonOk(updated);
 }
 
 export async function DELETE(req: Request) {
@@ -92,30 +102,21 @@ export async function DELETE(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const body = await req.json().catch(() => null);
-  const queryId = new URL(req.url).searchParams.get("id");
-  const candidate =
-    body && typeof body === "object" ? body : queryId ? { id: queryId } : null;
-
-  const parsed = deleteByIdSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid notice ID" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
   }
 
+  const parsedId = await parseDeleteId(req, "notice ID");
+  if (!parsedId.ok) return parsedId.response;
+
   const deleted = await db.orm.public.Notices.where({
-    id: parsed.data.id,
-    schoolId: auth.session.schoolId!,
+    id: parsedId.id,
+    schoolId: auth.session.schoolId,
   }).delete();
 
   if (!deleted) {
-    return NextResponse.json(
-      { error: "Notice not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Notice not found", 404);
   }
 
-  return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
+  return jsonOk({ ok: true });
 }
