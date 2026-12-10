@@ -1,5 +1,10 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
+@custom-variant dark (&:is(.dark *));
+
+/* Public school site fallbacks + base shadcn defaults */
 :root {
   --primary: #112b4f;
   --primary-foreground: #ffffff;
@@ -7,32 +12,311 @@
   --accent-foreground: #ffffff;
   --radius: 0.375rem;
   --font-heading: "Merriweather", Georgia, serif;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --surface: oklch(1 0 0);
+  --surface-muted: oklch(0.97 0 0);
+  --surface-elevated: oklch(1 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --border: oklch(0.922 0 0);
+  --border-strong: oklch(0.84 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+
+  --primary-from: var(--primary);
+  --primary-to: var(--primary);
+  --primary-hover: var(--primary);
+
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --success-subtle: #ecfdf3;
+  --success-border: #bbf7d0;
+
+  --error: oklch(0.577 0.245 27.325);
+  --error-foreground: #ffffff;
+  --error-subtle: #fef2f2;
+  --error-border: #fecaca;
+  --destructive: var(--error);
+  --destructive-foreground: var(--error-foreground);
+
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --warning-subtle: #fffbeb;
+  --warning-border: #fde68a;
+
+  --info: #4f46e5;
+  --info-foreground: #ffffff;
+  --info-subtle: #eef2ff;
+  --info-border: #c7d2fe;
+
+  --chart-1: oklch(0.62 0.22 292);
+  --chart-2: oklch(0.54 0.24 285);
+  --chart-3: oklch(0.72 0.16 298);
+  --chart-4: oklch(0.46 0.2 280);
+  --chart-5: oklch(0.8 0.12 302);
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+/* Admin CMS — Light Purple Theme */
+.admin-theme,
+html.admin-theme {
+  --radius: 0.55rem;
+
+  --background: #f8f7fc;
+  --foreground: #171226;
+
+  --surface: #ffffff;
+  --surface-muted: #f2effa;
+  --surface-elevated: #ffffff;
+
+  --card: #ffffff;
+  --card-foreground: #171226;
+  --popover: #ffffff;
+  --popover-foreground: #171226;
+
+  --primary: #6d28d9;
+  --primary-from: #7c3aed;
+  --primary-to: #5b21b6;
+  --primary-hover: #5b21b6;
+  --primary-foreground: #ffffff;
+
+  --secondary: #efeafd;
+  --secondary-foreground: #4c1d95;
+
+  --muted: #ede8f7;
+  --muted-foreground: #62587a;
+
+  --accent: #f3effd;
+  --accent-foreground: #5b21b6;
+
+  --border: #e4def2;
+  --border-strong: #cfc5e6;
+  --input: #dcd4ee;
+  --ring: #7c3aed;
+
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --success-subtle: #ecfdf3;
+  --success-border: #bbf7d0;
+
+  --error: #dc2626;
+  --error-foreground: #ffffff;
+  --error-subtle: #fef2f2;
+  --error-border: #fecaca;
+  --destructive: var(--error);
+  --destructive-foreground: var(--error-foreground);
+
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --warning-subtle: #fffbeb;
+  --warning-border: #fde68a;
+
+  --info: #4f46e5;
+  --info-foreground: #ffffff;
+  --info-subtle: #eef2ff;
+  --info-border: #c7d2fe;
+
+  --chart-1: #7c3aed;
+  --chart-2: #5b21b6;
+  --chart-3: #a78bfa;
+  --chart-4: #4c1d95;
+  --chart-5: #c4b5fd;
+
+  --sidebar: #f4f1fb;
+  --sidebar-foreground: #171226;
+  --sidebar-primary: #6d28d9;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9e2fb;
+  --sidebar-accent-foreground: #4c1d95;
+  --sidebar-border: #e2dbf2;
+  --sidebar-ring: #7c3aed;
+}
+
+/* Admin CMS — Dark Purple Theme */
+.dark .admin-theme,
+html.admin-theme.dark {
+  --background: #0d0a16;
+  --foreground: #f3f0fa;
+
+  --surface: #141022;
+  --surface-muted: #1b152d;
+  --surface-elevated: #221b38;
+
+  --card: #141022;
+  --card-foreground: #f3f0fa;
+  --popover: #1a142b;
+  --popover-foreground: #f3f0fa;
+
+  --primary: #8b5cf6;
+  --primary-from: #8b5cf6;
+  --primary-to: #6d28d9;
+  --primary-hover: #7c3aed;
+  --primary-foreground: #ffffff;
+
+  --secondary: #261d40;
+  --secondary-foreground: #e9dfff;
+
+  --muted: #221b38;
+  --muted-foreground: #a59bc0;
+
+  --accent: #2a2046;
+  --accent-foreground: #ddd6fe;
+
+  --border: #2c2447;
+  --border-strong: #3e3363;
+  --input: #31284f;
+  --ring: #a78bfa;
+
+  --success: #22c55e;
+  --success-foreground: #052e16;
+  --success-subtle: #0e291d;
+  --success-border: #166534;
+
+  --error: #ef4444;
+  --error-foreground: #ffffff;
+  --error-subtle: #2f1419;
+  --error-border: #7f1d1d;
+  --destructive: var(--error);
+  --destructive-foreground: var(--error-foreground);
+
+  --warning: #f59e0b;
+  --warning-foreground: #1c1002;
+  --warning-subtle: #2c1e0c;
+  --warning-border: #78350f;
+
+  --info: #a78bfa;
+  --info-foreground: #140b2d;
+  --info-subtle: #21183d;
+  --info-border: #4c1d95;
+
+  --chart-1: #a78bfa;
+  --chart-2: #8b5cf6;
+  --chart-3: #c4b5fd;
+  --chart-4: #6d28d9;
+  --chart-5: #ddd6fe;
+
+  --sidebar: #110d1e;
+  --sidebar-foreground: #f3f0fa;
+  --sidebar-primary: #8b5cf6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #241b3d;
+  --sidebar-accent-foreground: #e9dfff;
+  --sidebar-border: #261f3f;
+  --sidebar-ring: #a78bfa;
 }
 
 @theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-elevated: var(--surface-elevated);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
   --color-primary: var(--primary);
+  --color-primary-from: var(--primary-from);
+  --color-primary-to: var(--primary-to);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+
+  --color-error: var(--error);
+  --color-error-foreground: var(--error-foreground);
+  --color-error-subtle: var(--error-subtle);
+  --color-error-border: var(--error-border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
   --radius-tenant: var(--radius);
+
   --font-display: var(--font-heading);
+  --font-sans: var(--font-sans);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
 }
 
 button,
 input,
 textarea,
 select {
-  outline: none;
-}
-
-button:focus,
-button:focus-visible,
-input:focus,
-input:focus-visible,
-textarea:focus,
-textarea:focus-visible,
-select:focus,
-select:focus-visible {
   outline: none;
 }
 

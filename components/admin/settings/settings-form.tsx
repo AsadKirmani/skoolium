@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { FiCheck, FiExternalLink, FiSave } from "react-icons/fi";
-import { Button } from "@/components/ui/button";
-import { Tabs } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/custom-button";
+import { Tabs } from "@/components/ui/custom-tabs";
 import { ContactAddressSection } from "./contact-address-section";
 import { OptionalModulesSection } from "./optional-modules-section";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";

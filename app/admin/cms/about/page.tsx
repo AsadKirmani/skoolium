@@ -32,14 +32,21 @@ export default function AboutCmsPage() {
     text: string;
   } | null>(null);
 
-  useEffect(() => {
+   useEffect(() => {
     let active = true;
-    fetch("/api/admin/about")
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
+
+    async function loadAbout() {
+      try {
+        const res = await fetch("/api/admin/about");
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Unable to load About content.");
+        }
+
         const about = data.about ?? {};
-        setForm({
+
+        const loadedForm: AboutFormState = {
           history: about.history ?? "",
           vision: about.vision ?? "",
           mission: about.mission ?? "",
@@ -47,11 +54,27 @@ export default function AboutCmsPage() {
           principalTitle: about.principalTitle ?? "Principal",
           principalPhotoUrl: about.principalPhotoUrl ?? "",
           principalMessage: about.principalMessage ?? "",
-        });
-      })
-      .finally(() => {
+        };
+
+        if (active) {
+          setForm(loadedForm);
+        }
+      } catch (error) {
+        if (active) {
+          setMessage({
+            type: "error",
+            text:
+              error instanceof Error
+                ? error.message
+                : "Unable to load About content.",
+          });
+        }
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    }
+
+    loadAbout();
 
     return () => {
       active = false;
@@ -78,7 +101,6 @@ export default function AboutCmsPage() {
       setMessage({ type: "error", text: data.error || "Failed to save" });
       return;
     }
-
     setMessage({ type: "success", text: "About Us & Map settings saved." });
   }
 
@@ -86,9 +108,7 @@ export default function AboutCmsPage() {
     <form onSubmit={handleSave} className="max-w-4xl space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">
-            About Us
-          </h1>
+          <h1 className="text-xl font-bold text-slate-900">About Us</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Manage institution history, vision &amp; mission, principal&apos;s
             message.

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { FiAlertTriangle } from "react-icons/fi";
-import { Tabs } from "@/components/ui/tabs";
+import { Tabs } from "@/components/ui/custom-tabs";
 import {
   autoFixContrastOnWhite,
   getContrastRatio,

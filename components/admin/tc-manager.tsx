@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FiPlus, FiTrash2, FiExternalLink, FiSearch } from "react-icons/fi";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/custom-button";
 import { Input, DateInput, Toggle } from "@/components/ui/form-controls";
 import { Modal, Menu } from "@/components/ui/overlays";
 import { FileUploadInput } from "../ui/file-upload-input";

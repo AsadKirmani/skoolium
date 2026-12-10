@@ -15,7 +15,7 @@ export default async function CampusLifePage() {
   }
 
   if (
-    !["school_admin", "cms-manager"].includes(session.role) ||
+    !["school_admin", "cms_manager"].includes(session.role) ||
     !isModuleAllowedForType(session.schoolType, "campusLife")
   ) {
     redirect("/admin");

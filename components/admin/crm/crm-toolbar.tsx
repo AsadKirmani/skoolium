@@ -1,7 +1,7 @@
 "use client";
 
 import { FiDownload, FiPlus, FiSearch } from "react-icons/fi";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/custom-button";
 import { Input, Select } from "@/components/ui/form-controls";
 import type { QuickFilter } from "./types";
 

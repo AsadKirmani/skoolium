@@ -12,7 +12,7 @@ export default async function ProgramsPage() {
   }
 
   if (
-    !["school_admin", "cms-manager"].includes(session.role) ||
+    !["school_admin", "cms_manager"].includes(session.role) ||
     !isModuleAllowedForType(session.schoolType, "programs")
   ) {
     redirect("/admin");

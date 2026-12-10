@@ -12,7 +12,7 @@ export default async function DisclosurePage() {
     redirect("/login");
   }
 
-  if (!["school_admin", "cms-manager"].includes(session.role)) {
+  if (!["school_admin", "cms_manager"].includes(session.role)) {
     redirect("/admin");
   }
 

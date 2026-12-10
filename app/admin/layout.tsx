@@ -4,14 +4,11 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
-import {
-  buildCssVariables,
-  type SchoolType,
-  type TenantThemeConfig,
-} from "@/lib/theme-tokens";
+import type { SchoolType } from "@/lib/theme-tokens";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { EnabledModules } from "@/types/school";
 import AdminSidebar from "@/components/admin/sidebar";
+import { AdminThemeProvider } from "@/components/admin/admin-theme-provider";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +77,6 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
     "name",
     "schoolType",
     "isActive",
-    "themeConfig",
     "enabledModules",
   )
     .where({ id: session.schoolId })
@@ -88,17 +84,6 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!school || !school.isActive) {
     redirect("/login");
-  }
-
-  let cssVars: React.CSSProperties = {};
-  const themeConfig = school.themeConfig as TenantThemeConfig | null;
-  if (
-    themeConfig &&
-    typeof themeConfig === "object" &&
-    themeConfig.tokens &&
-    typeof themeConfig.tokens === "object"
-  ) {
-    cssVars = buildCssVariables(themeConfig.tokens);
   }
 
   const liveSchoolType = (school.schoolType ??
@@ -111,18 +96,20 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div style={cssVars} className="min-h-screen bg-slate-50">
-      <AdminSidebar
-        schoolName={school.name}
-        userEmail={session.email}
-        schoolType={liveSchoolType}
-        role={session.role}
-        enabledModules={enabledModules}
-      />
-      <main className="lg:pl-64 min-h-screen">
-        <div className="p-4 sm:p-6 lg:p-8">{children}</div>
-      </main>
-    </div>
+    <AdminThemeProvider>
+      <div className="admin-theme min-h-screen bg-background text-foreground antialiased">
+        <AdminSidebar
+          schoolName={school.name}
+          userEmail={session.email}
+          schoolType={liveSchoolType}
+          role={session.role}
+          enabledModules={enabledModules}
+        />
+        <main className="min-h-screen lg:pl-64">
+          <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">{children}</div>
+        </main>
+      </div>
+    </AdminThemeProvider>
   );
 }
 
@@ -132,7 +119,9 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+    <Suspense
+      fallback={<div className="admin-theme min-h-screen bg-background" />}
+    >
       <AdminShell>{children}</AdminShell>
     </Suspense>
   );

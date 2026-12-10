@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FiCheckCircle } from "react-icons/fi";
 import { Input, Textarea, Checkbox } from "@/components/ui/form-controls";
-import { Button } from "../ui/button";
+import { Button } from "../ui/custom-button";
 import type { SchoolType } from "@/types/school";
 
 interface AdmissionFormProps {
