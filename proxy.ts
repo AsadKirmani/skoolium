@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
+import { ROOT_DOMAIN } from "@/lib/url-helpers";
 
 export const config = {
   matcher: [
@@ -11,10 +10,36 @@ export const config = {
   ],
 };
 
+function getRequestHost(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-host");
+  return (forwarded || req.headers.get("host") || ROOT_DOMAIN)
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+}
+
+function isLocalHost(host: string): boolean {
+  return (
+    host === "localhost" ||
+    host.startsWith("localhost:") ||
+    host === "127.0.0.1" ||
+    host.startsWith("127.0.0.1:")
+  );
+}
+
+function isRootDomainHost(host: string): boolean {
+  return (
+    host === ROOT_DOMAIN || host === `www.${ROOT_DOMAIN}` || isLocalHost(host)
+  );
+}
+
 export function proxy(req: NextRequest) {
   const url = req.nextUrl;
-  const hostname = req.headers.get("host") || ROOT_DOMAIN;
+  const hostname = getRequestHost(req);
   const pathname = url.pathname;
+
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.delete("x-tenant-prefix");
 
   // Admin, Super-Admin, Login routes ko rewrite mat karo
   if (
@@ -22,31 +47,34 @@ export function proxy(req: NextRequest) {
     pathname.startsWith("/super-admin") ||
     pathname.startsWith("/login")
   ) {
-    return NextResponse.next();
+    return NextResponse.next({
+      request: { headers: requestHeaders },
+    });
   }
 
-  const requestHeaders = new Headers(req.headers);
-
-  // 1. Root domain (e.g. skoolium.kidrauhl.in ya localhost:3000)
-  if (hostname === ROOT_DOMAIN || hostname === `www.${ROOT_DOMAIN}`) {
-    // Landing page "/" normal chalega
+  // 1. Root domain ya local dev host (e.g. skoolium.kidrauhl.in ya localhost:3000)
+  if (isRootDomainHost(hostname)) {
     if (pathname === "/") {
-      return NextResponse.next();
+      return NextResponse.next({
+        request: { headers: requestHeaders },
+      });
     }
 
-    // Path-based demo route (e.g. /greenvalley ya /greenvalley/academics)
-    const firstSegment = pathname.split("/")[1];
-    requestHeaders.set("x-tenant-prefix", firstSegment ? `/${firstSegment}` : "");
+    const firstSegment = pathname.split("/")[1] || "";
+    requestHeaders.set(
+      "x-tenant-prefix",
+      firstSegment ? `/${firstSegment}` : "",
+    );
 
     return NextResponse.next({
       request: { headers: requestHeaders },
     });
   }
 
-  // 2. Subdomain ya Custom Domain (e.g. stxaviers.in)
+  // 2. Subdomain ya Custom Domain (e.g. greenvalley.skoolium.kidrauhl.in ya stxaviers.in)
   const isSubdomain = hostname.endsWith(`.${ROOT_DOMAIN}`);
   const tenantKey = isSubdomain
-    ? hostname.replace(`.${ROOT_DOMAIN}`, "")
+    ? hostname.slice(0, -`.${ROOT_DOMAIN}`.length)
     : hostname.replace(/^www\./, "");
 
   requestHeaders.set("x-tenant-prefix", "");

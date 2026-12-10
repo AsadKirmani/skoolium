@@ -51,6 +51,10 @@ export function useCrmLeads() {
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : "Failed to load CRM data");
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [applyPayload]);
 

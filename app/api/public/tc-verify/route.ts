@@ -54,19 +54,19 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await parseJsonBody(req);
-    if (!body.ok) return;
+    const tenant = await requirePublicTenant(req, { module: "tcVerification" });
+    if (!tenant.ok) return tenant.response;
 
-    const parsed = tcVerifyBodySchema.safeParse(body);
+    const body = await parseJsonBody(req);
+    if (!body.ok) return body.response;
+
+    const parsed = tcVerifyBodySchema.safeParse(body.data);
     if (!parsed.success) {
       return jsonError(
         parsed.error.issues[0]?.message || "Invalid lookup details",
         400,
       );
     }
-
-    const tenant = await requirePublicTenant(req, { module: "tcVerification" });
-    if (!tenant.ok) return tenant.response;
 
     const schoolRate = await checkDistributedRateLimit(
       `tc-verify:school:${tenant.school.id}`,

@@ -12,7 +12,7 @@ export default async function DisclosurePage() {
     redirect("/login");
   }
 
-  if (!["school_admin", "clerk"].includes(session.role)) {
+  if (!["school_admin", "cms-manager"].includes(session.role)) {
     redirect("/admin");
   }
 
@@ -32,8 +32,6 @@ export default async function DisclosurePage() {
       .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
       .all(),
   ]);
-
-  const isAdmin = session.role === "school_admin";
 
   return (
     <div className="space-y-10">
@@ -58,7 +56,7 @@ export default async function DisclosurePage() {
             calendar.
           </p>
         </div>
-        <DisclosureManager initialDocs={docs} canDelete={isAdmin} />
+        <DisclosureManager initialDocs={docs} />
       </section>
 
       <hr className="border-slate-200" />
@@ -70,9 +68,8 @@ export default async function DisclosurePage() {
             A, D &amp; E. General, Staff &amp; Infrastructure Details
           </h2>
           <p className="text-xs text-slate-500">
-            {isAdmin
-              ? "Update statutory details displayed on your public Mandatory Disclosure page."
-              : "View-only for clerks. Only a school admin can save changes here."}
+            Update statutory details displayed on your public Mandatory
+            Disclosure page.
           </p>
         </div>
         <DisclosureInfoForm

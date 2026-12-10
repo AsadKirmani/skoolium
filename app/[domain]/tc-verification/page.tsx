@@ -1,17 +1,20 @@
-import { Suspense } from "react";
-import { requireTenantPage } from "@/lib/tenant";
+import { requirePublicPage } from "@/lib/guards";
 import TcVerificationForm from "@/components/public/tc-verification-form";
+
+export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
 }
 
-async function TcVerificationContent({ params }: PageProps) {
+export default async function TcVerificationPage({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain, "tcVerification");
+  const school = await requirePublicPage(domain, {
+    module: "tcVerification",
+  });
 
   return (
-    <section className="py-14 max-w-2xl mx-auto px-4 space-y-6">
+    <section className="mx-auto max-w-2xl space-y-6 px-4 py-14">
       <div>
         <span
           style={{ color: "var(--accent)" }}
@@ -24,11 +27,11 @@ async function TcVerificationContent({ params }: PageProps) {
             color: "var(--primary)",
             fontFamily: "var(--font-heading), serif",
           }}
-          className="text-3xl sm:text-4xl font-bold mt-1"
+          className="mt-1 text-3xl font-bold sm:text-4xl"
         >
           Transfer Certificate Verification
         </h1>
-        <p className="text-sm text-slate-600 mt-2">
+        <p className="mt-2 text-sm text-slate-600">
           Verify a Transfer Certificate (TC) issued by{" "}
           <strong className="text-slate-900">{school.name}</strong> using the TC
           number and admission number.
@@ -37,24 +40,10 @@ async function TcVerificationContent({ params }: PageProps) {
 
       <div
         style={{ borderRadius: "var(--radius)" }}
-        className="bg-white border border-slate-200 p-6 shadow-2xs"
+        className="border border-slate-200 bg-white p-6 shadow-2xs"
       >
-        <TcVerificationForm schoolId={school.id} schoolName={school.name} />
+        <TcVerificationForm schoolName={school.name} />
       </div>
     </section>
-  );
-}
-
-export default function TcVerificationPage({ params }: PageProps) {
-  return (
-    <Suspense
-      fallback={
-        <div className="py-20 text-center text-sm text-slate-500">
-          Loading TC verification...
-        </div>
-      }
-    >
-      <TcVerificationContent params={params} />
-    </Suspense>
   );
 }

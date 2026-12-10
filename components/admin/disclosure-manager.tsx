@@ -13,10 +13,8 @@ export interface DisclosureDoc {
 
 export function DisclosureManager({
   initialDocs,
-  canDelete,
 }: {
   initialDocs: DisclosureDoc[];
-  canDelete: boolean;
 }) {
   const [docs, setDocs] = useState<DisclosureDoc[]>(initialDocs);
   const [code, setCode] = useState("");
@@ -49,8 +47,9 @@ export function DisclosureManager({
 
       setDocs((prev) =>
         [...prev, data.doc].sort(
-          (a, b) => a.displayOrder - b.displayOrder || a.code.localeCompare(b.code)
-        )
+          (a, b) =>
+            a.displayOrder - b.displayOrder || a.code.localeCompare(b.code),
+        ),
       );
       setCode("");
       setTitle("");
@@ -65,9 +64,12 @@ export function DisclosureManager({
   }
 
   async function handleDelete(id: string) {
-    const res = await fetch(`/api/admin/disclosure?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+    const res = await fetch(
+      `/api/admin/disclosure?id=${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+      },
+    );
     if (res.ok) {
       setDocs((prev) => prev.filter((d) => d.id !== id));
     }
@@ -137,21 +139,28 @@ export function DisclosureManager({
               <th className="px-4 py-3">Code</th>
               <th className="px-4 py-3">Title</th>
               <th className="px-4 py-3">File</th>
-              {canDelete && <th className="px-4 py-3 text-right">Action</th>}
+              <th className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {docs.length === 0 ? (
               <tr>
-                <td colSpan={canDelete ? 5 : 4} className="px-4 py-8 text-center text-slate-500">
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-slate-500"
+                >
                   No disclosure documents added yet.
                 </td>
               </tr>
             ) : (
               docs.map((doc) => (
                 <tr key={doc.id}>
-                  <td className="px-4 py-3 text-slate-500">{doc.displayOrder}</td>
-                  <td className="px-4 py-3 font-medium text-slate-900">{doc.code}</td>
+                  <td className="px-4 py-3 text-slate-500">
+                    {doc.displayOrder}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-slate-900">
+                    {doc.code}
+                  </td>
                   <td className="px-4 py-3 text-slate-700">{doc.title}</td>
                   <td className="px-4 py-3">
                     <a
@@ -160,19 +169,18 @@ export function DisclosureManager({
                       rel="noopener noreferrer"
                       className="font-medium text-blue-600 hover:underline"
                     >
-                      View PDF {doc.fileSizeLabel ? `(${doc.fileSizeLabel})` : ""}
+                      View PDF{" "}
+                      {doc.fileSizeLabel ? `(${doc.fileSizeLabel})` : ""}
                     </a>
                   </td>
-                  {canDelete && (
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => handleDelete(doc.id)}
-                        className="text-xs font-medium text-red-600 hover:underline"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  )}
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={() => handleDelete(doc.id)}
+                      className="text-xs font-medium text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </td>
                 </tr>
               ))
             )}

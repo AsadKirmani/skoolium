@@ -1,22 +1,20 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/prisma/db";
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { createSession, type UserRole } from "@/lib/auth";
 import {
-  getClientIp,
-  checkLoginLockout,
-  recordLoginFailure,
-  clearLoginFailures,
   checkDistributedRateLimit,
+  checkLoginLockout,
+  clearLoginFailures,
+  getClientIp,
+  recordLoginFailure,
 } from "@/lib/rate-limit";
 
 // Precomputed valid bcrypt hash (cost 12) to equalize response timing when user is not found
 const DUMMY_PASSWORD_HASH =
   "$2b$12$CwTycUXWue0Thq9StjUM0uJ8.6d/5.7g7N6C9c1z9a8K4u2v5w6xK";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 const loginSchema = z
   .object({
@@ -39,34 +37,17 @@ export async function POST(req: Request) {
     15 * 60 * 1000,
   );
   if (!ipLimit.allowed) {
-    return NextResponse.json(
-      { error: "Too many login attempts. Please try again later." },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(ipLimit.retryAfterSec),
-          ...NO_STORE_HEADERS,
-        },
-      },
-    );
+    return jsonError("Too many login attempts. Please try again later.", 429, {
+      "Retry-After": String(ipLimit.retryAfterSec),
+    });
   }
 
-  let rawBody: unknown;
-  try {
-    rawBody = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid request payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
 
-  const parsed = loginSchema.safeParse(rawBody);
+  const parsed = loginSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid email or password" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Invalid email or password", 400);
   }
 
   const email = parsed.data.email.toLowerCase();
@@ -75,19 +56,9 @@ export async function POST(req: Request) {
   // 2. Per IP + account lockout & distributed per-account rate limit
   const lockout = checkLoginLockout(ip, email);
   if (lockout.blocked) {
-    return NextResponse.json(
-      {
-        error:
-          "Too many login attempts. Please try again later.",
-      },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(lockout.retryAfterSec),
-          ...NO_STORE_HEADERS,
-        },
-      },
-    );
+    return jsonError("Too many login attempts. Please try again later.", 429, {
+      "Retry-After": String(lockout.retryAfterSec),
+    });
   }
 
   const acctLimit = await checkDistributedRateLimit(
@@ -96,15 +67,10 @@ export async function POST(req: Request) {
     15 * 60 * 1000,
   );
   if (!acctLimit.allowed) {
-    return NextResponse.json(
-      { error: "Too many login attempts for this account. Try again later." },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(acctLimit.retryAfterSec),
-          ...NO_STORE_HEADERS,
-        },
-      },
+    return jsonError(
+      "Too many login attempts for this account. Try again later.",
+      429,
+      { "Retry-After": String(acctLimit.retryAfterSec) },
     );
   }
 
@@ -123,37 +89,25 @@ export async function POST(req: Request) {
   if (!user || !user.isActive) {
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH).catch(() => {});
     recordLoginFailure(ip, email);
-    return NextResponse.json(
-      { error: "Invalid email or password" },
-      { status: 401, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Invalid email or password", 401);
   }
 
   const isValid = await bcrypt.compare(password, user.passwordHash);
   if (!isValid) {
     recordLoginFailure(ip, email);
-    return NextResponse.json(
-      { error: "Invalid email or password" },
-      { status: 401, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Invalid email or password", 401);
   }
 
   const role = user.role as UserRole;
 
   // Enforce strict role <-> tenant boundary and active tenant check
   if (role === "super_admin" && user.schoolId !== null) {
-    return NextResponse.json(
-      { error: "Invalid account configuration" },
-      { status: 403, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("Invalid account configuration", 403);
   }
 
   if (role !== "super_admin") {
     if (!user.schoolId) {
-      return NextResponse.json(
-        { error: "Invalid account configuration" },
-        { status: 403, headers: NO_STORE_HEADERS },
-      );
+      return jsonError("Invalid account configuration", 403);
     }
 
     const school = await db.orm.public.Schools.select("id", "isActive")
@@ -161,9 +115,9 @@ export async function POST(req: Request) {
       .first();
 
     if (!school || !school.isActive) {
-      return NextResponse.json(
-        { error: "Institution account is inactive. Contact support." },
-        { status: 403, headers: NO_STORE_HEADERS },
+      return jsonError(
+        "Institution account is inactive. Contact support.",
+        403,
       );
     }
   }
@@ -178,12 +132,9 @@ export async function POST(req: Request) {
     email: user.email,
   });
 
-  return NextResponse.json(
-    {
-      ok: true,
-      role,
-      redirectTo: role === "super_admin" ? "/super-admin" : "/admin",
-    },
-    { headers: NO_STORE_HEADERS },
-  );
+  return jsonOk({
+    ok: true,
+    role,
+    redirectTo: role === "super_admin" ? "/super-admin" : "/admin",
+  });
 }

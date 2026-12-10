@@ -1,19 +1,21 @@
-import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
-import { updateSchoolSettingsSchema } from "@/lib/validators";
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
+import { requireAdmin } from "@/lib/guards";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
 import type { SchoolType } from "@/lib/theme-tokens";
+import { updateSchoolSettingsSchema } from "@/lib/validators";
 import type { EnabledModules } from "@/types/school";
-import { requireAdmin } from "@/lib/guards";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function GET() {
   const auth = await requireAdmin({
     roles: ["school_admin"],
   });
   if (!auth.ok) return auth.response;
+
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
 
   const school = await db.orm.public.Schools.select(
     "id",
@@ -30,34 +32,28 @@ export async function GET() {
     "enabledModules",
     "institutionContent",
   )
-    .where({ id: auth.session.schoolId! })
+    .where({ id: auth.session.schoolId })
     .first();
 
   if (!school) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("School not found", 404);
   }
 
   const lockedType = school.schoolType as SchoolType;
   const content = (school.institutionContent ?? {}) as Record<string, unknown>;
   const { institutionContent: _omitContent, ...safeSchool } = school;
 
-  return NextResponse.json(
-    {
-      school: {
-        ...safeSchool,
-        enabledModules: sanitizeEnabledModules(
-          lockedType,
-          (school.enabledModules ?? {}) as Partial<EnabledModules>,
-        ),
-        mapEmbedUrl:
-          typeof content.mapEmbedUrl === "string" ? content.mapEmbedUrl : "",
-      },
+  return jsonOk({
+    school: {
+      ...safeSchool,
+      enabledModules: sanitizeEnabledModules(
+        lockedType,
+        (school.enabledModules ?? {}) as Partial<EnabledModules>,
+      ),
+      mapEmbedUrl:
+        typeof content.mapEmbedUrl === "string" ? content.mapEmbedUrl : "",
     },
-    { headers: NO_STORE_HEADERS },
-  );
+  });
 }
 
 export async function PATCH(req: Request) {
@@ -66,35 +62,31 @@ export async function PATCH(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
+  if (!auth.session.schoolId) {
+    return jsonError("School scope missing", 403);
+  }
+
+  const schoolId = auth.session.schoolId;
+
   const current = await db.orm.public.Schools.select(
     "schoolType",
     "institutionContent",
   )
-    .where({ id: auth.session.schoolId! })
+    .where({ id: schoolId })
     .first();
 
   if (!current) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("School not found", 404);
   }
 
-  let rawBody: unknown;
-  try {
-    rawBody = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
 
-  const parsed = updateSchoolSettingsSchema.safeParse(rawBody);
+  const parsed = updateSchoolSettingsSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid settings data" },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      parsed.error.issues[0]?.message || "Invalid settings data",
+      400,
     );
   }
 
@@ -116,12 +108,9 @@ export async function PATCH(req: Request) {
     } else {
       const resolved = await resolveGoogleMapEmbedUrl(data.mapEmbedUrl);
       if (resolved === null) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not extract location from this Google Maps link. Paste a valid Google Maps share link (maps.app.goo.gl) or Embed <iframe> code.",
-          },
-          { status: 400, headers: NO_STORE_HEADERS },
+        return jsonError(
+          "Could not extract location from this Google Maps link. Paste a valid Google Maps share link (maps.app.goo.gl) or Embed <iframe> code.",
+          400,
         );
       }
       resolvedMapUrl = resolved;
@@ -134,7 +123,7 @@ export async function PATCH(req: Request) {
   );
 
   const updated = await db.orm.public.Schools.where({
-    id: auth.session.schoolId!,
+    id: schoolId,
   }).update({
     name: data.name,
     phone: data.phone,
@@ -159,10 +148,7 @@ export async function PATCH(req: Request) {
   });
 
   if (!updated) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+    return jsonError("School not found", 404);
   }
 
   const {
@@ -171,14 +157,11 @@ export async function PATCH(req: Request) {
     ...safeUpdated
   } = updated;
 
-  return NextResponse.json(
-    {
-      school: {
-        ...safeUpdated,
-        enabledModules: sanitizedModules,
-        mapEmbedUrl: resolvedMapUrl,
-      },
+  return jsonOk({
+    school: {
+      ...safeUpdated,
+      enabledModules: sanitizedModules,
+      mapEmbedUrl: resolvedMapUrl,
     },
-    { headers: NO_STORE_HEADERS },
-  );
+  });
 }

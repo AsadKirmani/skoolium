@@ -37,6 +37,15 @@ function stripHostPortAndWww(hostOrSlug: string): string {
     .replace(/^www\./, "");
 }
 
+function isLocalHost(hostWithoutPort: string): boolean {
+  return hostWithoutPort === "localhost" || hostWithoutPort === "127.0.0.1";
+}
+
+function isRootHost(hostWithoutPort: string): boolean {
+  const rootWithoutPort = stripHostPortAndWww(ROOT_DOMAIN);
+  return hostWithoutPort === rootWithoutPort || isLocalHost(hostWithoutPort);
+}
+
 export function normalizeDomainInput(rawDomain: string): string | null {
   let decoded: string;
   try {
@@ -51,7 +60,7 @@ export function normalizeDomainInput(rawDomain: string): string | null {
 
   const rootHost = stripHostPortAndWww(ROOT_DOMAIN);
 
-  if (cleaned === rootHost) {
+  if (cleaned === rootHost || isLocalHost(cleaned)) {
     return null;
   }
 
@@ -149,9 +158,8 @@ export async function resolvePublicTenantFromRequest(req: Request) {
   if (!rawHost) return null;
 
   const hostWithoutPort = stripHostPortAndWww(rawHost);
-  const rootWithoutPort = stripHostPortAndWww(ROOT_DOMAIN);
 
-  if (hostWithoutPort !== rootWithoutPort) {
+  if (!isRootHost(hostWithoutPort)) {
     return getSchoolByDomain(rawHost);
   }
 
@@ -161,7 +169,7 @@ export async function resolvePublicTenantFromRequest(req: Request) {
   try {
     const refUrl = new URL(referer);
     const refHost = stripHostPortAndWww(refUrl.host);
-    if (refHost !== rootWithoutPort) return null;
+    if (refHost !== hostWithoutPort) return null;
 
     const firstSegment = refUrl.pathname.split("/").filter(Boolean)[0];
     if (!firstSegment) return null;

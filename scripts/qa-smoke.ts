@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 
 const BASE_URL = process.env.QA_BASE_URL || "http://localhost:3000";
-const PASSWORD = process.env.QA_PASSWORD || "password@123";
+const PASSWORD = process.env.QA_PASSWORD || "DevBootstrap#2026";
 
 const ACCOUNTS = {
   aAdmin: process.env.QA_A_ADMIN || "admin@greenvalley.in",
@@ -386,7 +386,7 @@ async function main() {
   // 7. Category metadata + CSV export
   await runCheck(7, "Category metadata + CSV export", async () => {
     const uniqueName = `QA Preschool ${Date.now()}`;
-    const submit = await api("/api/public/enquiry", {
+    const submit = await api("/api/public/enquiries", {
       method: "POST",
       refererSlug: SLUGS.schoolB,
       body: {
@@ -433,7 +433,7 @@ async function main() {
         details: { previousSchool: "DPS" },
       };
 
-      const first = await api("/api/public/enquiry", {
+      const first = await api("/api/public/enquiries", {
         method: "POST",
         refererSlug: SLUGS.schoolA,
         body: payload,
@@ -443,7 +443,7 @@ async function main() {
         `1st enquiry expected 201, got ${first.status}`,
       );
 
-      const second = await api("/api/public/enquiry", {
+      const second = await api("/api/public/enquiries", {
         method: "POST",
         refererSlug: SLUGS.schoolA,
         body: payload,
@@ -453,7 +453,7 @@ async function main() {
         `Duplicate enquiry expected 200 duplicate=true, got ${second.status}`,
       );
 
-      const bot = await api("/api/public/enquiry", {
+      const bot = await api("/api/public/enquiries", {
         method: "POST",
         refererSlug: SLUGS.schoolA,
         body: {
@@ -470,7 +470,7 @@ async function main() {
       let hit429 = false;
       let hasRetryAfter = false;
       for (let i = 0; i < 12; i++) {
-        const r = await api("/api/public/enquiry", {
+        const r = await api("/api/public/enquiries", {
           method: "POST",
           refererSlug: SLUGS.schoolA,
           body: {

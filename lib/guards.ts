@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { notFound } from "next/navigation";
 import { db } from "@/prisma/db";
+import { jsonError } from "@/lib/api-helpers";
 import { getSession, type UserRole } from "@/lib/auth";
 import {
   isModuleAllowedForType,
@@ -13,9 +13,7 @@ import {
 import type { EnabledModules, SchoolType } from "@/types/school";
 
 export type OptionalModuleKey =
-  | "tcVerification"
-  | "mandatoryDisclosure"
-  | "achievements";
+  "tcVerification" | "mandatoryDisclosure" | "achievements";
 
 export type GuardModuleKey = SchoolModuleKey;
 
@@ -33,10 +31,6 @@ function isModuleActiveForSchool(
   enabledModules: Partial<EnabledModules> | undefined,
   module: GuardModuleKey,
 ): boolean {
-  if (module === "mandatoryDisclosure") {
-    return schoolType === "k12";
-  }
-
   return (
     isModuleAllowedForType(schoolType, module) &&
     Boolean(enabledModules?.[module])
@@ -49,7 +43,7 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
   if (!session) {
     return {
       ok: false as const,
-      response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+      response: jsonError("Unauthorized", 401),
     };
   }
 
@@ -57,7 +51,7 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
   if (!roles.includes(session.role)) {
     return {
       ok: false as const,
-      response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+      response: jsonError("Forbidden", 403),
     };
   }
 
@@ -70,10 +64,7 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
   if (!session.schoolId) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { error: "School scope missing" },
-        { status: 403 },
-      ),
+      response: jsonError("School scope missing", 403),
     };
   }
 
@@ -89,10 +80,7 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
   if (!dbSchool || !dbSchool.isActive) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { error: "Institution inactive or not found" },
-        { status: 403 },
-      ),
+      response: jsonError("Institution inactive or not found", 403),
     };
   }
 
@@ -110,9 +98,9 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
   ) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { error: `Module '${module}' is disabled for this institution` },
-        { status: 403 },
+      response: jsonError(
+        `Module '${module}' is disabled for this institution`,
+        403,
       ),
     };
   }
@@ -121,7 +109,7 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
 }
 
 /**
- * Public API routes guard (resolves active tenant from trusted request host).
+ * Public API routes guard (resolves active tenant from trusted request host / referer path).
  */
 export async function requirePublicTenant(
   req: Request,
@@ -131,10 +119,7 @@ export async function requirePublicTenant(
   if (!school) {
     return {
       ok: false as const,
-      response: NextResponse.json(
-        { error: "Institution not found or inactive" },
-        { status: 404 },
-      ),
+      response: jsonError("Institution not found or inactive", 404),
     };
   }
 
@@ -148,7 +133,7 @@ export async function requirePublicTenant(
   ) {
     return {
       ok: false as const,
-      response: NextResponse.json({ error: "Not found" }, { status: 404 }),
+      response: jsonError("Not found", 404),
     };
   }
 
@@ -156,7 +141,7 @@ export async function requirePublicTenant(
 }
 
 /**
- * Public Server Component pages guard (triggers 404 when tenant or module is unavailable).
+ * Public Server Component pages guard (triggers HTTP 404 when called outside <Suspense>).
  */
 export async function requirePublicPage(
   rawDomain: string,

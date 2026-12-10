@@ -13,7 +13,7 @@ interface PageProps {
   params: Promise<{ domain: string }>;
 }
 
-async function SchoolHomeContent({ params }: PageProps) {
+export default async function SchoolHomePage({ params }: PageProps) {
   const { domain } = await params;
   const [school, headersList] = await Promise.all([
     requireTenantPage(domain),
@@ -40,7 +40,10 @@ async function SchoolHomeContent({ params }: PageProps) {
         .all(),
 
       canShow("achievements")
-        ? db.orm.public.Achievements.where({ schoolId: school.id })
+        ? db.orm.public.Achievements.where({
+            schoolId: school.id,
+            isPublished: true,
+          })
             .orderBy((a) => a.displayOrder.asc())
             .limit(8)
             .all()
@@ -465,19 +468,5 @@ async function SchoolHomeContent({ params }: PageProps) {
         </section>
       )}
     </div>
-  );
-}
-
-export default function SchoolHomePage({ params }: PageProps) {
-  return (
-    <Suspense
-      fallback={
-        <div className="py-20 text-center text-sm text-slate-500">
-          Loading school...
-        </div>
-      }
-    >
-      <SchoolHomeContent params={params} />
-    </Suspense>
   );
 }

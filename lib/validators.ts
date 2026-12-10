@@ -614,10 +614,7 @@ export const collegeInstitutionContentSchema = z
       )
       .max(10)
       .optional(),
-    topRecruiters: z
-      .array(z.string().trim().min(1).max(80))
-      .max(30)
-      .optional(),
+    topRecruiters: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
     facilities: z
       .array(
         z
@@ -768,12 +765,11 @@ export const MANUAL_LOG_ACTIONS = [
 
 export const createEnquiryLogSchema = z
   .object({
-    enquiryId: z.string().uuid("Invalid enquiry ID"),
     action: z.enum(MANUAL_LOG_ACTIONS).default("note"),
-    remark: z.string().trim().min(2, "Remark is required").max(1000),
+    remark: z.string().trim().min(2, "Remark is too short").max(1000),
     nextFollowUpAt: z
       .union([isoDateTimeSchema, z.literal(""), z.null()])
       .optional()
-      .transform((v) => (v instanceof Date ? v : null)),
+      .transform((val) => (val instanceof Date ? val : null)),
   })
   .strict();

@@ -1,9 +1,7 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { getSchoolByDomain } from "@/lib/tenant";
 import { buildCssVariables } from "@/lib/theme-tokens";
 import {
@@ -24,7 +22,6 @@ interface LayoutProps {
 export async function generateMetadata({
   params,
 }: LayoutProps): Promise<Metadata> {
-  await connection();
   const { domain } = await params;
   const school = await getSchoolByDomain(domain);
 
@@ -36,7 +33,7 @@ export async function generateMetadata({
   };
 }
 
-async function SchoolLayoutContent({ children, params }: LayoutProps) {
+export default async function SchoolLayout({ children, params }: LayoutProps) {
   const { domain } = await params;
   const [school, headersList] = await Promise.all([
     getSchoolByDomain(domain),
@@ -73,7 +70,9 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
       ? [{ href: to("/#achievements"), label: "Toppers" }]
       : []),
     { href: to("/gallery"), label: "Gallery" },
-    { href: to("/admission"), label: "Admissions", isPrimary: true },
+    ...(canShowOptional("admissionCrm")
+      ? [{ href: to("/admission"), label: "Admissions", isPrimary: true }]
+      : []),
   ];
 
   const announcement = school.announcementText?.trim();
@@ -107,7 +106,7 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
                 TC Verification
               </Link>
             )}
-            {schoolType === "k12" && (
+            {canShowOptional("mandatoryDisclosure") && (
               <Link
                 href={to("/disclosure")}
                 className="hover:underline underline-offset-2"
@@ -262,13 +261,5 @@ async function SchoolLayoutContent({ children, params }: LayoutProps) {
         </div>
       </footer>
     </div>
-  );
-}
-
-export default function SchoolLayout({ children, params }: LayoutProps) {
-  return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
-      <SchoolLayoutContent params={params}>{children}</SchoolLayoutContent>
-    </Suspense>
   );
 }

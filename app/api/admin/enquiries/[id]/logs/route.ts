@@ -1,15 +1,9 @@
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody, parseUuid } from "@/lib/api-helpers";
+import { isoDateTimeSchema } from "@/lib/date-utils";
 import { requireAdmin } from "@/lib/guards";
-import { MANUAL_LOG_ACTIONS } from "@/lib/validators";
-
-const createLogSchema = z
-  .object({
-    action: z.enum(MANUAL_LOG_ACTIONS).default("note"),
-    remark: z.string().trim().min(2, "Remark is too short").max(1000),
-  })
-  .strict();
+import { createEnquiryLogSchema } from "@/lib/validators";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -45,6 +39,7 @@ export async function GET(_req: Request, context: RouteContext) {
       "id",
       "action",
       "remark",
+      "nextFollowUpAt",
       "createdAt",
     )
       .include("user", (u) => u.select("name"))
@@ -56,6 +51,7 @@ export async function GET(_req: Request, context: RouteContext) {
       id: l.id,
       action: l.action,
       remark: l.remark,
+      nextFollowUpAt: l.nextFollowUpAt ?? null,
       createdAt: l.createdAt,
       actorName: l.user?.name ?? "Staff",
     }));
@@ -86,7 +82,7 @@ export async function POST(req: Request, context: RouteContext) {
     const body = await parseJsonBody(req);
     if (!body.ok) return body.response;
 
-    const parsed = createLogSchema.safeParse(body.data);
+    const parsed = createEnquiryLogSchema.safeParse(body.data);
     if (!parsed.success) {
       return jsonError(
         parsed.error.issues[0]?.message || "Invalid log payload",
@@ -96,6 +92,7 @@ export async function POST(req: Request, context: RouteContext) {
 
     const schoolId = auth.session.schoolId;
     const userId = auth.session.userId;
+    const { action, remark, nextFollowUpAt } = parsed.data;
 
     const enquiry = await db.orm.public.AdmissionEnquiries.select("id")
       .where({ id: parsedId.id, schoolId })
@@ -110,14 +107,18 @@ export async function POST(req: Request, context: RouteContext) {
         schoolId,
         enquiryId: enquiry.id,
         userId,
-        action: parsed.data.action,
-        remark: parsed.data.remark,
+        action,
+        remark,
+        nextFollowUpAt,
       });
 
       await tx.orm.public.AdmissionEnquiries.where({
         id: enquiry.id,
         schoolId,
-      }).update({ updatedAt: new Date() });
+      }).update({
+        updatedAt: new Date(),
+        ...(nextFollowUpAt instanceof Date ? { nextFollowUpAt } : {}),
+      });
 
       return log;
     });
@@ -128,6 +129,7 @@ export async function POST(req: Request, context: RouteContext) {
           id: created.id,
           action: created.action,
           remark: created.remark,
+          nextFollowUpAt: created.nextFollowUpAt ?? null,
           createdAt: created.createdAt,
           actorName: auth.session.name ?? "Staff",
         },

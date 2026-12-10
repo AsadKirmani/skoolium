@@ -1,15 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import {
-  FiCheckCircle,
-  FiSearch,
-  FiAlertCircle,
-} from "react-icons/fi";
+import { FiAlertCircle, FiCheckCircle, FiSearch } from "react-icons/fi";
 import { Input } from "@/components/ui/form-controls";
 
 interface TcVerificationFormProps {
-  schoolId: string;
   schoolName: string;
 }
 
@@ -22,7 +17,6 @@ interface VerifiedTcRecord {
 }
 
 export default function TcVerificationForm({
-  schoolId,
   schoolName,
 }: TcVerificationFormProps) {
   const [tcNumber, setTcNumber] = useState("");
@@ -48,11 +42,11 @@ export default function TcVerificationForm({
           admissionNo: admissionNo.trim(),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
       if (res.status === 404) {
         setNotFoundMsg(
-          data.error ||
+          data?.error ||
             "No matching Transfer Certificate record was found for these details.",
         );
         return;
@@ -60,12 +54,12 @@ export default function TcVerificationForm({
 
       if (!res.ok) {
         setError(
-          data.error || "Unable to verify TC right now. Please try again.",
+          data?.error || "Unable to verify TC right now. Please try again.",
         );
         return;
       }
 
-      setRecord(data.record ?? null);
+      setRecord(data?.record ?? null);
     } catch {
       setError("Network error while checking TC record.");
     } finally {
@@ -79,13 +73,13 @@ export default function TcVerificationForm({
         {error && (
           <div
             style={{ borderRadius: "var(--radius, 0.375rem)" }}
-            className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3"
+            className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
           >
             {error}
           </div>
         )}
 
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Input
             required
             label="TC Number"
@@ -111,9 +105,9 @@ export default function TcVerificationForm({
             color: "var(--primary-foreground, #ffffff)",
             borderRadius: "var(--radius, 0.375rem)",
           }}
-          className="w-full py-2.5 px-5 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
         >
-          <FiSearch className="w-4 h-4" />
+          <FiSearch className="h-4 w-4" />
           <span>
             {loading ? "Verifying Record..." : "Verify Transfer Certificate"}
           </span>
@@ -123,9 +117,9 @@ export default function TcVerificationForm({
       {notFoundMsg && (
         <div
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
-          className="border border-amber-200 bg-amber-50/80 p-4 flex items-start gap-3 text-xs sm:text-sm text-amber-900"
+          className="flex items-start gap-3 border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900 sm:text-sm"
         >
-          <FiAlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <p>{notFoundMsg}</p>
         </div>
       )}
@@ -133,11 +127,11 @@ export default function TcVerificationForm({
       {record && (
         <div
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
-          className="border border-emerald-200 bg-emerald-50/50 p-5 space-y-4"
+          className="space-y-4 border border-emerald-200 bg-emerald-50/50 p-5"
         >
           <div className="flex items-center justify-between gap-2 border-b border-emerald-200/80 pb-3">
             <div className="flex items-center gap-2">
-              <FiCheckCircle className="w-5 h-5 text-emerald-700 shrink-0" />
+              <FiCheckCircle className="h-5 w-5 shrink-0 text-emerald-700" />
               <div>
                 <p className="text-sm font-bold text-slate-900">
                   {record.isVerified
@@ -159,21 +153,21 @@ export default function TcVerificationForm({
             </span>
           </div>
 
-          <dl className="grid sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+          <dl className="grid gap-3 text-xs sm:grid-cols-2 sm:text-sm">
             <div>
-              <dt className="text-slate-500 text-xs">Student Name</dt>
+              <dt className="text-xs text-slate-500">Student Name</dt>
               <dd className="font-semibold text-slate-900">
                 {record.studentName}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500 text-xs">Class Last Studied</dt>
+              <dt className="text-xs text-slate-500">Class Last Studied</dt>
               <dd className="font-semibold text-slate-900">
                 {record.classLastStudied}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500 text-xs">Issue Date</dt>
+              <dt className="text-xs text-slate-500">Issue Date</dt>
               <dd className="font-semibold text-slate-900">
                 {record.issueDate}
               </dd>
