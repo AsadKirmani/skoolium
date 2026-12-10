@@ -3,9 +3,9 @@ import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { isModuleAllowedForType } from "@/lib/institution-capabilities";
 import type { InstitutionContent } from "@/types/school";
-import { CampusLifeManager } from "@/components/admin/campus-life-manager";
-import { PreschoolContentForm } from "@/components/admin/preschool-content-form";
-import { CollegeContentForm } from "@/components/admin/college-content-form";
+import { PreschoolContentForm } from "@/components/admin/campus-life/preschool-content-form";
+import { K12ContentForm } from "@/components/admin/campus-life/k12-content-form";
+import { CollegeContentForm } from "@/components/admin/campus-life/college-content-form";
 
 export default async function CampusLifePage() {
   const session = await getSession();
@@ -27,40 +27,13 @@ export default async function CampusLifePage() {
 
   const content = (school?.institutionContent ?? {}) as InstitutionContent;
 
-  const PAGE_COPY = {
-    preschool: {
-      title: "Daycare, Safety & Age Criteria",
-      subtitle:
-        "Manage play-based curriculum, daycare timings, CCTV policy, age calculator rules, and parent testimonials.",
-    },
-    k12: {
-      title: "Campus, Academics & Transport",
-      subtitle:
-        "Manage board affiliation, academic calendar, transport routes, facilities, and clubs.",
-    },
-    college: {
-      title: "Placements, NAAC & Statutory Info",
-      subtitle:
-        "Manage university affiliation, placements, recruiters, scholarships, committees, and NAAC/NIRF disclosures.",
-    },
-  }[session.schoolType];
+  if (session.schoolType === "preschool") {
+    return <PreschoolContentForm initialContent={content} />;
+  }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">
-          {PAGE_COPY.title}
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">{PAGE_COPY.subtitle}</p>
-      </div>
+  if (session.schoolType === "college") {
+    return <CollegeContentForm initialContent={content} />;
+  }
 
-      {session.schoolType === "preschool" ? (
-        <PreschoolContentForm initialContent={content} />
-      ) : session.schoolType === "college" ? (
-        <CollegeContentForm initialContent={content} />
-      ) : (
-        <CampusLifeManager initialContent={content} />
-      )}
-    </div>
-  );
+  return <K12ContentForm initialContent={content} />;
 }

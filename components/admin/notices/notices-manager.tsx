@@ -49,7 +49,6 @@ export function NoticesManager() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Notices"
         title="Notice Board"
         description="Publish, schedule, or archive official circulars shown on your public homepage."
         count={!loading ? notices.length : undefined}

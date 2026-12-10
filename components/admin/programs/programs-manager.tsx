@@ -59,7 +59,6 @@ export function ProgramsManager({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={copy.eyebrow}
         title={copy.pageTitle}
         description={copy.pageDescription}
         count={items.length}

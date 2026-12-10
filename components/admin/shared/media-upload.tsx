@@ -191,7 +191,6 @@ export function MediaUpload({
               disabled={disabled || uploading}
               onClick={() => inputRef.current?.click()}
             >
-              <Replace className="size-3" />
               Replace
             </Button>
             <Button
@@ -201,7 +200,6 @@ export function MediaUpload({
               disabled={disabled || uploading}
               onClick={() => onChange("")}
             >
-              <Trash2 className="size-3" />
               Remove
             </Button>
           </div>
