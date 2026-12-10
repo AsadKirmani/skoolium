@@ -1,0 +1,265 @@
+"use client";
+
+import * as React from "react";
+import {
+  ExternalLink,
+  FileText,
+  ImageIcon,
+  Loader2,
+  Replace,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "cn";
+import type { UploadPurpose } from "@/lib/storage";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+
+interface MediaUploadProps {
+  purpose: UploadPurpose;
+  value: string;
+  onChange: (url: string) => void;
+  kind?: "image" | "pdf";
+  accept?: string;
+  maxSizeMb?: number;
+  presignEndpoint?: string;
+  helperText?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+interface PresignResponse {
+  uploadUrl: string;
+  publicUrl: string;
+  headers?: Record<string, string>;
+  error?: string;
+}
+
+function uploadWithProgress(
+  url: string,
+  file: File,
+  headers: Record<string, string>,
+  onProgress: (percent: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+
+    for (const [key, val] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, val);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(100);
+        resolve();
+      } else {
+        reject(new Error(`Upload failed (${xhr.status})`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.send(file);
+  });
+}
+
+export function MediaUpload({
+  purpose,
+  value,
+  onChange,
+  kind = "image",
+  accept,
+  maxSizeMb,
+  presignEndpoint = "/api/admin/upload/presign",
+  helperText,
+  disabled = false,
+  className,
+}: MediaUploadProps) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
+  const [progress, setProgress] = React.useState(0);
+
+  const effectiveAccept =
+    accept ?? (kind === "pdf" ? "application/pdf" : "image/jpeg,image/png,image/webp");
+  const effectiveMaxMb = maxSizeMb ?? (kind === "pdf" ? 10 : 5);
+
+  async function handleFile(file: File | undefined) {
+    if (!file || disabled || uploading) return;
+
+    const maxBytes = effectiveMaxMb * 1024 * 1024;
+    if (file.size > maxBytes) {
+      toast.error(`File exceeds the ${effectiveMaxMb} MB size limit`);
+      return;
+    }
+
+    setUploading(true);
+    setProgress(5);
+
+    try {
+      const presignRes = await fetch(presignEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purpose,
+          contentType: file.type || (kind === "pdf" ? "application/pdf" : "image/jpeg"),
+          sizeBytes: file.size,
+        }),
+      });
+
+      const presignData = (await presignRes.json().catch(() => null)) as PresignResponse | null;
+
+      if (!presignRes.ok || !presignData?.uploadUrl || !presignData?.publicUrl) {
+        throw new Error(presignData?.error || "Could not prepare upload");
+      }
+
+      setProgress(15);
+
+      await uploadWithProgress(
+        presignData.uploadUrl,
+        file,
+        presignData.headers ?? { "Content-Type": file.type },
+        (pct) => setProgress(Math.max(15, pct)),
+      );
+
+      onChange(presignData.publicUrl);
+      toast.success(kind === "pdf" ? "PDF uploaded" : "Image uploaded");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      setProgress(0);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className={cn("space-y-2", className)}>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={effectiveAccept}
+        disabled={disabled || uploading}
+        className="hidden"
+        onChange={(e) => void handleFile(e.target.files?.[0])}
+      />
+
+      {value ? (
+        <div className="overflow-hidden rounded-lg border border-border bg-surface-muted/60">
+          {kind === "image" ? (
+            <div className="relative aspect-video w-full overflow-hidden bg-surface-muted">
+              <img
+                src={value}
+                alt="Uploaded preview"
+                className="size-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 px-3.5 py-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
+                <FileText className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-foreground">
+                  {value.split("/").pop() || "Uploaded PDF"}
+                </p>
+                <a
+                  href={value}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                >
+                  Open file
+                  <ExternalLink className="size-3" />
+                </a>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 border-t border-border bg-surface px-3 py-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={disabled || uploading}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Replace className="size-3" />
+              Replace
+            </Button>
+            <Button
+              type="button"
+              variant="destructive-subtle"
+              size="xs"
+              disabled={disabled || uploading}
+              onClick={() => onChange("")}
+            >
+              <Trash2 className="size-3" />
+              Remove
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div
+          role="button"
+          tabIndex={disabled || uploading ? -1 : 0}
+          onClick={() => {
+            if (!disabled && !uploading) inputRef.current?.click();
+          }}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && !disabled && !uploading) {
+              e.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!disabled && !uploading) setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            void handleFile(e.dataTransfer.files?.[0]);
+          }}
+          className={cn(
+            "flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong bg-surface-muted/40 px-4 py-6 text-center transition cursor-pointer",
+            "hover:border-primary/60 hover:bg-accent/50",
+            dragging && "border-primary bg-accent/70",
+            (disabled || uploading) && "pointer-events-none opacity-60",
+          )}
+        >
+          <div className="flex size-9 items-center justify-center rounded-lg bg-secondary text-primary">
+            {uploading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : kind === "pdf" ? (
+              <UploadCloud className="size-4" />
+            ) : (
+              <ImageIcon className="size-4" />
+            )}
+          </div>
+          <p className="text-xs font-medium text-foreground">
+            {uploading
+              ? `Uploading… ${progress}%`
+              : `Click to upload or drag & drop ${kind === "pdf" ? "PDF" : "image"}`}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {helperText ??
+              (kind === "pdf"
+                ? `PDF only · Max ${effectiveMaxMb} MB`
+                : `PNG, JPG, or WebP · Max ${effectiveMaxMb} MB`)}
+          </p>
+        </div>
+      )}
+
+      {uploading && <Progress value={progress} className="h-1.5" />}
+    </div>
+  );
+}

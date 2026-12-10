@@ -1,0 +1,41 @@
+import type * as React from "react";
+import { cn } from "cn";
+import { Label } from "@/components/ui/label";
+
+interface FormFieldProps {
+  label: string;
+  htmlFor?: string;
+  required?: boolean;
+  hint?: string;
+  error?: string;
+  children: React.ReactNode;
+  className?: string;
+}
+
+export function FormField({
+  label,
+  htmlFor,
+  required,
+  hint,
+  error,
+  children,
+  className,
+}: FormFieldProps) {
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <Label
+        htmlFor={htmlFor}
+        className="text-xs font-medium text-foreground"
+      >
+        {label}
+        {required && <span className="ml-0.5 text-error">*</span>}
+      </Label>
+      {children}
+      {error ? (
+        <p className="text-[11px] font-medium text-error">{error}</p>
+      ) : hint ? (
+        <p className="text-[11px] text-muted-foreground">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
