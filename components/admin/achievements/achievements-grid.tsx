@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Trash2 } from "lucide-react";
+import { Award, } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -79,7 +79,6 @@ export function AchievementsGrid({
                 className="text-error hover:bg-error-subtle hover:text-error"
                 onClick={() => onDeleteRequest(item)}
               >
-                <Trash2 className="size-3" />
                 Delete
               </Button>
             </CardFooter>

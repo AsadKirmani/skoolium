@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Plus } from "lucide-react";
+import { BookOpen, } from "lucide-react";
 import type { SchoolType } from "@/types/school";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,7 +64,6 @@ export function ProgramsManager({
         count={items.length}
         actions={
           <Button onClick={openCreate}>
-            <Plus className="size-3.5" />
             {copy.ctaLabel}
           </Button>
         }
@@ -77,7 +76,6 @@ export function ProgramsManager({
           description={copy.emptyDescription}
           action={
             <Button onClick={openCreate}>
-              <Plus className="size-3.5" />
               {copy.ctaLabel}
             </Button>
           }

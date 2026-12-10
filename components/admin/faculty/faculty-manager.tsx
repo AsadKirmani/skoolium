@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Users } from "lucide-react";
+import { Users, } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
@@ -60,7 +60,6 @@ export function FacultyManager({
         count={items.length}
         actions={
           <Button onClick={openCreate}>
-            <Plus className="size-3.5" />
             Add Faculty Member
           </Button>
         }
@@ -73,7 +72,6 @@ export function FacultyManager({
           description="Add teachers and academic staff to build trust with parents exploring your institution."
           action={
             <Button onClick={openCreate}>
-              <Plus className="size-3.5" />
               Add First Faculty Member
             </Button>
           }

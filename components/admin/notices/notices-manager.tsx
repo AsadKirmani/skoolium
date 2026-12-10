@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Plus } from "lucide-react";
+import { Bell, } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
@@ -54,7 +54,6 @@ export function NoticesManager() {
         count={!loading ? notices.length : undefined}
         actions={
           <Button onClick={openCreate}>
-            <Plus className="size-3.5" />
             New Notice
           </Button>
         }
@@ -69,7 +68,6 @@ export function NoticesManager() {
           description="Create your first notice or circular to keep parents and students informed."
           action={
             <Button onClick={openCreate}>
-              <Plus className="size-3.5" />
               Create First Notice
             </Button>
           }

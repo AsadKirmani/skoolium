@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Images, Plus } from "lucide-react";
+import { Images, } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -51,7 +51,6 @@ export function GalleryManager() {
         count={!loading ? items.length : undefined}
         actions={
           <Button onClick={() => setDialogOpen(true)}>
-            <Plus className="size-3.5" />
             Add Photo
           </Button>
         }
@@ -69,7 +68,6 @@ export function GalleryManager() {
           description="Upload campus, event, or classroom photos to showcase school life on your website."
           action={
             <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="size-3.5" />
               Upload First Photo
             </Button>
           }

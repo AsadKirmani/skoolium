@@ -6,8 +6,6 @@ import {
   FileText,
   ImageIcon,
   Loader2,
-  Replace,
-  Trash2,
   UploadCloud,
 } from "lucide-react";
 import { toast } from "sonner";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Award, Plus } from "lucide-react";
+import { Award, } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
@@ -55,7 +55,6 @@ export function AchievementsManager({
         count={items.length}
         actions={
           <Button onClick={() => setDialogOpen(true)}>
-            <Plus className="size-3.5" />
             Add Achievement
           </Button>
         }
@@ -92,7 +91,6 @@ export function AchievementsManager({
           description="Showcase top scorers, Olympiad winners, and student recognitions on your public homepage."
           action={
             <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="size-3.5" />
               Add First Achievement
             </Button>
           }
