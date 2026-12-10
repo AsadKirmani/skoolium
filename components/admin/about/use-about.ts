@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { EMPTY_ABOUT_FORM, type AboutFormState } from "./types";
 
 export function useAbout() {
-  const [form, setForm] = useState<AboutFormState>(EMPTY_ABOUT_FORM);
+  const [about, setAbout] = useState<AboutFormState>(EMPTY_ABOUT_FORM);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -23,15 +23,15 @@ export function useAbout() {
           throw new Error(data?.error || "Unable to load About content");
         }
 
-        const about = data?.about ?? {};
-        setForm({
-          history: about.history ?? "",
-          vision: about.vision ?? "",
-          mission: about.mission ?? "",
-          principalName: about.principalName ?? "",
-          principalTitle: about.principalTitle ?? "Principal",
-          principalPhotoUrl: about.principalPhotoUrl ?? "",
-          principalMessage: about.principalMessage ?? "",
+        const raw = data?.about ?? {};
+        setAbout({
+          history: raw.history ?? "",
+          vision: raw.vision ?? "",
+          mission: raw.mission ?? "",
+          principalName: raw.principalName ?? "",
+          principalTitle: raw.principalTitle ?? "Principal",
+          principalPhotoUrl: raw.principalPhotoUrl ?? "",
+          principalMessage: raw.principalMessage ?? "",
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -47,13 +47,13 @@ export function useAbout() {
     return () => controller.abort();
   }, []);
 
-  async function saveAbout(): Promise<boolean> {
+  async function saveAbout(nextAbout: AboutFormState): Promise<boolean> {
     setSaving(true);
     try {
       const res = await fetch("/api/admin/about", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ about: form }),
+        body: JSON.stringify({ about: nextAbout }),
       });
       const data = await res.json().catch(() => null);
 
@@ -61,7 +61,8 @@ export function useAbout() {
         throw new Error(data?.error || "Failed to save About settings");
       }
 
-      toast.success("About Us settings saved");
+      setAbout(nextAbout);
+      toast.success("About Us updated");
       return true;
     } catch (err) {
       toast.error(
@@ -74,8 +75,7 @@ export function useAbout() {
   }
 
   return {
-    form,
-    setForm,
+    about,
     loading,
     saving,
     saveAbout,

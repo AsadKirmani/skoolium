@@ -8,6 +8,8 @@ export interface AboutFormState {
   principalMessage: string;
 }
 
+export type AboutSection = "overview" | "principal";
+
 export const EMPTY_ABOUT_FORM: AboutFormState = {
   history: "",
   vision: "",

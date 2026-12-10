@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Plus, Save, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,12 +11,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload, PageHeader } from "@/components/admin/shared";
+import { PageHeader } from "@/components/admin/shared";
+import {
+  PreschoolSectionSheet,
+  type PreschoolContent,
+  type PreschoolSection,
+} from "./preschool-section-sheet";
+import {
+  DetailItem,
+  DocLinkItem,
+  EmptySectionHint,
+} from "./section-primitives";
 import { useInstitutionContentSave } from "./use-institution-content";
-
-type PreschoolContent = NonNullable<InstitutionContent["preschool"]>;
 
 export function PreschoolContentForm({
   initialContent,
@@ -40,256 +46,155 @@ export function PreschoolContentForm({
     parentTestimonials: initialContent.preschool?.parentTestimonials ?? [],
   });
 
+  const [editingSection, setEditingSection] = useState<PreschoolSection | null>(
+    null,
+  );
   const { saving, saveSection } = useInstitutionContentSave(
     "preschool",
-    "Preschool info saved",
+    "Preschool info updated",
   );
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    await saveSection(data);
+  async function handleSave(nextData: PreschoolContent): Promise<boolean> {
+    const ok = await saveSection(nextData);
+    if (ok) setData(nextData);
+    return ok;
   }
+
+  const ageCriteria = data.ageCriteria ?? [];
+  const testimonials = data.parentTestimonials ?? [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Daycare, Safety & Age Criteria"
         description="Manage play-based curriculum, daycare timings, CCTV policy, age calculator rules, and parent testimonials."
-        actions={
-          <Button type="submit" form="preschool-content-form" disabled={saving}>
-            {saving ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}
-            {saving ? "Saving..." : "Save Preschool Info"}
-          </Button>
-        }
       />
 
-      <form
-        id="preschool-content-form"
-        onSubmit={handleSave}
-        className="max-w-4xl space-y-6"
-      >
+      <div className="max-w-4xl space-y-5">
         {/* Curriculum, Ratio & Daycare */}
         <Card className="border-border bg-surface shadow-none">
-          <CardHeader className="border-b border-border pb-4">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              Curriculum, Ratio &amp; Daycare
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              Core classroom ratios, extended care details, and holiday calendar.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Teacher-to-Child Ratio" htmlFor="pre-ratio">
-                <Input
-                  id="pre-ratio"
-                  value={data.teacherChildRatio ?? ""}
-                  onChange={(e) =>
-                    setData({ ...data, teacherChildRatio: e.target.value })
-                  }
-                  placeholder="e.g. 1:8"
-                />
-              </FormField>
-
-              <FormField label="Daycare Timings" htmlFor="pre-daycare-time">
-                <Input
-                  id="pre-daycare-time"
-                  value={data.daycareTimings ?? ""}
-                  onChange={(e) =>
-                    setData({ ...data, daycareTimings: e.target.value })
-                  }
-                  placeholder="e.g. 8:30 AM – 6:30 PM"
-                />
-              </FormField>
-            </div>
-
-            <FormField label="Curriculum Approach" htmlFor="pre-curriculum">
-              <Textarea
-                id="pre-curriculum"
-                rows={3}
-                value={data.curriculumApproach ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, curriculumApproach: e.target.value })
-                }
-                placeholder="Play-based / Montessori / activity-based curriculum details..."
-              />
-            </FormField>
-
-            <FormField label="Daycare & After-School Care" htmlFor="pre-daycare">
-              <Textarea
-                id="pre-daycare"
-                rows={2}
-                value={data.daycareDetails ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, daycareDetails: e.target.value })
-                }
-                placeholder="Daycare, meals, nap room, and extended care details..."
-              />
-            </FormField>
-
-            <FormField
-              label="Holiday Calendar PDF"
-              hint="Optional downloadable annual holiday list"
-            >
-              <MediaUpload
-                purpose="campus"
-                kind="pdf"
-                value={data.holidayCalendarUrl ?? ""}
-                onChange={(holidayCalendarUrl) =>
-                  setData((prev) => ({ ...prev, holidayCalendarUrl }))
-                }
-              />
-            </FormField>
-          </CardContent>
-        </Card>
-
-        {/* Safety, CCTV & Transport */}
-        <Card className="border-border bg-surface shadow-none">
-          <CardHeader className="border-b border-border pb-4">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              Safety, Hygiene, CCTV &amp; Pickup/Drop
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              Reassure parents with verified campus security and transport
-              standards.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-5">
-            <FormField label="Safety & CCTV Policy" htmlFor="pre-safety">
-              <Textarea
-                id="pre-safety"
-                rows={3}
-                value={data.safetyAndCctvPolicy ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, safetyAndCctvPolicy: e.target.value })
-                }
-                placeholder="Safety, hygiene, CCTV monitoring & child protection policy..."
-              />
-            </FormField>
-
-            <FormField label="Transport & Pickup-Drop" htmlFor="pre-transport">
-              <Textarea
-                id="pre-transport"
-                rows={2}
-                value={data.transportInfo ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, transportInfo: e.target.value })
-                }
-                placeholder="Transport / GPS van & verified pickup-drop policy..."
-              />
-            </FormField>
-          </CardContent>
-        </Card>
-
-        {/* Age Calculator Rules */}
-        <Card className="border-border bg-surface shadow-none">
           <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <CardTitle className="text-sm font-semibold text-foreground">
-                Age Calculator Criteria (in Months)
+                Curriculum, Ratio &amp; Daycare
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Powers the interactive Admission Age Calculator on your public
-                website.
+                Classroom ratio, daycare hours, learning philosophy, and holiday
+                calendar
               </CardDescription>
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() =>
-                setData({
-                  ...data,
-                  ageCriteria: [
-                    ...(data.ageCriteria ?? []),
-                    { programName: "", minMonths: 24, maxMonths: 36 },
-                  ],
-                })
-              }
+              onClick={() => setEditingSection("curriculum")}
             >
-              <Plus className="size-3.5" />
-              Add Rule
+              Edit
             </Button>
           </CardHeader>
-          <CardContent className="space-y-3 pt-5">
-            {(data.ageCriteria ?? []).length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border-strong bg-surface-muted/40 py-6 text-center text-xs text-muted-foreground">
-                No age criteria rules added yet. Click &ldquo;Add Rule&rdquo; to
-                configure programmes.
-              </p>
+          <CardContent className="space-y-5 pt-5">
+            <dl className="grid gap-5 sm:grid-cols-3">
+              <DetailItem
+                label="Teacher-Child Ratio"
+                value={data.teacherChildRatio}
+              />
+              <DetailItem label="Daycare Timings" value={data.daycareTimings} />
+              <DocLinkItem
+                label="Holiday Calendar"
+                url={data.holidayCalendarUrl}
+              />
+            </dl>
+            <dl className="grid gap-5 border-t border-border pt-4 sm:grid-cols-2">
+              <DetailItem
+                label="Curriculum Approach"
+                value={data.curriculumApproach}
+                multiline
+              />
+              <DetailItem
+                label="Daycare & After-School"
+                value={data.daycareDetails}
+                multiline
+              />
+            </dl>
+          </CardContent>
+        </Card>
+
+        {/* Safety, CCTV & Transport */}
+        <Card className="border-border bg-surface shadow-none">
+          <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-0.5">
+              <CardTitle className="text-sm font-semibold text-foreground">
+                Safety, Hygiene, CCTV &amp; Pickup/Drop
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground">
+                Campus security protocols and transport verification standards
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingSection("safety")}
+            >
+              Edit
+            </Button>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <dl className="grid gap-5 sm:grid-cols-2">
+              <DetailItem
+                label="Safety & CCTV Policy"
+                value={data.safetyAndCctvPolicy}
+                multiline
+              />
+              <DetailItem
+                label="Transport & Pickup-Drop"
+                value={data.transportInfo}
+                multiline
+              />
+            </dl>
+          </CardContent>
+        </Card>
+
+        {/* Age Calculator Rules */}
+        <Card className="border-border bg-surface shadow-none">
+          <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-0.5">
+              <CardTitle className="text-sm font-semibold text-foreground">
+                Age Calculator Criteria
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground">
+                Powers the Admission Age Calculator on your public preschool
+                website
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingSection("ageCriteria")}
+            >
+              Edit
+            </Button>
+          </CardHeader>
+          <CardContent className="pt-5">
+            {ageCriteria.length === 0 ? (
+              <EmptySectionHint text="No age criteria rules configured yet." />
             ) : (
-              (data.ageCriteria ?? []).map((rule, idx) => (
-                <div
-                  key={idx}
-                  className="grid items-center gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12"
-                >
-                  <Input
-                    value={rule.programName}
-                    onChange={(e) => {
-                      const next = [...(data.ageCriteria ?? [])];
-                      next[idx] = { ...next[idx], programName: e.target.value };
-                      setData({ ...data, ageCriteria: next });
-                    }}
-                    placeholder="Programme (e.g. Nursery)"
-                    className="sm:col-span-5"
-                  />
-                  <Input
-                    type="number"
-                    min={6}
-                    max={120}
-                    value={rule.minMonths}
-                    onChange={(e) => {
-                      const next = [...(data.ageCriteria ?? [])];
-                      next[idx] = {
-                        ...next[idx],
-                        minMonths: Number(e.target.value),
-                      };
-                      setData({ ...data, ageCriteria: next });
-                    }}
-                    placeholder="Min Months"
-                    className="sm:col-span-3"
-                  />
-                  <Input
-                    type="number"
-                    min={6}
-                    max={120}
-                    value={rule.maxMonths}
-                    onChange={(e) => {
-                      const next = [...(data.ageCriteria ?? [])];
-                      next[idx] = {
-                        ...next[idx],
-                        maxMonths: Number(e.target.value),
-                      };
-                      setData({ ...data, ageCriteria: next });
-                    }}
-                    placeholder="Max Months"
-                    className="sm:col-span-3"
-                  />
-                  <div className="flex justify-end sm:col-span-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Remove rule"
-                      className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setData({
-                          ...data,
-                          ageCriteria: (data.ageCriteria ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {ageCriteria.map((rule, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-border bg-surface-muted/50 px-3.5 py-3"
+                  >
+                    <p className="text-xs font-semibold text-foreground">
+                      {rule.programName || "Untitled"}
+                    </p>
+                    <p className="mt-1 text-xs text-primary tabular-nums">
+                      {rule.minMonths}–{rule.maxMonths} months
+                    </p>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>
@@ -297,113 +202,66 @@ export function PreschoolContentForm({
         {/* Parent Testimonials */}
         <Card className="border-border bg-surface shadow-none">
           <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <CardTitle className="text-sm font-semibold text-foreground">
                 Parent Testimonials
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Verified parent quotes showcased on your campus page.
+                Verified quotes displayed on your public website
               </CardDescription>
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() =>
-                setData({
-                  ...data,
-                  parentTestimonials: [
-                    ...(data.parentTestimonials ?? []),
-                    { parentName: "", childProgram: "", quote: "" },
-                  ],
-                })
-              }
+              onClick={() => setEditingSection("testimonials")}
             >
-              <Plus className="size-3.5" />
-              Add Testimonial
+              Edit
             </Button>
           </CardHeader>
-          <CardContent className="space-y-3 pt-5">
-            {(data.parentTestimonials ?? []).length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border-strong bg-surface-muted/40 py-6 text-center text-xs text-muted-foreground">
-                No testimonials added yet. Click &ldquo;Add Testimonial&rdquo;
-                to share parent feedback.
-              </p>
+          <CardContent className="pt-5">
+            {testimonials.length === 0 ? (
+              <EmptySectionHint text="No parent testimonials added yet." />
             ) : (
-              (data.parentTestimonials ?? []).map((item, idx) => (
-                <div
-                  key={idx}
-                  className="grid items-center gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12"
-                >
-                  <Input
-                    value={item.parentName}
-                    onChange={(e) => {
-                      const next = [...(data.parentTestimonials ?? [])];
-                      next[idx] = { ...next[idx], parentName: e.target.value };
-                      setData({ ...data, parentTestimonials: next });
-                    }}
-                    placeholder="Parent Name"
-                    className="sm:col-span-3"
-                  />
-                  <Input
-                    value={item.childProgram ?? ""}
-                    onChange={(e) => {
-                      const next = [...(data.parentTestimonials ?? [])];
-                      next[idx] = {
-                        ...next[idx],
-                        childProgram: e.target.value,
-                      };
-                      setData({ ...data, parentTestimonials: next });
-                    }}
-                    placeholder="Programme (e.g. Nursery)"
-                    className="sm:col-span-3"
-                  />
-                  <Input
-                    value={item.quote}
-                    onChange={(e) => {
-                      const next = [...(data.parentTestimonials ?? [])];
-                      next[idx] = { ...next[idx], quote: e.target.value };
-                      setData({ ...data, parentTestimonials: next });
-                    }}
-                    placeholder="Parent feedback..."
-                    className="sm:col-span-5"
-                  />
-                  <div className="flex justify-end sm:col-span-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Remove testimonial"
-                      className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setData({
-                          ...data,
-                          parentTestimonials: (
-                            data.parentTestimonials ?? []
-                          ).filter((_, i) => i !== idx),
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {testimonials.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-lg border border-border bg-surface-muted/40 p-3.5"
+                  >
+                    <p className="text-xs leading-relaxed text-foreground">
+                      &ldquo;{item.quote}&rdquo;
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-xs font-semibold text-foreground">
+                        {item.parentName || "Parent"}
+                      </span>
+                      {item.childProgram && (
+                        <Badge
+                          variant="secondary"
+                          className="rounded-full text-[10px] font-medium"
+                        >
+                          {item.childProgram}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>
+      </div>
 
-        <div className="flex justify-end">
-          <Button type="submit" disabled={saving}>
-            {saving ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}
-            {saving ? "Saving..." : "Save Preschool Info"}
-          </Button>
-        </div>
-      </form>
+      <PreschoolSectionSheet
+        section={editingSection}
+        onOpenChange={(open) => {
+          if (!open) setEditingSection(null);
+        }}
+        data={data}
+        saving={saving}
+        onSave={handleSave}
+      />
     </div>
   );
 }

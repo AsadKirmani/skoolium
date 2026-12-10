@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,12 +12,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload, PageHeader } from "@/components/admin/shared";
+import { PageHeader } from "@/components/admin/shared";
+import {
+  CollegeSectionSheet,
+  type CollegeContent,
+  type CollegeSection,
+} from "./college-section-sheet";
+import {
+  DetailItem,
+  DocLinkItem,
+  EmptySectionHint,
+} from "./section-primitives";
 import { useInstitutionContentSave } from "./use-institution-content";
-
-type CollegeContent = NonNullable<InstitutionContent["college"]>;
 
 export function CollegeContentForm({
   initialContent,
@@ -40,242 +47,192 @@ export function CollegeContentForm({
     accreditationDocs: initialContent.college?.accreditationDocs ?? [],
   });
 
-  const [recruitersText, setRecruitersText] = useState(
-    (initialContent.college?.topRecruiters ?? []).join(", "),
+  const [editingSection, setEditingSection] = useState<CollegeSection | null>(
+    null,
   );
-
   const { saving, saveSection } = useInstitutionContentSave(
     "college",
-    "College info saved",
+    "College info updated",
   );
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    const payload: CollegeContent = {
-      ...data,
-      topRecruiters: recruitersText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    };
-    await saveSection(payload);
+  async function handleSave(nextData: CollegeContent): Promise<boolean> {
+    const ok = await saveSection(nextData);
+    if (ok) setData(nextData);
+    return ok;
   }
+
+  const stats = data.placementStats ?? [];
+  const recruiters = data.topRecruiters ?? [];
+  const committees = data.committees ?? [];
+  const docs = data.accreditationDocs ?? [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Placements, NAAC & Statutory Info"
         description="Manage university affiliation, placements, recruiters, scholarships, committees, and NAAC/NIRF disclosures."
-        actions={
-          <Button type="submit" form="college-content-form" disabled={saving}>
-            {saving ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}
-            {saving ? "Saving..." : "Save College Info"}
-          </Button>
-        }
       />
 
-      <form
-        id="college-content-form"
-        onSubmit={handleSave}
-        className="max-w-4xl space-y-6"
-      >
-        {/* Affiliation, NAAC/NIRF & Prospectus */}
-        <Card className="border-border bg-surface shadow-none">
-          <CardHeader className="border-b border-border pb-4">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              Affiliation, Accreditation &amp; Prospectus
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              University recognition, NAAC/NIRF badges, prospectus PDF, and
-              scholarship highlights.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-5">
-            <FormField
-              label="University Affiliation / UGC Recognition"
-              htmlFor="col-affiliation"
-            >
-              <Input
-                id="col-affiliation"
-                value={data.affiliationDetails ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, affiliationDetails: e.target.value })
-                }
-                placeholder="e.g. Affiliated to Savitribai Phule Pune University (UGC 2(f) & 12(B))"
-              />
-            </FormField>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="NAAC Grade" htmlFor="col-naac">
-                <Input
-                  id="col-naac"
-                  value={data.naacGrade ?? ""}
-                  onChange={(e) =>
-                    setData({ ...data, naacGrade: e.target.value })
-                  }
-                  placeholder="e.g. A+"
-                />
-              </FormField>
-
-              <FormField label="NIRF Ranking" htmlFor="col-nirf">
-                <Input
-                  id="col-nirf"
-                  value={data.nirfRank ?? ""}
-                  onChange={(e) =>
-                    setData({ ...data, nirfRank: e.target.value })
-                  }
-                  placeholder="Optional (e.g. Top 100 Colleges)"
-                />
-              </FormField>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Prospectus / Brochure PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={data.prospectusUrl ?? ""}
-                  onChange={(prospectusUrl) =>
-                    setData((prev) => ({ ...prev, prospectusUrl }))
-                  }
-                />
-              </FormField>
-
-              <FormField label="Academic Calendar PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={data.academicCalendarUrl ?? ""}
-                  onChange={(academicCalendarUrl) =>
-                    setData((prev) => ({ ...prev, academicCalendarUrl }))
-                  }
-                />
-              </FormField>
-            </div>
-
-            <FormField
-              label="Scholarship & Financial Aid"
-              htmlFor="col-scholarship"
-            >
-              <Textarea
-                id="col-scholarship"
-                rows={2}
-                value={data.scholarshipInfo ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, scholarshipInfo: e.target.value })
-                }
-                placeholder="Merit scholarships, government schemes, and financial aid details..."
-              />
-            </FormField>
-          </CardContent>
-        </Card>
-
-        {/* Placements & Recruiters */}
+      <div className="max-w-4xl space-y-5">
+        {/* Affiliation, Accreditation & Prospectus */}
         <Card className="border-border bg-surface shadow-none">
           <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <CardTitle className="text-sm font-semibold text-foreground">
-                Placements, Internships &amp; Recruiters
+                Affiliation, Accreditation &amp; Prospectus
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Placement stats appear as highlight cards on your college
-                homepage.
+                University recognition, NAAC/NIRF badges, brochures, and
+                scholarships
               </CardDescription>
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() =>
-                setData({
-                  ...data,
-                  placementStats: [
-                    ...(data.placementStats ?? []),
-                    { label: "", value: "" },
-                  ],
-                })
-              }
+              onClick={() => setEditingSection("affiliation")}
             >
-              <Plus className="size-3.5" />
-              Add Stat
+              Edit
             </Button>
           </CardHeader>
-          <CardContent className="space-y-4 pt-5">
-            <FormField label="Placement Cell Overview" htmlFor="col-placement">
-              <Textarea
-                id="col-placement"
-                rows={2}
-                value={data.placementOverview ?? ""}
-                onChange={(e) =>
-                  setData({ ...data, placementOverview: e.target.value })
-                }
-                placeholder="Placement cell & internship overview..."
+          <CardContent className="space-y-5 pt-5">
+            <DetailItem
+              label="University Affiliation / UGC"
+              value={data.affiliationDetails}
+            />
+            <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <DetailItem label="NAAC Grade" value={data.naacGrade} />
+              <DetailItem label="NIRF Ranking" value={data.nirfRank} />
+              <DocLinkItem label="Prospectus" url={data.prospectusUrl} />
+              <DocLinkItem
+                label="Academic Calendar"
+                url={data.academicCalendarUrl}
               />
-            </FormField>
+            </dl>
+            <div className="border-t border-border pt-4">
+              <DetailItem
+                label="Scholarship & Financial Aid"
+                value={data.scholarshipInfo}
+                multiline
+              />
+            </div>
+          </CardContent>
+        </Card>
 
-            <FormField
-              label="Top Recruiters"
-              htmlFor="col-recruiters"
-              hint="Comma-separated list of hiring companies"
+        {/* Placements & Recruiters */}
+        <Card className="border-border bg-surface shadow-none">
+          <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-0.5">
+              <CardTitle className="text-sm font-semibold text-foreground">
+                Placements, Internships &amp; Recruiters
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground">
+                Placement metrics and hiring partners showcased on your website
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingSection("placements")}
             >
-              <Input
-                id="col-recruiters"
-                value={recruitersText}
-                onChange={(e) => setRecruitersText(e.target.value)}
-                placeholder="e.g. TCS, Infosys, Wipro, Deloitte"
-              />
-            </FormField>
-
-            {(data.placementStats ?? []).length > 0 && (
-              <div className="space-y-2.5">
-                {(data.placementStats ?? []).map((stat, idx) => (
+              Edit
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-5 pt-5">
+            {stats.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {stats.map((stat, idx) => (
                   <div
                     key={idx}
-                    className="grid items-center gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12"
+                    className="rounded-lg border border-border bg-surface-muted/50 px-3.5 py-3"
                   >
-                    <Input
-                      value={stat.label}
-                      onChange={(e) => {
-                        const next = [...(data.placementStats ?? [])];
-                        next[idx] = { ...next[idx], label: e.target.value };
-                        setData({ ...data, placementStats: next });
-                      }}
-                      placeholder="Metric (e.g. Highest Package)"
-                      className="sm:col-span-6"
-                    />
-                    <Input
-                      value={stat.value}
-                      onChange={(e) => {
-                        const next = [...(data.placementStats ?? [])];
-                        next[idx] = { ...next[idx], value: e.target.value };
-                        setData({ ...data, placementStats: next });
-                      }}
-                      placeholder="Value (e.g. 14 LPA)"
-                      className="sm:col-span-5"
-                    />
-                    <div className="flex justify-end sm:col-span-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Remove stat"
-                        className="text-error hover:bg-error-subtle hover:text-error"
-                        onClick={() =>
-                          setData({
-                            ...data,
-                            placementStats: (data.placementStats ?? []).filter(
-                              (_, i) => i !== idx,
-                            ),
-                          })
-                        }
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      {stat.label || "Metric"}
+                    </p>
+                    <p className="mt-1 text-lg font-semibold tracking-tight text-primary tabular-nums">
+                      {stat.value || "—"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <DetailItem
+              label="Placement Cell Overview"
+              value={data.placementOverview}
+              multiline
+            />
+
+            <div className="space-y-2 border-t border-border pt-4">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Top Recruiters
+              </p>
+              {recruiters.length === 0 ? (
+                <p className="text-sm text-muted-foreground/60">Not added yet</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {recruiters.map((name, idx) => (
+                    <Badge
+                      key={idx}
+                      variant="secondary"
+                      className="rounded-full text-xs font-medium"
+                    >
+                      {name}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Statutory Committees */}
+        <Card className="border-border bg-surface shadow-none">
+          <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-0.5">
+              <CardTitle className="text-sm font-semibold text-foreground">
+                Anti-Ragging, Grievance &amp; Statutory Committees (
+                {committees.length})
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground">
+                Mandatory UGC/AICTE student welfare cells and helplines
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingSection("committees")}
+            >
+              Edit
+            </Button>
+          </CardHeader>
+          <CardContent className="pt-5">
+            {committees.length === 0 ? (
+              <EmptySectionHint text="No statutory committees listed yet." />
+            ) : (
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                {committees.map((c, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-col gap-1 bg-surface-muted/30 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground">
+                        {c.name || "Untitled Committee"}
+                      </p>
+                      {c.description && (
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {c.description}
+                        </p>
+                      )}
                     </div>
+                    {c.contactOrUrl && (
+                      <span className="shrink-0 text-xs font-medium text-primary">
+                        {c.contactOrUrl}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -283,202 +240,67 @@ export function CollegeContentForm({
           </CardContent>
         </Card>
 
-        {/* Statutory Committees */}
-        <Card className="border-border bg-surface shadow-none">
-          <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
-              <CardTitle className="text-sm font-semibold text-foreground">
-                Anti-Ragging, Grievance &amp; Statutory Committees
-              </CardTitle>
-              <CardDescription className="text-xs text-muted-foreground">
-                Mandatory UGC/AICTE student welfare cells and helplines.
-              </CardDescription>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setData({
-                  ...data,
-                  committees: [
-                    ...(data.committees ?? []),
-                    { name: "", contactOrUrl: "", description: "" },
-                  ],
-                })
-              }
-            >
-              <Plus className="size-3.5" />
-              Add Committee
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-3 pt-5">
-            {(data.committees ?? []).length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border-strong bg-surface-muted/40 py-6 text-center text-xs text-muted-foreground">
-                No statutory committees listed yet. Click &ldquo;Add
-                Committee&rdquo; to publish details.
-              </p>
-            ) : (
-              (data.committees ?? []).map((c, idx) => (
-                <div
-                  key={idx}
-                  className="grid items-center gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12"
-                >
-                  <Input
-                    value={c.name}
-                    onChange={(e) => {
-                      const next = [...(data.committees ?? [])];
-                      next[idx] = { ...next[idx], name: e.target.value };
-                      setData({ ...data, committees: next });
-                    }}
-                    placeholder="Committee Name"
-                    className="sm:col-span-4"
-                  />
-                  <Input
-                    value={c.contactOrUrl ?? ""}
-                    onChange={(e) => {
-                      const next = [...(data.committees ?? [])];
-                      next[idx] = {
-                        ...next[idx],
-                        contactOrUrl: e.target.value,
-                      };
-                      setData({ ...data, committees: next });
-                    }}
-                    placeholder="Helpline / Email / PDF URL"
-                    className="sm:col-span-3"
-                  />
-                  <Input
-                    value={c.description ?? ""}
-                    onChange={(e) => {
-                      const next = [...(data.committees ?? [])];
-                      next[idx] = { ...next[idx], description: e.target.value };
-                      setData({ ...data, committees: next });
-                    }}
-                    placeholder="Details"
-                    className="sm:col-span-4"
-                  />
-                  <div className="flex justify-end sm:col-span-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Remove committee"
-                      className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setData({
-                          ...data,
-                          committees: (data.committees ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
         {/* NAAC / NIRF Disclosures */}
         <Card className="border-border bg-surface shadow-none">
           <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <CardTitle className="text-sm font-semibold text-foreground">
-                NAAC / NIRF &amp; Accreditation Disclosures
+                NAAC / NIRF &amp; Accreditation Disclosures ({docs.length})
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Public links to SSR reports, IQAC minutes, and NIRF submissions.
+                Public links to SSR reports, IQAC minutes, and NIRF submissions
               </CardDescription>
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() =>
-                setData({
-                  ...data,
-                  accreditationDocs: [
-                    ...(data.accreditationDocs ?? []),
-                    { title: "", fileUrl: "" },
-                  ],
-                })
-              }
+              onClick={() => setEditingSection("accreditation")}
             >
-              <Plus className="size-3.5" />
-              Add Document
+              Edit
             </Button>
           </CardHeader>
-          <CardContent className="space-y-3 pt-5">
-            {(data.accreditationDocs ?? []).length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border-strong bg-surface-muted/40 py-6 text-center text-xs text-muted-foreground">
-                No accreditation documents added yet. Click &ldquo;Add
-                Document&rdquo; to attach reports.
-              </p>
+          <CardContent className="pt-5">
+            {docs.length === 0 ? (
+              <EmptySectionHint text="No accreditation documents added yet." />
             ) : (
-              (data.accreditationDocs ?? []).map((doc, idx) => (
-                <div
-                  key={idx}
-                  className="grid items-center gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12"
-                >
-                  <Input
-                    value={doc.title}
-                    onChange={(e) => {
-                      const next = [...(data.accreditationDocs ?? [])];
-                      next[idx] = { ...next[idx], title: e.target.value };
-                      setData({ ...data, accreditationDocs: next });
-                    }}
-                    placeholder="Document Title (e.g. NAAC SSR Report)"
-                    className="sm:col-span-5"
-                  />
-                  <Input
-                    value={doc.fileUrl}
-                    onChange={(e) => {
-                      const next = [...(data.accreditationDocs ?? [])];
-                      next[idx] = { ...next[idx], fileUrl: e.target.value };
-                      setData({ ...data, accreditationDocs: next });
-                    }}
-                    placeholder="PDF URL (https://...)"
-                    className="sm:col-span-6"
-                  />
-                  <div className="flex justify-end sm:col-span-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Remove document"
-                      className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setData({
-                          ...data,
-                          accreditationDocs: (
-                            data.accreditationDocs ?? []
-                          ).filter((_, i) => i !== idx),
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                {docs.map((doc, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-3 bg-surface-muted/30 px-3.5 py-2.5"
+                  >
+                    <p className="truncate text-xs font-semibold text-foreground">
+                      {doc.title || "Untitled Document"}
+                    </p>
+                    {doc.fileUrl && (
+                      <a
+                        href={doc.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        <span>View PDF</span>
+                        <ExternalLink className="size-3" />
+                      </a>
+                    )}
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>
+      </div>
 
-        <div className="flex justify-end">
-          <Button type="submit" disabled={saving}>
-            {saving ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}
-            {saving ? "Saving..." : "Save College Info"}
-          </Button>
-        </div>
-      </form>
+      <CollegeSectionSheet
+        section={editingSection}
+        onOpenChange={(open) => {
+          if (!open) setEditingSection(null);
+        }}
+        data={data}
+        saving={saving}
+        onSave={handleSave}
+      />
     </div>
   );
 }
