@@ -25,20 +25,6 @@ function escapeLikePattern(value: string): string {
 }
 
 function buildCreateTcSchema(schoolId: string) {
-  const tcFileRefSchema = z
-    .string()
-    .trim()
-    .max(500, "File reference is too long")
-    .refine(
-      (val) =>
-        isTenantPrivateTcKey(schoolId, val) ||
-        safeUrlOrPathSchema.safeParse(val).success,
-      {
-        message:
-          "File must be an uploaded TC PDF or a valid https:// URL",
-      },
-    );
-
   return z
     .object({
       tcNumber: z
@@ -61,11 +47,23 @@ function buildCreateTcSchema(schoolId: string) {
         .min(1, "Class last studied is required")
         .max(50),
       issueDate: z.string().trim().min(2, "Issue date is required").max(40),
-      fileUrl: tcFileRefSchema
+      fileUrl: z
+        .string()
+        .trim()
+        .max(500, "File reference is too long")
+        .refine(
+          (val) =>
+            val === "" ||
+            isTenantPrivateTcKey(schoolId, val) ||
+            safeUrlOrPathSchema.safeParse(val).success,
+          {
+            message:
+              "File must be an uploaded TC PDF or a valid https:// URL",
+          },
+        )
         .optional()
-        .or(z.literal(""))
         .nullable()
-        .transform((v) => (v ? v : null)),
+        .transform((v) => (v && v.length > 0 ? v : null)),
       isVerified: z.boolean().default(true),
     })
     .strict();
@@ -85,10 +83,11 @@ export async function GET() {
   });
   if (!auth.ok) return auth.response;
 
+  const schoolId = auth.session.schoolId;
+  if (!schoolId) return jsonError("School scope missing", 403);
+
   try {
-    const records = await db.orm.public.TcRecords.where({
-      schoolId: auth.session.schoolId!,
-    })
+    const records = await db.orm.public.TcRecords.where({ schoolId })
       .orderBy((t) => t.createdAt.desc())
       .all();
 
@@ -106,10 +105,12 @@ export async function POST(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
+  const schoolId = auth.session.schoolId;
+  if (!schoolId) return jsonError("School scope missing", 403);
+
   const body = await parseJsonBody(req);
   if (!body.ok) return body.response;
 
-  const schoolId = auth.session.schoolId!;
   const parsed = buildCreateTcSchema(schoolId).safeParse(body.data);
   if (!parsed.success) {
     return jsonError(
@@ -158,6 +159,9 @@ export async function PATCH(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
+  const schoolId = auth.session.schoolId;
+  if (!schoolId) return jsonError("School scope missing", 403);
+
   const body = await parseJsonBody(req);
   if (!body.ok) return body.response;
 
@@ -172,7 +176,7 @@ export async function PATCH(req: Request) {
   try {
     const updated = await db.orm.public.TcRecords.where({
       id: parsed.data.id,
-      schoolId: auth.session.schoolId!,
+      schoolId,
     }).update({ isVerified: parsed.data.isVerified });
 
     if (!updated) {
@@ -193,10 +197,11 @@ export async function DELETE(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
+  const schoolId = auth.session.schoolId;
+  if (!schoolId) return jsonError("School scope missing", 403);
+
   const target = await parseDeleteId(req, "TC record ID");
   if (!target.ok) return target.response;
-
-  const schoolId = auth.session.schoolId!;
 
   try {
     const existing = await db.orm.public.TcRecords.select("id", "fileUrl")
