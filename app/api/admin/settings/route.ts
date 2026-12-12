@@ -7,6 +7,12 @@ import type { SchoolType } from "@/lib/theme-tokens";
 import { updateSchoolSettingsSchema } from "@/lib/validators";
 import type { EnabledModules } from "@/types/school";
 
+function asPlainObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
 export async function GET() {
   const auth = await requireAdmin({
     roles: ["school_admin"],
@@ -21,6 +27,7 @@ export async function GET() {
     "id",
     "name",
     "slug",
+    "customDomain",
     "schoolType",
     "phone",
     "email",
@@ -40,7 +47,7 @@ export async function GET() {
   }
 
   const lockedType = school.schoolType as SchoolType;
-  const content = (school.institutionContent ?? {}) as Record<string, unknown>;
+  const content = asPlainObject(school.institutionContent);
   const { institutionContent: _omitContent, ...safeSchool } = school;
 
   return jsonOk({
@@ -92,10 +99,7 @@ export async function PATCH(req: Request) {
 
   const lockedType = current.schoolType as SchoolType;
   const data = parsed.data;
-  const existingContent = (current.institutionContent ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const existingContent = asPlainObject(current.institutionContent);
 
   let resolvedMapUrl =
     typeof existingContent.mapEmbedUrl === "string"
@@ -103,10 +107,11 @@ export async function PATCH(req: Request) {
       : "";
 
   if (data.mapEmbedUrl !== undefined) {
-    if (data.mapEmbedUrl === "") {
+    const trimmedMapUrl = data.mapEmbedUrl.trim();
+    if (trimmedMapUrl === "") {
       resolvedMapUrl = "";
     } else {
-      const resolved = await resolveGoogleMapEmbedUrl(data.mapEmbedUrl);
+      const resolved = await resolveGoogleMapEmbedUrl(trimmedMapUrl);
       if (resolved === null) {
         return jsonError(
           "Could not extract location from this Google Maps link. Paste a valid Google Maps share link (maps.app.goo.gl) or Embed <iframe> code.",
