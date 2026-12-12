@@ -1,17 +1,32 @@
 import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
+import { cleanupPublicAsset } from "@/lib/storage";
 import { validateInstitutionContentForType } from "@/lib/validators";
 
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
 
+const CAMPUS_PDF_FIELDS = [
+  "holidayCalendarUrl",
+  "academicCalendarUrl",
+  "examScheduleUrl",
+  "handbookUrl",
+  "prospectusUrl",
+] as const;
+
 function asJsonObject(raw: unknown): JsonObject {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     return raw as JsonObject;
   }
   return {};
+}
+
+function stripUndefined(obj: JsonObject): JsonObject {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined),
+  ) as JsonObject;
 }
 
 function buildScopedContent(
@@ -89,20 +104,45 @@ export async function PATCH(req: Request) {
 
   const nextCategoryData: JsonObject = {
     ...existingCategoryData,
-    ...asJsonObject(validated.categoryData),
+    ...stripUndefined(asJsonObject(validated.categoryData)),
   };
+
+  const hasAboutUpdate =
+    "about" in validated && validated.about !== undefined;
+  const nextAbout: JsonObject | undefined = hasAboutUpdate
+    ? {
+        ...asJsonObject(existingContent.about),
+        ...stripUndefined(asJsonObject(validated.about)),
+      }
+    : undefined;
 
   const nextInstitutionContent: JsonObject = {
     ...existingContent,
     [schoolType]: nextCategoryData,
-    ...("about" in validated && validated.about !== undefined
-      ? { about: validated.about as JsonValue }
-      : {}),
+    ...(nextAbout ? { about: nextAbout } : {}),
   };
 
   await db.orm.public.Schools.where({ id: schoolId }).update({
     institutionContent: nextInstitutionContent,
   });
+
+  // Best-effort cleanup of replaced/removed campus PDFs in R2
+  await Promise.all(
+    CAMPUS_PDF_FIELDS.map(async (field) => {
+      const prevUrl =
+        typeof existingCategoryData[field] === "string"
+          ? existingCategoryData[field]
+          : null;
+      const nextUrl =
+        typeof nextCategoryData[field] === "string"
+          ? nextCategoryData[field]
+          : null;
+
+      if (prevUrl && prevUrl !== nextUrl) {
+        await cleanupPublicAsset(schoolId, prevUrl, "campus");
+      }
+    }),
+  );
 
   return jsonOk({
     schoolType,
