@@ -1,9 +1,13 @@
-import { NextResponse } from "next/server";
 import { db } from "@/prisma/db";
-import { disclosureInfoSchema } from "@/lib/validators";
+import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
+import { disclosureInfoSchema } from "@/lib/validators";
 
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+function asPlainObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
 
 export async function GET() {
   const auth = await requireAdmin({
@@ -12,21 +16,23 @@ export async function GET() {
   });
   if (!auth.ok) return auth.response;
 
-  const school = await db.orm.public.Schools.select("disclosureInfo")
-    .where({ id: auth.session.schoolId! })
-    .first();
+  const schoolId = auth.session.schoolId;
+  if (!schoolId) return jsonError("School scope missing", 403);
 
-  if (!school) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
+  try {
+    const school = await db.orm.public.Schools.select("disclosureInfo")
+      .where({ id: schoolId })
+      .first();
+
+    if (!school) {
+      return jsonError("School not found", 404);
+    }
+
+    return jsonOk({ info: asPlainObject(school.disclosureInfo) });
+  } catch (err) {
+    console.error("GET disclosure info error:", err);
+    return jsonError("Failed to load disclosure info", 500);
   }
-
-  return NextResponse.json(
-    { info: school.disclosureInfo ?? {} },
-    { headers: NO_STORE_HEADERS },
-  );
 }
 
 export async function PUT(req: Request) {
@@ -36,50 +42,47 @@ export async function PUT(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  const body = await req.json().catch(() => null);
-  const parsed = disclosureInfoSchema.safeParse(body);
+  const schoolId = auth.session.schoolId;
+  if (!schoolId) return jsonError("School scope missing", 403);
+
+  const body = await parseJsonBody(req);
+  if (!body.ok) return body.response;
+
+  const parsed = disclosureInfoSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Invalid input" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+    return jsonError(parsed.error.issues[0]?.message || "Invalid input", 400);
   }
 
-  const schoolId = auth.session.schoolId!;
-  const current = await db.orm.public.Schools.select("disclosureInfo")
-    .where({ id: schoolId })
-    .first();
+  try {
+    const current = await db.orm.public.Schools.select("disclosureInfo")
+      .where({ id: schoolId })
+      .first();
 
-  if (!current) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
+    if (!current) {
+      return jsonError("School not found", 404);
+    }
+
+    const existingInfo = asPlainObject(current.disclosureInfo);
+    const definedUpdates = Object.fromEntries(
+      Object.entries(parsed.data).filter(([, v]) => v !== undefined),
     );
+
+    const mergedInfo = {
+      ...existingInfo,
+      ...definedUpdates,
+    };
+
+    const updated = await db.orm.public.Schools.where({ id: schoolId }).update({
+      disclosureInfo: mergedInfo,
+    });
+
+    if (!updated) {
+      return jsonError("School not found", 404);
+    }
+
+    return jsonOk({ info: asPlainObject(updated.disclosureInfo) });
+  } catch (err) {
+    console.error("PUT disclosure info error:", err);
+    return jsonError("Failed to update disclosure info", 500);
   }
-
-  const existingInfo =
-    current.disclosureInfo && typeof current.disclosureInfo === "object"
-      ? (current.disclosureInfo as Record<string, unknown>)
-      : {};
-
-  const mergedInfo = {
-    ...existingInfo,
-    ...parsed.data,
-  };
-
-  const updated = await db.orm.public.Schools.where({ id: schoolId }).update({
-    disclosureInfo: mergedInfo,
-  });
-
-  if (!updated) {
-    return NextResponse.json(
-      { error: "School not found" },
-      { status: 404, headers: NO_STORE_HEADERS },
-    );
-  }
-
-  return NextResponse.json(
-    { info: updated.disclosureInfo ?? {} },
-    { headers: NO_STORE_HEADERS },
-  );
 }
