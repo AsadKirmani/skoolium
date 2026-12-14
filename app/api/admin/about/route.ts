@@ -5,10 +5,20 @@ import { requireAdmin } from "@/lib/guards";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { cleanupPublicAsset } from "@/lib/storage";
 
-function asPlainObject(value: unknown): Record<string, unknown> {
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+type JsonObject = { [key: string]: JsonValue };
+
+function asJsonObject(value: unknown): JsonObject {
   return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? (value as JsonObject)
     : {};
+}
+
+function stripUndefined(obj: Record<string, unknown>): JsonObject {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, v]) => v !== undefined),
+  ) as JsonObject;
 }
 
 export async function GET() {
@@ -24,8 +34,8 @@ export async function GET() {
 
   if (!school) return jsonError("School not found", 404);
 
-  const content = asPlainObject(school.institutionContent);
-  return jsonOk({ about: asPlainObject(content.about) });
+  const content = asJsonObject(school.institutionContent);
+  return jsonOk({ about: asJsonObject(content.about) });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -49,23 +59,21 @@ export async function PATCH(req: NextRequest) {
 
   if (!school) return jsonError("School not found", 404);
 
-  const existingContent = asPlainObject(school.institutionContent);
-  const existingAbout = asPlainObject(existingContent.about);
+  const existingContent = asJsonObject(school.institutionContent);
+  const existingAbout = asJsonObject(existingContent.about);
 
-  const definedUpdates = Object.fromEntries(
-    Object.entries(parsed.data.about).filter(([, v]) => v !== undefined),
-  );
-
-  const nextAbout = {
+  const nextAbout: JsonObject = {
     ...existingAbout,
-    ...definedUpdates,
+    ...stripUndefined(parsed.data.about),
+  };
+
+  const nextInstitutionContent: JsonObject = {
+    ...existingContent,
+    about: nextAbout,
   };
 
   await db.orm.public.Schools.where({ id: schoolId }).update({
-    institutionContent: {
-      ...existingContent,
-      about: nextAbout,
-    },
+    institutionContent: nextInstitutionContent,
   });
 
   const prevPhoto =

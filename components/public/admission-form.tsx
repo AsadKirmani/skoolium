@@ -10,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SchoolType } from "@/types/school";
 
 interface AdmissionFormProps {
-  schoolId: string;
   schoolName: string;
   schoolType?: SchoolType;
 }
@@ -75,7 +74,6 @@ const INITIAL_FORM = {
 };
 
 export default function AdmissionForm({
-  schoolId,
   schoolName,
   schoolType = "k12",
 }: AdmissionFormProps) {

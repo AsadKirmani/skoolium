@@ -3,10 +3,20 @@ import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
 import { disclosureInfoSchema } from "@/lib/validators";
 
-function asPlainObject(value: unknown): Record<string, unknown> {
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+type JsonObject = { [key: string]: JsonValue };
+
+function asJsonObject(value: unknown): JsonObject {
   return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? (value as JsonObject)
     : {};
+}
+
+function stripUndefined(obj: Record<string, unknown>): JsonObject {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, v]) => v !== undefined),
+  ) as JsonObject;
 }
 
 export async function GET() {
@@ -28,7 +38,7 @@ export async function GET() {
       return jsonError("School not found", 404);
     }
 
-    return jsonOk({ info: asPlainObject(school.disclosureInfo) });
+    return jsonOk({ info: asJsonObject(school.disclosureInfo) });
   } catch (err) {
     console.error("GET disclosure info error:", err);
     return jsonError("Failed to load disclosure info", 500);
@@ -62,14 +72,10 @@ export async function PUT(req: Request) {
       return jsonError("School not found", 404);
     }
 
-    const existingInfo = asPlainObject(current.disclosureInfo);
-    const definedUpdates = Object.fromEntries(
-      Object.entries(parsed.data).filter(([, v]) => v !== undefined),
-    );
-
-    const mergedInfo = {
+    const existingInfo = asJsonObject(current.disclosureInfo);
+    const mergedInfo: JsonObject = {
       ...existingInfo,
-      ...definedUpdates,
+      ...stripUndefined(parsed.data),
     };
 
     const updated = await db.orm.public.Schools.where({ id: schoolId }).update({
@@ -80,7 +86,7 @@ export async function PUT(req: Request) {
       return jsonError("School not found", 404);
     }
 
-    return jsonOk({ info: asPlainObject(updated.disclosureInfo) });
+    return jsonOk({ info: asJsonObject(updated.disclosureInfo) });
   } catch (err) {
     console.error("PUT disclosure info error:", err);
     return jsonError("Failed to update disclosure info", 500);
