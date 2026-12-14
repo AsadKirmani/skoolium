@@ -1,3 +1,5 @@
+import type { VercelDomainStatus } from "@/lib/vercel-domains";
+
 export type InstitutionType = "preschool" | "k12" | "college";
 
 export interface SchoolRow {
@@ -19,3 +21,7 @@ export interface OnboardSchoolInput {
   adminEmail: string;
   adminPassword: string;
 }
+
+export type DomainSyncResult =
+  | { synced: true; status: VercelDomainStatus }
+  | { synced: false; error: string };

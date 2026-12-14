@@ -32,15 +32,23 @@ function buildCreateTcSchema(schoolId: string) {
         .trim()
         .min(1, "TC number is required")
         .max(80)
-        .transform((v) => v.replace(/\s+/g, " ")),
+        .transform((v) => v.replace(/\s+/g, " ").toUpperCase()),
       admissionNo: z
         .string()
         .trim()
         .min(1, "Admission number is required")
         .max(80)
         .transform((v) => v.replace(/\s+/g, " ")),
-      studentName: z.string().trim().min(2, "Student name is required").max(120),
-      fatherName: z.string().trim().min(2, "Father's name is required").max(120),
+      studentName: z
+        .string()
+        .trim()
+        .min(2, "Student name is required")
+        .max(120),
+      fatherName: z
+        .string()
+        .trim()
+        .min(2, "Father's name is required")
+        .max(120),
       classLastStudied: z
         .string()
         .trim()
@@ -57,14 +65,75 @@ function buildCreateTcSchema(schoolId: string) {
             isTenantPrivateTcKey(schoolId, val) ||
             safeUrlOrPathSchema.safeParse(val).success,
           {
-            message:
-              "File must be an uploaded TC PDF or a valid https:// URL",
+            message: "File must be an uploaded TC PDF or a valid https:// URL",
           },
         )
         .optional()
         .nullable()
         .transform((v) => (v && v.length > 0 ? v : null)),
       isVerified: z.boolean().default(true),
+    })
+    .strict();
+}
+function buildUpdateTcSchema(schoolId: string) {
+  return z
+    .object({
+      id: z.string().uuid("Invalid record ID"),
+      tcNumber: z
+        .string()
+        .trim()
+        .min(1, "TC number is required")
+        .max(80)
+        .transform((v) => v.replace(/\s+/g, " ").toUpperCase())
+        .optional(),
+      admissionNo: z
+        .string()
+        .trim()
+        .min(1, "Admission number is required")
+        .max(80)
+        .transform((v) => v.replace(/\s+/g, " "))
+        .optional(),
+      studentName: z
+        .string()
+        .trim()
+        .min(2, "Student name is required")
+        .max(120)
+        .optional(),
+      fatherName: z
+        .string()
+        .trim()
+        .min(2, "Father's name is required")
+        .max(120)
+        .optional(),
+      classLastStudied: z
+        .string()
+        .trim()
+        .min(1, "Class last studied is required")
+        .max(50)
+        .optional(),
+      issueDate: z
+        .string()
+        .trim()
+        .min(2, "Issue date is required")
+        .max(40)
+        .optional(),
+      fileUrl: z
+        .string()
+        .trim()
+        .max(500, "File reference is too long")
+        .refine(
+          (val) =>
+            val === "" ||
+            isTenantPrivateTcKey(schoolId, val) ||
+            safeUrlOrPathSchema.safeParse(val).success,
+          {
+            message: "File must be an uploaded TC PDF or a valid https:// URL",
+          },
+        )
+        .nullable()
+        .transform((v) => (v && v.length > 0 ? v : null))
+        .optional(),
+      isVerified: z.boolean().optional(),
     })
     .strict();
 }
@@ -165,7 +234,7 @@ export async function PATCH(req: Request) {
   const body = await parseJsonBody(req);
   if (!body.ok) return body.response;
 
-  const parsed = toggleTcVerifiedSchema.safeParse(body.data);
+  const parsed = buildUpdateTcSchema(schoolId).safeParse(body.data);
   if (!parsed.success) {
     return jsonError(
       parsed.error.issues[0]?.message || "Invalid update payload",
@@ -173,18 +242,77 @@ export async function PATCH(req: Request) {
     );
   }
 
+  const { id, ...rest } = parsed.data;
+  const updates = Object.fromEntries(
+    Object.entries(rest).filter(([, v]) => v !== undefined),
+  );
+
+  if (Object.keys(updates).length === 0) {
+    return jsonError("No fields provided to update", 400);
+  }
+
   try {
+    const existing = await db.orm.public.TcRecords.select(
+      "id",
+      "tcNumber",
+      "fileUrl",
+    )
+      .where({ id, schoolId })
+      .first();
+
+    if (!existing) {
+      return jsonError("TC record not found", 404);
+    }
+
+    if (
+      typeof updates.tcNumber === "string" &&
+      updates.tcNumber.toLowerCase() !== existing.tcNumber.toLowerCase()
+    ) {
+      const escapedTc = escapeLikePattern(updates.tcNumber);
+      const duplicate = await db.orm.public.TcRecords.select("id")
+        .where((t) => and(t.schoolId.eq(schoolId), t.tcNumber.ilike(escapedTc)))
+        .first();
+
+      if (duplicate && duplicate.id !== existing.id) {
+        return jsonError(
+          "A Transfer Certificate with this TC Number already exists for your school",
+          409,
+        );
+      }
+    }
+
     const updated = await db.orm.public.TcRecords.where({
-      id: parsed.data.id,
+      id: existing.id,
       schoolId,
-    }).update({ isVerified: parsed.data.isVerified });
+    }).update(updates);
 
     if (!updated) {
       return jsonError("TC record not found", 404);
     }
 
+    // Best-effort cleanup if the private R2 PDF was replaced or cleared
+    if (
+      "fileUrl" in updates &&
+      existing.fileUrl &&
+      existing.fileUrl !== updates.fileUrl &&
+      isTenantPrivateTcKey(schoolId, existing.fileUrl)
+    ) {
+      try {
+        await deleteTenantObject(schoolId, existing.fileUrl, "private");
+      } catch (storageErr) {
+        console.warn("Failed to delete replaced TC PDF from R2:", storageErr);
+      }
+    }
+
     return jsonOk({ record: updated });
-  } catch (err) {
+  } catch (err: unknown) {
+    const pgError = err as { code?: string; cause?: { code?: string } };
+    if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
+      return jsonError(
+        "A Transfer Certificate with this TC Number already exists for your school",
+        409,
+      );
+    }
     console.error("PATCH TC error:", err);
     return jsonError("Failed to update TC record", 500);
   }

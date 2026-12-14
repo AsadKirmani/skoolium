@@ -2,13 +2,22 @@
 
 import { useState } from "react";
 import { FiEye, FiEyeOff } from "react-icons/fi";
-import type { InstitutionType, OnboardSchoolInput } from "./types";
+import type {
+  DomainSyncResult,
+  InstitutionType,
+  OnboardSchoolInput,
+} from "./types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 interface OnboardSchoolFormProps {
-  onSubmit: (
-    input: OnboardSchoolInput,
-  ) => Promise<{ ok: boolean; error?: string }>;
-  onSuccess: () => void;
+  onSubmit: (input: OnboardSchoolInput) => Promise<{
+    ok: boolean;
+    error?: string;
+    domainSync?: DomainSyncResult | null;
+  }>;
+  onSuccess: (domainSync?: DomainSyncResult | null) => void;
 }
 
 const INITIAL_FORM: OnboardSchoolInput = {
@@ -46,29 +55,37 @@ export function OnboardSchoolForm({
     }
 
     setForm(INITIAL_FORM);
-    onSuccess();
+    onSuccess(result.domainSync);
   }
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white border border-slate-200 rounded-lg p-5 space-y-4"
+      className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xs"
     >
+      <div className="border-b border-border pb-3">
+        <h2 className="text-sm font-bold text-foreground">
+          Onboard New Institution
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Creates the tenant workspace, default CRM pipeline stages, and primary school admin account.
+        </p>
+      </div>
+
       {formError && (
         <p
           role="alert"
-          className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-3 py-2"
+          className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
         >
           {formError}
         </p>
       )}
 
-      <div className="grid sm:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            School Name *
-          </label>
-          <input
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-school-name">School Name *</Label>
+          <Input
+            id="onboard-school-name"
             required
             minLength={2}
             maxLength={120}
@@ -77,15 +94,13 @@ export function OnboardSchoolForm({
               setForm((prev) => ({ ...prev, name: e.target.value }))
             }
             placeholder="e.g. St. Xavier's Academy"
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Subdomain Slug *
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-school-slug">Subdomain Slug *</Label>
+          <Input
+            id="onboard-school-slug"
             required
             minLength={2}
             maxLength={50}
@@ -97,15 +112,14 @@ export function OnboardSchoolForm({
               }))
             }
             placeholder="e.g. stxaviers"
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm font-mono"
+            className="font-mono"
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Institution Type *
-          </label>
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-school-type">Institution Type *</Label>
           <select
+            id="onboard-school-type"
             value={form.schoolType}
             onChange={(e) =>
               setForm((prev) => ({
@@ -113,7 +127,7 @@ export function OnboardSchoolForm({
                 schoolType: e.target.value as InstitutionType,
               }))
             }
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm bg-white"
+            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-2xs transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <option value="k12">K–12 School</option>
             <option value="preschool">Preschool / Playschool</option>
@@ -122,26 +136,26 @@ export function OnboardSchoolForm({
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-custom-domain">
             Custom Domain (Optional)
-          </label>
-          <input
+          </Label>
+          <Input
+            id="onboard-custom-domain"
             value={form.customDomain}
             onChange={(e) =>
               setForm((prev) => ({ ...prev, customDomain: e.target.value }))
             }
             placeholder="e.g. stxavierslucknow.in"
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
+            className="font-mono"
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            School Admin Name *
-          </label>
-          <input
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-admin-name">School Admin Name *</Label>
+          <Input
+            id="onboard-admin-name"
             required
             minLength={2}
             maxLength={100}
@@ -150,17 +164,15 @@ export function OnboardSchoolForm({
               setForm((prev) => ({ ...prev, adminName: e.target.value }))
             }
             placeholder="e.g. Rajesh Verma"
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
           />
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            School Admin Email *
-          </label>
-          <input
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-admin-email">School Admin Email *</Label>
+          <Input
+            id="onboard-admin-email"
             type="email"
             required
             value={form.adminEmail}
@@ -168,16 +180,14 @@ export function OnboardSchoolForm({
               setForm((prev) => ({ ...prev, adminEmail: e.target.value }))
             }
             placeholder="admin@stxaviers.in"
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Initial Password *
-          </label>
+        <div className="space-y-1.5">
+          <Label htmlFor="onboard-admin-password">Initial Password *</Label>
           <div className="relative">
-            <input
+            <Input
+              id="onboard-admin-password"
               type={showPassword ? "text" : "password"}
               required
               minLength={10}
@@ -191,32 +201,28 @@ export function OnboardSchoolForm({
                 }))
               }
               placeholder="Min 10 characters"
-              className="w-full border border-slate-300 rounded-md px-3 py-2 pr-9 text-sm"
+              className="pr-9"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 px-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="absolute inset-y-0 right-0 px-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
             >
               {showPassword ? (
-                <FiEyeOff className="w-4 h-4" />
+                <FiEyeOff className="h-4 w-4" />
               ) : (
-                <FiEye className="w-4 h-4" />
+                <FiEye className="h-4 w-4" />
               )}
             </button>
           </div>
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={saving}
-          className="bg-emerald-700 text-white px-5 py-2 rounded-md text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
-        >
+      <div className="flex justify-end pt-1">
+        <Button type="submit" size="sm" disabled={saving}>
           {saving ? "Creating Tenant..." : "Create School & Admin"}
-        </button>
+        </Button>
       </div>
     </form>
   );

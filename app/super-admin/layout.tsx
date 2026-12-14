@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { getSession } from "@/lib/auth";
-import { LogoutButton } from "@/components/auth/logout-button";
 import type { Metadata } from "next";
+import { getSession } from "@/lib/auth";
+import { AdminThemeProvider } from "@/components/admin/admin-theme-provider";
+import { SuperAdminHeader } from "@/components/super-admin/super-admin-header";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
@@ -24,33 +26,14 @@ async function SuperAdminGuard({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <header className="bg-slate-950 text-white border-b border-slate-800">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <span className="font-bold text-sm tracking-wide">
-              Skoolium <span className="text-amber-400">Super Admin</span>
-            </span>
-            <Link
-              href="/super-admin"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white"
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/super-admin/schools"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white"
-            >
-              Schools
-            </Link>
-          </div>
-
-          <LogoutButton />
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">{children}</main>
-    </div>
+    <AdminThemeProvider>
+      <div className="admin-theme min-h-screen flex flex-col bg-background text-foreground antialiased">
+        <SuperAdminHeader />
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {children}
+        </main>
+      </div>
+    </AdminThemeProvider>
   );
 }
 
@@ -60,7 +43,9 @@ export default function SuperAdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}>
+    <Suspense
+      fallback={<div className="admin-theme min-h-screen bg-background" />}
+    >
       <SuperAdminGuard>{children}</SuperAdminGuard>
     </Suspense>
   );

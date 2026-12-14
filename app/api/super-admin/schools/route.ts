@@ -8,6 +8,14 @@ import {
   sanitizeEnabledModules,
 } from "@/lib/institution-capabilities";
 import { requireAdmin } from "@/lib/guards";
+import {
+  addDomainToVercel,
+  checkDomainOnVercel,
+  isVercelDomainsConfigured,
+  removeDomainFromVercel,
+  verifyDomainOnVercel,
+  type VercelDomainStatus,
+} from "@/lib/vercel-domains";
 
 const ROOT_HOST = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000")
   .toLowerCase()
@@ -29,6 +37,32 @@ const RESERVED_SLUGS = new Set([
   "assets",
 ]);
 
+const customDomainSchema = z.preprocess(
+  (val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    if (typeof val !== "string") return val;
+    const cleaned = val
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, "");
+    return cleaned === "" ? null : cleaned;
+  },
+  z
+    .string()
+    .max(253, "Custom domain is too long")
+    .regex(
+      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/,
+      "Invalid custom domain format (e.g. stxaviers.in)",
+    )
+    .refine(
+      (d) => d !== ROOT_HOST && !d.endsWith(`.${ROOT_HOST}`),
+      "Cannot use platform root domain as a custom domain",
+    )
+    .nullable()
+    .optional(),
+);
+
 const createSchoolSchema = z
   .object({
     name: z.string().trim().min(2, "School name is required").max(150),
@@ -41,22 +75,7 @@ const createSchoolSchema = z
         "Slug must be 3–50 lowercase alphanumeric characters or hyphens",
       )
       .refine((s) => !RESERVED_SLUGS.has(s), "This subdomain slug is reserved"),
-    customDomain: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .regex(
-        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/,
-        "Invalid custom domain format",
-      )
-      .refine(
-        (d) => d !== ROOT_HOST && !d.endsWith(`.${ROOT_HOST}`),
-        "Cannot use platform root domain as a custom domain",
-      )
-      .optional()
-      .or(z.literal(""))
-      .nullable()
-      .transform((v) => (v ? v : null)),
+    customDomain: customDomainSchema.default(null),
     adminName: z
       .string()
       .trim()
@@ -84,11 +103,20 @@ const updateSchoolAdminSchema = z
     id: z.string().uuid("Invalid school ID"),
     isActive: z.boolean().optional(),
     schoolType: z.enum(["preschool", "k12", "college"]).optional(),
+    customDomain: customDomainSchema,
+    verifyDomain: z.boolean().optional(),
   })
   .strict()
   .refine(
-    (data) => data.isActive !== undefined || data.schoolType !== undefined,
-    { message: "Provide at least isActive or schoolType to update" },
+    (data) =>
+      data.isActive !== undefined ||
+      data.schoolType !== undefined ||
+      data.customDomain !== undefined ||
+      data.verifyDomain === true,
+    {
+      message:
+        "Provide at least isActive, schoolType, customDomain, or verifyDomain",
+    },
   );
 
 const DEFAULT_STAGES = [
@@ -223,6 +251,36 @@ export async function POST(req: Request) {
       return school;
     });
 
+    let domainSync:
+      | { synced: true; status: VercelDomainStatus }
+      | { synced: false; error: string }
+      | null = null;
+
+    if (customDomain) {
+      if (!isVercelDomainsConfigured()) {
+        domainSync = {
+          synced: false,
+          error:
+            "Vercel Domains API env vars are not configured; add domain manually in Vercel.",
+        };
+      } else {
+        try {
+          await addDomainToVercel(customDomain);
+          const status = await checkDomainOnVercel(customDomain);
+          domainSync = { synced: true, status };
+        } catch (vercelErr) {
+          console.error("Vercel addDomain error during onboarding:", vercelErr);
+          domainSync = {
+            synced: false,
+            error:
+              vercelErr instanceof Error
+                ? vercelErr.message
+                : "Failed to register domain on Vercel",
+          };
+        }
+      }
+    }
+
     return NextResponse.json(
       {
         school: {
@@ -234,6 +292,7 @@ export async function POST(req: Request) {
           isActive: createdSchool.isActive,
           createdAt: createdSchool.createdAt,
         },
+        domainSync,
       },
       { status: 201 },
     );
@@ -269,13 +328,18 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const { id, isActive, schoolType } = parsed.data;
+  const { id, isActive, schoolType, customDomain, verifyDomain } = parsed.data;
 
   const existing = await db.orm.public.Schools.select(
     "id",
+    "name",
+    "slug",
+    "customDomain",
     "schoolType",
+    "isActive",
     "enabledModules",
     "themeConfig",
+    "createdAt",
   )
     .where({ id })
     .first();
@@ -287,6 +351,7 @@ export async function PATCH(req: Request) {
   const updates: {
     isActive?: boolean;
     schoolType?: SchoolType;
+    customDomain?: string | null;
     enabledModules?: ReturnType<typeof sanitizeEnabledModules>;
     themeConfig?: TenantThemeConfig;
   } = {};
@@ -297,7 +362,6 @@ export async function PATCH(req: Request) {
 
   if (schoolType !== undefined && schoolType !== existing.schoolType) {
     updates.schoolType = schoolType;
-    // Preserve existing institutionContent; sanitize module flags and sync themeConfig.school_type
     updates.enabledModules = sanitizeEnabledModules(
       schoolType,
       (existing.enabledModules ?? {}) as Record<string, boolean>,
@@ -311,19 +375,103 @@ export async function PATCH(req: Request) {
     }
   }
 
-  const updated = await db.orm.public.Schools.where({ id }).update(updates);
+  const domainChanged =
+    customDomain !== undefined && customDomain !== existing.customDomain;
+  let addedNewDomainOnVercel = false;
+
+  if (domainChanged) {
+    if (customDomain && isVercelDomainsConfigured()) {
+      try {
+        await addDomainToVercel(customDomain);
+        addedNewDomainOnVercel = true;
+      } catch (vercelErr) {
+        return NextResponse.json(
+          {
+            error:
+              vercelErr instanceof Error
+                ? vercelErr.message
+                : "Could not register custom domain on Vercel",
+          },
+          { status: 400 },
+        );
+      }
+    }
+    updates.customDomain = customDomain;
+  }
+
+  let updated = existing;
+
+  if (Object.keys(updates).length > 0) {
+    try {
+      const dbResult = await db.orm.public.Schools.where({ id }).update(
+        updates,
+      );
+      if (dbResult) {
+        updated = dbResult;
+      }
+    } catch (err: unknown) {
+      // Roll back newly registered Vercel domain if DB unique constraint fails
+      if (addedNewDomainOnVercel && customDomain) {
+        await removeDomainFromVercel(customDomain).catch(() => {});
+      }
+      const pgError = err as { code?: string; cause?: { code?: string } };
+      if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
+        return NextResponse.json(
+          { error: "This custom domain is already assigned to another school" },
+          { status: 409 },
+        );
+      }
+      console.error("Super-admin school PATCH error:", err);
+      return NextResponse.json(
+        { error: "Failed to update school" },
+        { status: 500 },
+      );
+    }
+  }
+
+  // Best-effort cleanup of replaced or removed domain on Vercel
+  if (domainChanged && existing.customDomain && isVercelDomainsConfigured()) {
+    await removeDomainFromVercel(existing.customDomain).catch((err) => {
+      console.warn(
+        `Failed to remove old Vercel domain (${existing.customDomain}):`,
+        err,
+      );
+    });
+  }
+
+  const activeCustomDomain = updated.customDomain;
+  let domainStatus: VercelDomainStatus | null = null;
+
+  if (
+    activeCustomDomain &&
+    (domainChanged || verifyDomain) &&
+    isVercelDomainsConfigured()
+  ) {
+    try {
+      if (verifyDomain) {
+        await verifyDomainOnVercel(activeCustomDomain);
+      }
+      domainStatus = await checkDomainOnVercel(activeCustomDomain);
+    } catch (vercelErr) {
+      console.error("Vercel domain status check error:", vercelErr);
+    }
+  } else if (verifyDomain && !activeCustomDomain) {
+    return NextResponse.json(
+      { error: "School has no custom domain configured to verify" },
+      { status: 400 },
+    );
+  }
 
   return NextResponse.json({
-    school: updated
-      ? {
-          id: updated.id,
-          name: updated.name,
-          slug: updated.slug,
-          customDomain: updated.customDomain,
-          schoolType: updated.schoolType,
-          isActive: updated.isActive,
-          createdAt: updated.createdAt,
-        }
-      : null,
+    school: {
+      id: updated.id,
+      name: updated.name,
+      slug: updated.slug,
+      customDomain: updated.customDomain,
+      schoolType: updated.schoolType,
+      isActive: updated.isActive,
+      createdAt: updated.createdAt,
+    },
+    domainStatus,
   });
 }

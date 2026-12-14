@@ -1,14 +1,16 @@
 "use client";
 
-import { FiExternalLink, FiPower } from "react-icons/fi";
+import { FiExternalLink, FiGlobe, FiPower } from "react-icons/fi";
 import type { SchoolRow } from "./types";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";
+import { Button } from "@/components/ui/button";
 
 interface SchoolsTableProps {
   schools: SchoolRow[];
   loading: boolean;
   togglingId: string | null;
   onToggleActive: (school: SchoolRow) => Promise<void>;
+  onManageDomain: (school: SchoolRow) => void;
 }
 
 export function SchoolsTable({
@@ -16,91 +18,130 @@ export function SchoolsTable({
   loading,
   togglingId,
   onToggleActive,
+  onManageDomain,
 }: SchoolsTableProps) {
   return (
-    <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-          <tr>
-            <th className="px-4 py-3">School</th>
-            <th className="px-4 py-3">Type</th>
-            <th className="px-4 py-3">Live URL</th>
-            <th className="px-4 py-3">Status</th>
-            <th className="px-4 py-3 text-right">Action</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-200">
-          {loading ? (
+    <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
             <tr>
-              <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                Loading schools...
-              </td>
+              <th className="px-4 py-3 font-semibold">School</th>
+              <th className="px-4 py-3 font-semibold">Type</th>
+              <th className="px-4 py-3 font-semibold">Live URL</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
-          ) : schools.length === 0 ? (
-            <tr>
-              <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                No institutions onboarded yet. Click &ldquo;Onboard New
-                School&rdquo; to create your first tenant.
-              </td>
-            </tr>
-          ) : (
-            schools.map((school) => {
-              const live = buildLiveSiteUrl({slug: school.slug, customDomain: school.customDomain});
-              const isToggling = togglingId === school.id;
+          </thead>
+          <tbody className="divide-y divide-border">
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-muted-foreground"
+                >
+                  Loading schools...
+                </td>
+              </tr>
+            ) : schools.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="px-4 py-8 text-center text-muted-foreground"
+                >
+                  No institutions onboarded yet. Click &ldquo;Onboard New
+                  School&rdquo; to create your first tenant.
+                </td>
+              </tr>
+            ) : (
+              schools.map((school) => {
+                const live = buildLiveSiteUrl({
+                  slug: school.slug,
+                  customDomain: school.customDomain,
+                });
+                const isToggling = togglingId === school.id;
 
-              return (
-                <tr key={school.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-3 font-semibold text-slate-900">
-                    {school.name}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                      {school.schoolType}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <a
-                      href={live?.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-mono text-blue-600 hover:underline"
-                    >
-                      {live?.label}
-                      <FiExternalLink />
-                    </a>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                        school.isActive
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-700"
-                      }`}
-                    >
-                      {school.isActive ? "Active" : "Suspended"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      disabled={isToggling}
-                      onClick={() => onToggleActive(school)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
-                    >
-                      <FiPower />
-                      {isToggling
-                        ? "Updating..."
-                        : school.isActive
-                          ? "Suspend"
-                          : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+                return (
+                  <tr
+                    key={school.id}
+                    className="transition-colors hover:bg-muted/40"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-foreground">
+                        {school.name}
+                      </div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        /{school.slug}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground">
+                        {school.schoolType}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <a
+                        href={live?.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-mono text-xs text-primary hover:underline"
+                      >
+                        <span>{live?.label}</span>
+                        <FiExternalLink className="h-3 w-3 shrink-0" />
+                      </a>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          school.isActive
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                            : "bg-destructive/10 text-destructive"
+                        }`}
+                      >
+                        {school.isActive ? "Active" : "Suspended"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onManageDomain(school)}
+                          className="h-8 gap-1.5 text-xs"
+                        >
+                          <FiGlobe className="h-3.5 w-3.5" />
+                          <span>
+                            {school.customDomain ? "Domain" : "Add Domain"}
+                          </span>
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isToggling}
+                          onClick={() => onToggleActive(school)}
+                          className="h-8 gap-1.5 text-xs"
+                        >
+                          <FiPower className="h-3.5 w-3.5" />
+                          <span>
+                            {isToggling
+                              ? "Updating..."
+                              : school.isActive
+                                ? "Suspend"
+                                : "Activate"}
+                          </span>
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

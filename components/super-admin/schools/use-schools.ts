@@ -1,7 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { OnboardSchoolInput, SchoolRow } from "./types";
+import type {
+  DomainSyncResult,
+  OnboardSchoolInput,
+  SchoolRow,
+} from "./types";
+import type { VercelDomainStatus } from "@/lib/vercel-domains";
 import { normalizeDomainHost } from "@/lib/url-helpers";
 
 export function useSchools() {
@@ -61,7 +66,11 @@ export function useSchools() {
   const onboardSchool = useCallback(
     async (
       input: OnboardSchoolInput,
-    ): Promise<{ ok: boolean; error?: string }> => {
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      domainSync?: DomainSyncResult | null;
+    }> => {
       const payload: OnboardSchoolInput = {
         name: input.name.trim(),
         slug: input.slug.trim().toLowerCase(),
@@ -89,7 +98,10 @@ export function useSchools() {
         }
 
         await refreshSchools();
-        return { ok: true };
+        return {
+          ok: true,
+          domainSync: (data?.domainSync as DomainSyncResult | null) ?? null,
+        };
       } catch {
         return {
           ok: false,
@@ -136,6 +148,96 @@ export function useSchools() {
     [togglingId],
   );
 
+  const updateSchoolDomain = useCallback(
+    async (
+      schoolId: string,
+      customDomain: string | null,
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      school?: SchoolRow;
+      domainStatus?: VercelDomainStatus | null;
+    }> => {
+      try {
+        const res = await fetch("/api/super-admin/schools", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ id: schoolId, customDomain }),
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data?.error || "Failed to update custom domain",
+          };
+        }
+
+        const updatedSchool = data?.school as SchoolRow | undefined;
+        if (updatedSchool) {
+          setSchools((prev) =>
+            prev.map((s) =>
+              s.id === schoolId ? { ...s, ...updatedSchool } : s,
+            ),
+          );
+        }
+
+        return {
+          ok: true,
+          school: updatedSchool,
+          domainStatus:
+            (data?.domainStatus as VercelDomainStatus | null) ?? null,
+        };
+      } catch {
+        return {
+          ok: false,
+          error: "Network error while updating custom domain",
+        };
+      }
+    },
+    [],
+  );
+
+  const verifySchoolDomain = useCallback(
+    async (
+      schoolId: string,
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      domainStatus?: VercelDomainStatus | null;
+    }> => {
+      try {
+        const res = await fetch("/api/super-admin/schools", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ id: schoolId, verifyDomain: true }),
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data?.error || "Failed to verify domain DNS",
+          };
+        }
+
+        return {
+          ok: true,
+          domainStatus:
+            (data?.domainStatus as VercelDomainStatus | null) ?? null,
+        };
+      } catch {
+        return {
+          ok: false,
+          error: "Network error while verifying DNS",
+        };
+      }
+    },
+    [],
+  );
+
   return {
     schools,
     loading,
@@ -144,5 +246,7 @@ export function useSchools() {
     togglingId,
     onboardSchool,
     toggleSchoolActive,
+    updateSchoolDomain,
+    verifySchoolDomain,
   };
 }
