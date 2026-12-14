@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
+import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
 import { checkDistributedRateLimit } from "@/lib/rate-limit";
 import type { SchoolType } from "@/types/school";
 
+const MAX_EXPORT_ROWS = 5_000;
+const DATE_PARAM_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 function escapeCsvCell(value: unknown): string {
   const raw = value == null ? "" : String(value);
-  // Prevent CSV / Excel formula injection even when preceded by whitespace
   const trimmedStart = raw.replace(/^[ \t\r\n]+/, "");
   const safe = /^[=+\-@\t\r]/.test(trimmedStart) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
@@ -17,6 +20,21 @@ function formatIsoDate(value: unknown): string {
   const date = value instanceof Date ? value : new Date(String(value));
   if (Number.isNaN(date.getTime())) return "";
   return date.toISOString().slice(0, 10);
+}
+
+function parseBoundaryDate(
+  raw: string | null,
+  endOfDay: boolean,
+): Date | null | "invalid" {
+  if (!raw || raw.trim() === "") return null;
+  const trimmed = raw.trim();
+  if (!DATE_PARAM_RE.test(trimmed)) return "invalid";
+
+  const iso = endOfDay
+    ? `${trimmed}T23:59:59.999Z`
+    : `${trimmed}T00:00:00.000Z`;
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? "invalid" : parsed;
 }
 
 function getCategoryColumns(schoolType: SchoolType) {
@@ -56,10 +74,10 @@ function getCategoryColumns(schoolType: SchoolType) {
   return [];
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin"],
-   // module: "admissionCrm",
+    module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
@@ -82,6 +100,24 @@ export async function GET() {
     );
   }
 
+  const { searchParams } = new URL(req.url);
+  const fromDate = parseBoundaryDate(searchParams.get("from"), false);
+  const toDate = parseBoundaryDate(searchParams.get("to"), true);
+
+  if (fromDate === "invalid" || toDate === "invalid") {
+    return NextResponse.json(
+      { error: "Invalid date filter. Use YYYY-MM-DD format." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  if (fromDate && toDate && fromDate > toDate) {
+    return NextResponse.json(
+      { error: "'from' date cannot be after 'to' date." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const schoolType = (auth.school?.schoolType ?? "k12") as SchoolType;
 
   const [leads, stages, staff] = await Promise.all([
@@ -98,12 +134,27 @@ export async function GET() {
       "notes",
       "createdAt",
     )
-      .where({ schoolId })
-      .orderBy((e) => e.createdAt.desc())
+      .where((e) => {
+        const conditions = [e.schoolId.eq(schoolId)];
+        if (fromDate) conditions.push(e.createdAt.gte(fromDate));
+        if (toDate) conditions.push(e.createdAt.lte(toDate));
+        return and(...conditions);
+      })
+      .orderBy([(e) => e.createdAt.desc(), (e) => e.id.desc()])
+      .limit(MAX_EXPORT_ROWS + 1)
       .all(),
     db.orm.public.CrmStages.select("id", "name").where({ schoolId }).all(),
     db.orm.public.Users.select("id", "name").where({ schoolId }).all(),
   ]);
+
+  if (leads.length > MAX_EXPORT_ROWS) {
+    return NextResponse.json(
+      {
+        error: `Export exceeds the ${MAX_EXPORT_ROWS.toLocaleString()} row limit. Narrow the date range using ?from=YYYY-MM-DD&to=YYYY-MM-DD.`,
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   const stageMap = new Map(stages.map((s) => [s.id, s.name]));
   const staffMap = new Map(staff.map((u) => [u.id, u.name]));
@@ -146,7 +197,6 @@ export async function GET() {
       .join(",");
   });
 
-  // Prepend UTF-8 BOM so Excel renders non-ASCII names cleanly
   const csv =
     "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows].join("\n");
   const dateTag = new Date().toISOString().slice(0, 10);

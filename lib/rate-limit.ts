@@ -16,6 +16,10 @@ interface LoginMonitorEntry {
 }
 
 const MAX_MAP_ENTRIES = 10_000;
+const FAILURE_WINDOW_SEC = 30 * 60; // 30 mins
+const LOCKOUT_DURATION_SEC = 15 * 60; // 15 mins
+const MAX_LOGIN_FAILURES = 5;
+
 const rateBuckets = new Map<string, WindowEntry>();
 const loginMonitors = new Map<string, LoginMonitorEntry>();
 
@@ -25,7 +29,17 @@ function sanitizeIp(raw: string | null): string | null {
   // Accept valid IPv4 or IPv6 characters only, capped at 45 chars
   if (trimmed.length === 0 || trimmed.length > 45) return null;
   if (!/^[0-9a-fA-F:.]+$/.test(trimmed)) return null;
+  if (!trimmed.includes(".") && !trimmed.includes(":")) return null;
   return trimmed;
+}
+
+function extractLastValidIp(headerValue: string | null): string | null {
+  if (!headerValue) return null;
+  const hops = headerValue
+    .split(",")
+    .map((s) => sanitizeIp(s))
+    .filter((s): s is string => Boolean(s));
+  return hops.length > 0 ? hops[hops.length - 1] : null;
 }
 
 function maskEmailForLog(email: string): string {
@@ -41,7 +55,6 @@ function cleanupExpired(now: number) {
       if (entry.resetAt <= now) rateBuckets.delete(key);
     }
   }
-  // Hard cap eviction (Map preserves insertion order)
   while (rateBuckets.size >= MAX_MAP_ENTRIES) {
     const oldestKey = rateBuckets.keys().next().value;
     if (!oldestKey) break;
@@ -52,7 +65,7 @@ function cleanupExpired(now: number) {
     for (const [key, entry] of loginMonitors.entries()) {
       if (
         entry.lockedUntil <= now &&
-        now - entry.lastFailureAt > 24 * 60 * 60 * 1000
+        now - entry.lastFailureAt > FAILURE_WINDOW_SEC * 1000
       ) {
         loginMonitors.delete(key);
       }
@@ -66,28 +79,79 @@ function cleanupExpired(now: number) {
 }
 
 export function getClientIp(req: Request): string {
-  // Only trust CF-Connecting-IP when traffic is guaranteed to arrive via Cloudflare
+  // Only trust CF-Connecting-IP when traffic is guaranteed to arrive via Cloudflare proxy
   if (process.env.TRUST_CLOUDFLARE_HEADERS === "true") {
     const cfIp = sanitizeIp(req.headers.get("cf-connecting-ip"));
     if (cfIp) return cfIp;
   }
 
-  const vercelIp = sanitizeIp(req.headers.get("x-vercel-forwarded-for"));
+  // Vercel overwrites x-vercel-forwarded-for at the edge (can contain multiple comma-separated hops)
+  const vercelIp = extractLastValidIp(
+    req.headers.get("x-vercel-forwarded-for"),
+  );
   if (vercelIp) return vercelIp;
 
-  const realIp = sanitizeIp(req.headers.get("x-real-ip"));
-  if (realIp) return realIp;
+  // Only trust generic forwarded headers when behind a trusted ingress proxy
+  const trustProxyHeaders =
+    process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "true";
 
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const hops = forwarded
-      .split(",")
-      .map((s) => sanitizeIp(s))
-      .filter((s): s is string => Boolean(s));
-    if (hops.length > 0) return hops[hops.length - 1];
+  if (trustProxyHeaders) {
+    const realIp = sanitizeIp(req.headers.get("x-real-ip"));
+    if (realIp) return realIp;
+
+    const forwardedIp = extractLastValidIp(req.headers.get("x-forwarded-for"));
+    if (forwardedIp) return forwardedIp;
   }
 
   return "unknown";
+}
+
+function getUpstashConfig(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+  return { url, token };
+}
+
+async function runUpstashPipeline(
+  commands: Array<Array<string | number>>,
+): Promise<Array<{ result?: unknown; error?: string }> | null> {
+  const config = getUpstashConfig();
+  if (!config) return null;
+
+  try {
+    const res = await fetch(`${config.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(commands),
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+
+    if (!res.ok) {
+      console.error(`[rate-limit] Upstash HTTP ${res.status}`);
+      return null;
+    }
+
+    const data = (await res.json()) as Array<{
+      result?: unknown;
+      error?: string;
+    }>;
+
+    const failedCmd = data.find((item) => item?.error);
+    if (failedCmd) {
+      console.error(`[rate-limit] Redis command error: ${failedCmd.error}`);
+      return null;
+    }
+
+    return data;
+  } catch (err) {
+    console.error("[rate-limit] Upstash fetch failed:", err);
+    return null;
+  }
 }
 
 export async function checkDistributedRateLimit(
@@ -95,80 +159,46 @@ export async function checkDistributedRateLimit(
   limit: number,
   windowMs: number,
 ): Promise<RateLimitResult> {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-
-  if (!url || !token) {
+  const config = getUpstashConfig();
+  if (!config) {
     return checkRateLimit(key, limit, windowMs);
   }
 
   const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
   const redisKey = `rl:${key.slice(0, 160)}`;
 
-  try {
-    const res = await fetch(`${url}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([
-        ["INCR", redisKey],
-        ["EXPIRE", redisKey, windowSec, "NX"],
-        ["TTL", redisKey],
-      ]),
-      signal: AbortSignal.timeout(3000),
-    });
+  const data = await runUpstashPipeline([
+    ["INCR", redisKey],
+    ["EXPIRE", redisKey, windowSec, "NX"],
+    ["TTL", redisKey],
+  ]);
 
-    if (!res.ok) {
-      console.error(`[rate-limit] Upstash HTTP ${res.status}`);
-      return checkRateLimit(key, limit, windowMs);
-    }
-
-    const data = (await res.json()) as Array<{
-      result?: number;
-      error?: string;
-    }>;
-
-    const failedCmd = data.find((item) => item?.error);
-    if (failedCmd) {
-      console.error(`[rate-limit] Redis command error: ${failedCmd.error}`);
-      return checkRateLimit(key, limit, windowMs);
-    }
-
-    const count = Number(data[0]?.result ?? 1);
-    let ttl = Number(data[2]?.result ?? windowSec);
-
-    // Safety net: ensure TTL exists if NX missed
-    if (ttl < 0) {
-      await fetch(
-        `${url}/EXPIRE/${encodeURIComponent(redisKey)}/${windowSec}`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(2000),
-        },
-      ).catch(() => {});
-      ttl = windowSec;
-    }
-
-    if (count > limit) {
-      return {
-        allowed: false,
-        remaining: 0,
-        retryAfterSec: Math.max(1, ttl),
-      };
-    }
-
-    return {
-      allowed: true,
-      remaining: Math.max(0, limit - count),
-      retryAfterSec: Math.max(1, ttl),
-    };
-  } catch (err) {
-    console.error("[rate-limit] Upstash fetch failed:", err);
+  if (!data) {
     return checkRateLimit(key, limit, windowMs);
   }
+
+  const count = Number(data[0]?.result ?? 1);
+  let ttl = Number(data[2]?.result ?? windowSec);
+
+  // Safety net: ensure TTL exists if NX missed
+  if (ttl < 0) {
+    await runUpstashPipeline([["EXPIRE", redisKey, windowSec]]);
+    ttl = windowSec;
+  }
+
+  if (count > limit) {
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSec: Math.max(1, ttl),
+    };
+  }
+
+  return {
+    allowed: true,
+    remaining: Math.max(0, limit - count),
+    retryAfterSec: Math.max(1, ttl),
+  };
 }
 
 export function checkRateLimit(
@@ -206,17 +236,37 @@ export function checkRateLimit(
   };
 }
 
-export function checkLoginLockout(
+function buildLoginKeys(ip: string, email: string) {
+  const normalizedEmail = email.toLowerCase().trim().slice(0, 120) || "unknown";
+  const base = `${ip}:${normalizedEmail}`.slice(0, 150);
+  return {
+    normalizedEmail,
+    memoryKey: base,
+    failKey: `login:fail:${base}`,
+    lockKey: `login:lock:${base}`,
+  };
+}
+
+export async function checkLoginLockout(
   ip: string,
   email: string,
-): {
+): Promise<{
   blocked: boolean;
   retryAfterSec: number;
-} {
-  const now = Date.now();
-  const key = `${ip}:${email.toLowerCase().trim().slice(0, 120)}`;
-  const entry = loginMonitors.get(key);
+}> {
+  const { memoryKey, lockKey } = buildLoginKeys(ip, email);
 
+  const data = await runUpstashPipeline([["TTL", lockKey]]);
+  if (data) {
+    const ttl = Number(data[0]?.result ?? -2);
+    if (ttl > 0) {
+      return { blocked: true, retryAfterSec: ttl };
+    }
+    return { blocked: false, retryAfterSec: 0 };
+  }
+
+  const now = Date.now();
+  const entry = loginMonitors.get(memoryKey);
   if (!entry || entry.lockedUntil <= now) {
     return { blocked: false, retryAfterSec: 0 };
   }
@@ -227,27 +277,61 @@ export function checkLoginLockout(
   };
 }
 
-export function recordLoginFailure(ip: string, email: string): void {
+export async function recordLoginFailure(
+  ip: string,
+  email: string,
+): Promise<void> {
+  const { normalizedEmail, memoryKey, failKey, lockKey } = buildLoginKeys(
+    ip,
+    email,
+  );
+
+  const data = await runUpstashPipeline([
+    ["INCR", failKey],
+    ["EXPIRE", failKey, FAILURE_WINDOW_SEC],
+  ]);
+
+  if (data) {
+    const streak = Number(data[0]?.result ?? 1);
+    const shouldLock = streak >= MAX_LOGIN_FAILURES;
+
+    if (shouldLock) {
+      await runUpstashPipeline([
+        ["SET", lockKey, "1", "EX", LOCKOUT_DURATION_SEC],
+      ]);
+    }
+
+    if (streak >= 3) {
+      console.warn(
+        `[auth-monitor] Repeated failed login attempt | ip=${ip} | email=${maskEmailForLog(normalizedEmail)} | failures=${streak}${
+          shouldLock ? " | locked=15m" : ""
+        }`,
+      );
+    }
+    return;
+  }
+
+  // Fallback: in-memory tracking
   const now = Date.now();
   cleanupExpired(now);
 
-  const normalizedEmail = email.toLowerCase().trim().slice(0, 120) || "unknown";
-  const key = `${ip}:${normalizedEmail}`;
-
-  const current = loginMonitors.get(key) ?? {
+  const current = loginMonitors.get(memoryKey) ?? {
     failures: 0,
     lastFailureAt: now,
     lockedUntil: 0,
   };
 
-  // Reset streak if last failure was > 30 mins ago
   const streak =
-    now - current.lastFailureAt > 30 * 60 * 1000 ? 1 : current.failures + 1;
+    now - current.lastFailureAt > FAILURE_WINDOW_SEC * 1000
+      ? 1
+      : current.failures + 1;
 
-  // Lock for 15 mins after 5 consecutive failures
-  const lockedUntil = streak >= 5 ? now + 15 * 60 * 1000 : current.lockedUntil;
+  const lockedUntil =
+    streak >= MAX_LOGIN_FAILURES
+      ? now + LOCKOUT_DURATION_SEC * 1000
+      : current.lockedUntil;
 
-  loginMonitors.set(key, {
+  loginMonitors.set(memoryKey, {
     failures: streak,
     lastFailureAt: now,
     lockedUntil,
@@ -262,7 +346,12 @@ export function recordLoginFailure(ip: string, email: string): void {
   }
 }
 
-export function clearLoginFailures(ip: string, email: string): void {
-  const key = `${ip}:${email.toLowerCase().trim().slice(0, 120)}`;
-  loginMonitors.delete(key);
+export async function clearLoginFailures(
+  ip: string,
+  email: string,
+): Promise<void> {
+  const { memoryKey, failKey, lockKey } = buildLoginKeys(ip, email);
+
+  await runUpstashPipeline([["DEL", failKey, lockKey]]);
+  loginMonitors.delete(memoryKey);
 }

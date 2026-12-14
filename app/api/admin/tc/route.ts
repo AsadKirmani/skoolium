@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
 import {
@@ -8,6 +8,7 @@ import {
   parseDeleteId,
   parseJsonBody,
 } from "@/lib/api-helpers";
+import { buildCursorPage, parseCursorPageParams } from "@/lib/pagination";
 import { safeUrlOrPathSchema } from "@/lib/validators";
 import { deleteTenantObject } from "@/lib/storage";
 
@@ -75,6 +76,7 @@ function buildCreateTcSchema(schoolId: string) {
     })
     .strict();
 }
+
 function buildUpdateTcSchema(schoolId: string) {
   return z
     .object({
@@ -138,14 +140,7 @@ function buildUpdateTcSchema(schoolId: string) {
     .strict();
 }
 
-const toggleTcVerifiedSchema = z
-  .object({
-    id: z.string().uuid("Invalid record ID"),
-    isVerified: z.boolean(),
-  })
-  .strict();
-
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "cms_manager"],
     module: "tcVerification",
@@ -155,12 +150,60 @@ export async function GET() {
   const schoolId = auth.session.schoolId;
   if (!schoolId) return jsonError("School scope missing", 403);
 
+  const pageParams = parseCursorPageParams(req.url, {
+    defaultLimit: 50,
+    maxLimit: 100,
+  });
+  if (!pageParams.ok) {
+    return jsonError(pageParams.error, 400);
+  }
+
+  const { searchParams } = new URL(req.url);
+  const rawQuery = searchParams.get("q")?.trim().slice(0, 100) ?? "";
+  const statusFilter = searchParams.get("status")?.trim() ?? "all";
+
+  if (!["all", "verified", "unverified"].includes(statusFilter)) {
+    return jsonError("Invalid status filter", 400);
+  }
+
   try {
-    const records = await db.orm.public.TcRecords.where({ schoolId })
-      .orderBy((t) => t.createdAt.desc())
+    const baseQuery = db.orm.public.TcRecords.where((t) => {
+      const conditions = [t.schoolId.eq(schoolId)];
+
+      if (statusFilter === "verified") {
+        conditions.push(t.isVerified.eq(true));
+      } else if (statusFilter === "unverified") {
+        conditions.push(t.isVerified.eq(false));
+      }
+
+      if (rawQuery) {
+        const pattern = `%${escapeLikePattern(rawQuery)}%`;
+        conditions.push(
+          or(
+            t.tcNumber.ilike(pattern),
+            t.admissionNo.ilike(pattern),
+            t.studentName.ilike(pattern),
+            t.fatherName.ilike(pattern),
+          ),
+        );
+      }
+
+      return and(...conditions);
+    }).orderBy([(t) => t.createdAt.desc(), (t) => t.id.desc()]);
+
+    const rawRecords = await (pageParams.cursor
+      ? baseQuery.cursor(pageParams.cursor)
+      : baseQuery
+    )
+      .limit(pageParams.limit + 1)
       .all();
 
-    return jsonOk({ records });
+    const { items: records, nextCursor, hasMore } = buildCursorPage(
+      rawRecords,
+      pageParams.limit,
+    );
+
+    return jsonOk({ records, nextCursor, hasMore });
   } catch (err) {
     console.error("GET TC records error:", err);
     return jsonError("Failed to load TC records", 500);
@@ -189,7 +232,6 @@ export async function POST(req: Request) {
   }
 
   try {
-    // Prevent case-insensitive TC duplicates (public lookup uses ILIKE)
     const escapedTc = escapeLikePattern(parsed.data.tcNumber);
     const duplicate = await db.orm.public.TcRecords.select("id")
       .where((t) => and(t.schoolId.eq(schoolId), t.tcNumber.ilike(escapedTc)))
@@ -290,7 +332,6 @@ export async function PATCH(req: Request) {
       return jsonError("TC record not found", 404);
     }
 
-    // Best-effort cleanup if the private R2 PDF was replaced or cleared
     if (
       "fileUrl" in updates &&
       existing.fileUrl &&
@@ -345,7 +386,6 @@ export async function DELETE(req: Request) {
       schoolId,
     }).delete();
 
-    // Best-effort cleanup of private R2 PDF after DB delete succeeds
     if (existing.fileUrl && isTenantPrivateTcKey(schoolId, existing.fileUrl)) {
       try {
         await deleteTenantObject(schoolId, existing.fileUrl, "private");

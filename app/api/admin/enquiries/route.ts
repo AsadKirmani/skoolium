@@ -1,8 +1,10 @@
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { formatDateIst, isoDateTimeSchema } from "@/lib/date-utils";
 import { requireAdmin } from "@/lib/guards";
+import { buildCursorPage, parseCursorPageParams } from "@/lib/pagination";
 import { parseEnquiryMetadata } from "@/lib/validators";
 import type { SchoolType } from "@/types/school";
 
@@ -56,6 +58,10 @@ const patchLeadSchema = z
     { message: "Provide at least one field to update" },
   );
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 function stripEmptyMetadata(
   raw: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
@@ -69,7 +75,7 @@ function stripEmptyMetadata(
   return cleaned;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAdmin({
     roles: ["school_admin", "crm_manager"],
     module: "admissionCrm",
@@ -80,12 +86,55 @@ export async function GET() {
     return jsonError("School scope missing", 403);
   }
 
+  const pageParams = parseCursorPageParams(req.url, {
+    defaultLimit: 50,
+    maxLimit: 100,
+  });
+  if (!pageParams.ok) {
+    return jsonError(pageParams.error, 400);
+  }
+
+  const { searchParams } = new URL(req.url);
+  const rawQuery = searchParams.get("q")?.trim().slice(0, 100) ?? "";
+  const rawStageId = searchParams.get("stageId")?.trim() ?? "";
+
+  if (
+    rawStageId &&
+    rawStageId !== "all" &&
+    !z.string().uuid().safeParse(rawStageId).success
+  ) {
+    return jsonError("Invalid stage filter", 400);
+  }
+
   const schoolId = auth.session.schoolId;
 
-  const [leads, stages, allStaff] = await Promise.all([
-    db.orm.public.AdmissionEnquiries.where({ schoolId })
-      .orderBy((e) => e.createdAt.desc())
-      .all(),
+  const baseLeadsQuery = db.orm.public.AdmissionEnquiries.where((e) => {
+    const conditions = [e.schoolId.eq(schoolId)];
+
+    if (rawStageId && rawStageId !== "all") {
+      conditions.push(e.stageId.eq(rawStageId));
+    }
+
+    if (rawQuery) {
+      const pattern = `%${escapeLikePattern(rawQuery)}%`;
+      conditions.push(
+        or(
+          e.studentName.ilike(pattern),
+          e.parentName.ilike(pattern),
+          e.phone.ilike(pattern),
+        ),
+      );
+    }
+
+    return and(...conditions);
+  }).orderBy([(e) => e.createdAt.desc(), (e) => e.id.desc()]);
+
+  const pagedLeadsQuery = pageParams.cursor
+    ? baseLeadsQuery.cursor(pageParams.cursor)
+    : baseLeadsQuery;
+
+  const [rawLeads, stages, allStaff] = await Promise.all([
+    pagedLeadsQuery.limit(pageParams.limit + 1).all(),
     db.orm.public.CrmStages.where({ schoolId })
       .orderBy((s) => s.position.asc())
       .all(),
@@ -94,12 +143,20 @@ export async function GET() {
       .all(),
   ]);
 
+  const {
+    items: leads,
+    nextCursor,
+    hasMore,
+  } = buildCursorPage(rawLeads, pageParams.limit);
+
   const staff = allStaff.filter((u) =>
     ["school_admin", "crm_manager"].includes(u.role),
   );
 
   return jsonOk({
     leads,
+    nextCursor,
+    hasMore,
     stages,
     staff,
     schoolType: auth.school?.schoolType ?? "k12",

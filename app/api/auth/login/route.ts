@@ -54,7 +54,7 @@ export async function POST(req: Request) {
   const password = parsed.data.password;
 
   // 2. Per IP + account lockout & distributed per-account rate limit
-  const lockout = checkLoginLockout(ip, email);
+  const lockout = await checkLoginLockout(ip, email);
   if (lockout.blocked) {
     return jsonError("Too many login attempts. Please try again later.", 429, {
       "Retry-After": String(lockout.retryAfterSec),
@@ -88,13 +88,13 @@ export async function POST(req: Request) {
 
   if (!user || !user.isActive) {
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH).catch(() => {});
-    recordLoginFailure(ip, email);
+    await recordLoginFailure(ip, email);
     return jsonError("Invalid email or password", 401);
   }
 
   const isValid = await bcrypt.compare(password, user.passwordHash);
   if (!isValid) {
-    recordLoginFailure(ip, email);
+    await recordLoginFailure(ip, email);
     return jsonError("Invalid email or password", 401);
   }
 
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
     }
   }
 
-  clearLoginFailures(ip, email);
+  await clearLoginFailures(ip, email);
 
   await createSession({
     userId: user.id,

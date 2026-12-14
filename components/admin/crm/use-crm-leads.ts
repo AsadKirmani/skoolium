@@ -18,84 +18,130 @@ export function useCrmLeads() {
   const [stages, setStages] = useState<Stage[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [currentUser, setCurrentUser] = useState<CrmUser | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
 
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [timelineKey, setTimelineKey] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [patchingId, setPatchingId] = useState<string | null>(null);
 
   const requestSeqRef = useRef(0);
+  const isInitialMountRef = useRef(true);
 
-  const applyPayload = useCallback((data: Record<string, unknown>) => {
-    setLeads((data.leads as Lead[]) ?? []);
-    const rawStages = (data.stages as Stage[]) ?? [];
-    setStages([...rawStages].sort((a, b) => a.position - b.position));
-    setStaff((data.staff as StaffMember[]) ?? []);
-    setCurrentUser((data.currentUser as CrmUser) ?? null);
-  }, []);
+  const buildUrl = useCallback(
+    (cursor?: string | null) => {
+      const params = new URLSearchParams();
+      if (cursor) params.set("cursor", cursor);
+      if (stageFilter !== "all") params.set("stageId", stageFilter);
+      const trimmedQ = search.trim();
+      if (trimmedQ) params.set("q", trimmedQ);
 
-  const refreshLeads = useCallback(async () => {
+      const qs = params.toString();
+      return qs ? `/api/admin/enquiries?${qs}` : "/api/admin/enquiries";
+    },
+    [search, stageFilter],
+  );
+
+  const applyPayload = useCallback(
+    (data: Record<string, unknown>, append = false) => {
+      const incomingLeads = (data.leads as Lead[]) ?? [];
+      if (append) {
+        setLeads((prev) => {
+          const seen = new Set(prev.map((l) => l.id));
+          const uniqueIncoming = incomingLeads.filter((l) => !seen.has(l.id));
+          return [...prev, ...uniqueIncoming];
+        });
+      } else {
+        setLeads(incomingLeads);
+      }
+
+      setNextCursor((data.nextCursor as string | null) ?? null);
+      setHasMore(Boolean(data.hasMore));
+
+      if (!append) {
+        const rawStages = (data.stages as Stage[]) ?? [];
+        setStages([...rawStages].sort((a, b) => a.position - b.position));
+        setStaff((data.staff as StaffMember[]) ?? []);
+        setCurrentUser((data.currentUser as CrmUser) ?? null);
+      }
+    },
+    [],
+  );
+
+  const refreshLeads = useCallback(
+    async (signal?: AbortSignal) => {
+      const seq = ++requestSeqRef.current;
+      try {
+        const res = await fetch(buildUrl(), {
+          credentials: "same-origin",
+          signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (seq !== requestSeqRef.current) return;
+        if (!res.ok) {
+          throw new Error(data?.error || "Failed to load CRM data");
+        }
+        applyPayload(data ?? {}, false);
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        if (seq !== requestSeqRef.current) return;
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load CRM data",
+        );
+      } finally {
+        if (!signal?.aborted && seq === requestSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [applyPayload, buildUrl],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const delayMs = isInitialMountRef.current ? 0 : 250;
+    isInitialMountRef.current = false;
+
+    const timer = window.setTimeout(() => {
+      void refreshLeads(controller.signal);
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [refreshLeads]);
+
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loading || loadingMore) return;
+
     const seq = ++requestSeqRef.current;
+    setLoadingMore(true);
     try {
-      const res = await fetch("/api/admin/enquiries", {
+      const res = await fetch(buildUrl(nextCursor), {
         credentials: "same-origin",
       });
       const data = await res.json().catch(() => null);
       if (seq !== requestSeqRef.current) return;
       if (!res.ok) {
-        throw new Error(data?.error || "Failed to load CRM data");
+        throw new Error(data?.error || "Failed to load more enquiries");
       }
-      applyPayload(data ?? {});
+      applyPayload(data ?? {}, true);
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       toast.error(
-        err instanceof Error ? err.message : "Failed to load CRM data",
+        err instanceof Error ? err.message : "Failed to load more enquiries",
       );
     } finally {
       if (seq === requestSeqRef.current) {
-        setLoading(false);
+        setLoadingMore(false);
       }
     }
-  }, [applyPayload]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const seq = ++requestSeqRef.current;
-
-    fetch("/api/admin/enquiries", {
-      credentials: "same-origin",
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        const data = await res.json().catch(() => null);
-        if (!res.ok) {
-          throw new Error(data?.error || "Failed to load CRM data");
-        }
-        return data ?? {};
-      })
-      .then((data) => {
-        if (seq === requestSeqRef.current) {
-          applyPayload(data);
-        }
-      })
-      .catch((err: unknown) => {
-        if ((err as { name?: string })?.name === "AbortError") return;
-        if (seq === requestSeqRef.current) {
-          toast.error(
-            err instanceof Error ? err.message : "Failed to load CRM data",
-          );
-        }
-      })
-      .finally(() => {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [applyPayload]);
+  }, [applyPayload, buildUrl, loading, loadingMore, nextCursor]);
 
   const createLead = useCallback(
     async (
@@ -209,8 +255,11 @@ export function useCrmLeads() {
     quickFilter,
     setQuickFilter,
     timelineKey,
+    hasMore,
     loading,
+    loadingMore,
     patchingId,
+    loadMore,
     createLead,
     patchLead,
   };

@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { FiGrid, FiLayers, FiMoon, FiSun } from "react-icons/fi";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { LogoutButton } from "@/components/auth/logout-button";
 
 const NAV_ITEMS = [
@@ -21,15 +23,20 @@ export function SuperAdminHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4">
           <Link href="/super-admin" className="flex items-center gap-2">
             <span className="text-sm font-bold tracking-tight text-foreground">
               Skoolium
             </span>
-            <span className="rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+            <Badge
+              variant="secondary"
+              className="text-[10px] font-bold uppercase tracking-wider"
+            >
               Super Admin
-            </span>
+            </Badge>
           </Link>
+
+          <Separator orientation="vertical" className="h-5" />
 
           <nav className="flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
@@ -66,8 +73,8 @@ export function SuperAdminHeader() {
             onClick={() => setTheme(isDark ? "light" : "dark")}
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
           >
-            <FiSun className="h-4 w-4 hidden dark:block" />
-            <FiMoon className="h-4 w-4 block dark:hidden" />
+            <FiSun className="hidden h-4 w-4 dark:block" />
+            <FiMoon className="block h-4 w-4 dark:hidden" />
           </Button>
 
           <LogoutButton />

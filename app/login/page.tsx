@@ -1,9 +1,20 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
+import { AdminThemeProvider } from "@/components/admin/admin-theme-provider";
 import { LoginForm } from "@/components/auth/login-form";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Sign In — Skoolium",
+  description: "Sign in to manage your institution's CMS and Admission CRM.",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function LoginPage() {
   const session = await getSession();
@@ -24,5 +35,11 @@ export default async function LoginPage() {
     }
   }
 
-  return <LoginForm />;
+  return (
+    <AdminThemeProvider>
+      <div className="admin-theme">
+        <LoginForm />
+      </div>
+    </AdminThemeProvider>
+  );
 }

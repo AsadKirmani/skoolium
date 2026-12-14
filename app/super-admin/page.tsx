@@ -12,23 +12,58 @@ import {
 import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { ROOT_DOMAIN, PROTOCOL } from "@/lib/url-helpers";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export const dynamic = "force-dynamic";
 
 function SuperAdminSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
-      <div className="h-16 rounded-xl bg-muted/60" />
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <Skeleton className="h-3 w-28" />
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-80" />
+      </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="h-28 rounded-xl border border-border bg-card"
-          />
+          <Card key={i}>
+            <CardHeader className="pb-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="mt-2 h-7 w-16" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-3 w-32" />
+            </CardContent>
+          </Card>
         ))}
       </div>
-      <div className="h-72 rounded-xl border border-border bg-card" />
+      <Card>
+        <CardHeader>
+          <Skeleton className="h-5 w-48" />
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -88,7 +123,6 @@ async function SuperAdminOverviewContent() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -112,120 +146,117 @@ async function SuperAdminOverviewContent() {
         </Link>
       </div>
 
-      {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => {
           const Icon = card.icon;
           return (
-            <div
-              key={card.title}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-2xs sm:p-5"
-            >
-              <div className="flex items-start justify-between gap-3">
+            <Card key={card.title} className="justify-between">
+              <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <CardDescription className="text-xs font-semibold uppercase tracking-wider">
                     {card.title}
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-foreground">
+                  </CardDescription>
+                  <CardTitle className="mt-2 text-2xl font-bold">
                     {card.value}
-                  </p>
+                  </CardTitle>
                 </div>
                 <div className="shrink-0 rounded-lg bg-primary/10 p-2.5 text-primary">
                   <Icon className="h-5 w-5" />
                 </div>
-              </div>
-              <p className="text-xs text-muted-foreground">{card.subtext}</p>
-            </div>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">{card.subtext}</p>
+              </CardContent>
+            </Card>
           );
         })}
       </div>
 
-      {/* Recently Onboarded Institutions */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="text-sm font-bold text-foreground">
+      <Card className="overflow-hidden py-0">
+        <CardHeader className="flex flex-row items-center justify-between border-b border-border px-5 py-4">
+          <CardTitle className="text-sm font-bold">
             Recently Onboarded Institutions
-          </h2>
+          </CardTitle>
           <Link
             href="/super-admin/schools"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            className={buttonVariants({
+              variant: "ghost",
+              size: "sm",
+              className: "h-7 gap-1 px-2 text-xs text-primary",
+            })}
           >
             <span>View All</span>
             <FiArrowRight className="h-3.5 w-3.5" />
           </Link>
-        </div>
+        </CardHeader>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Institution</th>
-                <th className="px-5 py-3 font-semibold">Type</th>
-                <th className="px-5 py-3 font-semibold">Live URL</th>
-                <th className="px-5 py-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {recentSchools.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-5 py-8 text-center text-muted-foreground"
-                  >
-                    No institutions onboarded yet.
-                  </td>
-                </tr>
-              ) : (
-                recentSchools.map((school) => {
-                  const liveUrl = school.customDomain
-                    ? `https://${school.customDomain}`
-                    : `${PROTOCOL}://${ROOT_DOMAIN}/${school.slug}`;
-                  const displayUrl =
-                    school.customDomain || `${ROOT_DOMAIN}/${school.slug}`;
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableHead className="px-5">Institution</TableHead>
+              <TableHead className="px-5">Type</TableHead>
+              <TableHead className="px-5">Live URL</TableHead>
+              <TableHead className="px-5">Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {recentSchools.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={4}
+                  className="px-5 py-8 text-center text-muted-foreground"
+                >
+                  No institutions onboarded yet.
+                </TableCell>
+              </TableRow>
+            ) : (
+              recentSchools.map((school) => {
+                const liveUrl = school.customDomain
+                  ? `https://${school.customDomain}`
+                  : `${PROTOCOL}://${ROOT_DOMAIN}/${school.slug}`;
+                const displayUrl =
+                  school.customDomain || `${ROOT_DOMAIN}/${school.slug}`;
 
-                  return (
-                    <tr
-                      key={school.id}
-                      className="transition-colors hover:bg-muted/40"
-                    >
-                      <td className="px-5 py-3 font-semibold text-foreground">
-                        {school.name}
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground">
-                          {school.schoolType}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3">
-                        <a
-                          href={liveUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 font-mono text-xs text-primary hover:underline"
+                return (
+                  <TableRow key={school.id}>
+                    <TableCell className="px-5 font-semibold text-foreground">
+                      {school.name}
+                    </TableCell>
+                    <TableCell className="px-5">
+                      <Badge variant="secondary" className="uppercase">
+                        {school.schoolType}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="px-5">
+                      <a
+                        href={liveUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 font-mono text-xs text-primary hover:underline"
+                      >
+                        <span>{displayUrl}</span>
+                        <FiExternalLink className="h-3 w-3 shrink-0" />
+                      </a>
+                    </TableCell>
+                    <TableCell className="px-5">
+                      {school.isActive ? (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                         >
-                          <span>{displayUrl}</span>
-                          <FiExternalLink className="h-3 w-3 shrink-0" />
-                        </a>
-                      </td>
-                      <td className="px-5 py-3">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                            school.isActive
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                              : "bg-destructive/10 text-destructive"
-                          }`}
-                        >
-                          {school.isActive ? "Active" : "Suspended"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                          Active
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive">Suspended</Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </Card>
     </div>
   );
 }

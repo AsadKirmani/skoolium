@@ -1,9 +1,31 @@
 "use client";
 
+import { useState } from "react";
 import { FiExternalLink, FiGlobe, FiPower } from "react-icons/fi";
 import type { SchoolRow } from "./types";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface SchoolsTableProps {
   schools: SchoolRow[];
@@ -20,39 +42,53 @@ export function SchoolsTable({
   onToggleActive,
   onManageDomain,
 }: SchoolsTableProps) {
+  const [suspendTarget, setSuspendTarget] = useState<SchoolRow | null>(null);
+
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xs">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3 font-semibold">School</th>
-              <th className="px-4 py-3 font-semibold">Type</th>
-              <th className="px-4 py-3 font-semibold">Live URL</th>
-              <th className="px-4 py-3 font-semibold">Status</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
+    <>
+      <Card className="overflow-hidden py-0">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableHead className="px-4">School</TableHead>
+              <TableHead className="px-4">Type</TableHead>
+              <TableHead className="px-4">Live URL</TableHead>
+              <TableHead className="px-4">Status</TableHead>
+              <TableHead className="px-4 text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {loading ? (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="px-4 py-8 text-center text-muted-foreground"
-                >
-                  Loading schools...
-                </td>
-              </tr>
+              [1, 2, 3].map((row) => (
+                <TableRow key={row}>
+                  <TableCell className="px-4 py-3">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="mt-1.5 h-3 w-20" />
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Skeleton className="h-5 w-14" />
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Skeleton className="h-4 w-44" />
+                  </TableCell>
+                  <TableCell className="px-4 py-3">
+                    <Skeleton className="h-5 w-16" />
+                  </TableCell>
+                  <TableCell className="px-4 py-3 text-right">
+                    <Skeleton className="ml-auto h-8 w-36" />
+                  </TableCell>
+                </TableRow>
+              ))
             ) : schools.length === 0 ? (
-              <tr>
-                <td
+              <TableRow>
+                <TableCell
                   colSpan={5}
                   className="px-4 py-8 text-center text-muted-foreground"
                 >
                   No institutions onboarded yet. Click &ldquo;Onboard New
                   School&rdquo; to create your first tenant.
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ) : (
               schools.map((school) => {
                 const live = buildLiveSiteUrl({
@@ -62,24 +98,21 @@ export function SchoolsTable({
                 const isToggling = togglingId === school.id;
 
                 return (
-                  <tr
-                    key={school.id}
-                    className="transition-colors hover:bg-muted/40"
-                  >
-                    <td className="px-4 py-3">
+                  <TableRow key={school.id}>
+                    <TableCell className="px-4">
                       <div className="font-semibold text-foreground">
                         {school.name}
                       </div>
                       <div className="font-mono text-[11px] text-muted-foreground">
                         /{school.slug}
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground">
+                    </TableCell>
+                    <TableCell className="px-4">
+                      <Badge variant="secondary" className="uppercase">
                         {school.schoolType}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="px-4">
                       <a
                         href={live?.href}
                         target="_blank"
@@ -89,19 +122,20 @@ export function SchoolsTable({
                         <span>{live?.label}</span>
                         <FiExternalLink className="h-3 w-3 shrink-0" />
                       </a>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                          school.isActive
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                            : "bg-destructive/10 text-destructive"
-                        }`}
-                      >
-                        {school.isActive ? "Active" : "Suspended"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
+                    </TableCell>
+                    <TableCell className="px-4">
+                      {school.isActive ? (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        >
+                          Active
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive">Suspended</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-4 text-right">
                       <div className="inline-flex items-center justify-end gap-2">
                         <Button
                           type="button"
@@ -121,7 +155,13 @@ export function SchoolsTable({
                           variant="outline"
                           size="sm"
                           disabled={isToggling}
-                          onClick={() => onToggleActive(school)}
+                          onClick={() => {
+                            if (school.isActive) {
+                              setSuspendTarget(school);
+                            } else {
+                              void onToggleActive(school);
+                            }
+                          }}
                           className="h-8 gap-1.5 text-xs"
                         >
                           <FiPower className="h-3.5 w-3.5" />
@@ -134,14 +174,43 @@ export function SchoolsTable({
                           </span>
                         </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })
             )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </TableBody>
+        </Table>
+      </Card>
+
+      <AlertDialog
+        open={Boolean(suspendTarget)}
+        onOpenChange={(open) => !open && setSuspendTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Suspend {suspendTarget?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Suspending this institution will immediately disable its public
+              website and block school admin logins until reactivated.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (suspendTarget) {
+                  void onToggleActive(suspendTarget);
+                  setSuspendTarget(null);
+                }
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Suspend School
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

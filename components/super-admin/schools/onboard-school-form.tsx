@@ -8,8 +8,23 @@ import type {
   OnboardSchoolInput,
 } from "./types";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface OnboardSchoolFormProps {
   onSubmit: (input: OnboardSchoolInput) => Promise<{
@@ -59,171 +74,185 @@ export function OnboardSchoolForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-2xs"
-    >
-      <div className="border-b border-border pb-3">
-        <h2 className="text-sm font-bold text-foreground">
-          Onboard New Institution
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Creates the tenant workspace, default CRM pipeline stages, and primary school admin account.
-        </p>
-      </div>
+    <Card>
+      <form onSubmit={handleSubmit}>
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle className="text-base">Onboard New Institution</CardTitle>
+          <CardDescription>
+            Creates the tenant workspace, default CRM pipeline stages, and
+            primary school admin account.
+          </CardDescription>
+        </CardHeader>
 
-      {formError && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {formError}
-        </p>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-school-name">School Name *</Label>
-          <Input
-            id="onboard-school-name"
-            required
-            minLength={2}
-            maxLength={120}
-            value={form.name}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, name: e.target.value }))
-            }
-            placeholder="e.g. St. Xavier's Academy"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-school-slug">Subdomain Slug *</Label>
-          <Input
-            id="onboard-school-slug"
-            required
-            minLength={2}
-            maxLength={50}
-            value={form.slug}
-            onChange={(e) =>
-              setForm((prev) => ({
-                ...prev,
-                slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
-              }))
-            }
-            placeholder="e.g. stxaviers"
-            className="font-mono"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-school-type">Institution Type *</Label>
-          <select
-            id="onboard-school-type"
-            value={form.schoolType}
-            onChange={(e) =>
-              setForm((prev) => ({
-                ...prev,
-                schoolType: e.target.value as InstitutionType,
-              }))
-            }
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-2xs transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <option value="k12">K–12 School</option>
-            <option value="preschool">Preschool / Playschool</option>
-            <option value="college">College / Higher Education</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-custom-domain">
-            Custom Domain (Optional)
-          </Label>
-          <Input
-            id="onboard-custom-domain"
-            value={form.customDomain}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, customDomain: e.target.value }))
-            }
-            placeholder="e.g. stxavierslucknow.in"
-            className="font-mono"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-admin-name">School Admin Name *</Label>
-          <Input
-            id="onboard-admin-name"
-            required
-            minLength={2}
-            maxLength={100}
-            value={form.adminName}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, adminName: e.target.value }))
-            }
-            placeholder="e.g. Rajesh Verma"
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-admin-email">School Admin Email *</Label>
-          <Input
-            id="onboard-admin-email"
-            type="email"
-            required
-            value={form.adminEmail}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, adminEmail: e.target.value }))
-            }
-            placeholder="admin@stxaviers.in"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-admin-password">Initial Password *</Label>
-          <div className="relative">
-            <Input
-              id="onboard-admin-password"
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={10}
-              maxLength={128}
-              autoComplete="new-password"
-              value={form.adminPassword}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  adminPassword: e.target.value,
-                }))
-              }
-              placeholder="Min 10 characters"
-              className="pr-9"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 px-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
+        <CardContent className="space-y-4 pt-5">
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
             >
-              {showPassword ? (
-                <FiEyeOff className="h-4 w-4" />
-              ) : (
-                <FiEye className="h-4 w-4" />
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+              {formError}
+            </p>
+          )}
 
-      <div className="flex justify-end pt-1">
-        <Button type="submit" size="sm" disabled={saving}>
-          {saving ? "Creating Tenant..." : "Create School & Admin"}
-        </Button>
-      </div>
-    </form>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-school-name">School Name *</Label>
+              <Input
+                id="onboard-school-name"
+                required
+                minLength={2}
+                maxLength={120}
+                value={form.name}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+                placeholder="e.g. St. Xavier's Academy"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-school-slug">Subdomain Slug *</Label>
+              <Input
+                id="onboard-school-slug"
+                required
+                minLength={2}
+                maxLength={50}
+                value={form.slug}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    slug: e.target.value
+                      .toLowerCase()
+                      .replace(/[^a-z0-9-]/g, ""),
+                  }))
+                }
+                placeholder="e.g. stxaviers"
+                className="font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-school-type">Institution Type *</Label>
+              <Select
+                value={form.schoolType}
+                onValueChange={(value) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    schoolType: value as InstitutionType,
+                  }))
+                }
+              >
+                <SelectTrigger id="onboard-school-type" className="w-full">
+                  <SelectValue placeholder="Select institution type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="k12">K–12 School</SelectItem>
+                  <SelectItem value="preschool">
+                    Preschool / Playschool
+                  </SelectItem>
+                  <SelectItem value="college">
+                    College / Higher Education
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-custom-domain">
+                Custom Domain (Optional)
+              </Label>
+              <Input
+                id="onboard-custom-domain"
+                value={form.customDomain}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    customDomain: e.target.value,
+                  }))
+                }
+                placeholder="e.g. stxavierslucknow.in"
+                className="font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-admin-name">School Admin Name *</Label>
+              <Input
+                id="onboard-admin-name"
+                required
+                minLength={2}
+                maxLength={100}
+                value={form.adminName}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, adminName: e.target.value }))
+                }
+                placeholder="e.g. Rajesh Verma"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-admin-email">School Admin Email *</Label>
+              <Input
+                id="onboard-admin-email"
+                type="email"
+                required
+                value={form.adminEmail}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, adminEmail: e.target.value }))
+                }
+                placeholder="admin@stxaviers.in"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="onboard-admin-password">Initial Password *</Label>
+              <div className="relative">
+                <Input
+                  id="onboard-admin-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={form.adminPassword}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      adminPassword: e.target.value,
+                    }))
+                  }
+                  placeholder="Min 10 characters"
+                  className="pr-9"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <FiEyeOff className="h-4 w-4" />
+                  ) : (
+                    <FiEye className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+
+        <CardFooter className="justify-end border-t border-border pt-4">
+          <Button type="submit" size="sm" disabled={saving}>
+            {saving ? "Creating Tenant..." : "Create School & Admin"}
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
   );
 }

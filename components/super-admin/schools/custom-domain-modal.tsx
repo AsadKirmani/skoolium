@@ -1,11 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { FiGlobe, FiRefreshCw, FiTrash2, FiX } from "react-icons/fi";
+import { FiGlobe, FiRefreshCw, FiTrash2 } from "react-icons/fi";
 import type { SchoolRow } from "./types";
 import type { VercelDomainStatus } from "@/lib/vercel-domains";
 import { normalizeDomainHost } from "@/lib/url-helpers";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DomainInstructionsCard } from "./domain-instructions-card";
@@ -97,7 +104,9 @@ export function CustomDomainModal({
     if (res.domainStatus?.ready) {
       setNotice("DNS verified and SSL certificate is active!");
     } else {
-      setNotice("DNS records are still propagating. Check again in a few minutes.");
+      setNotice(
+        "DNS records are still propagating. Check again in a few minutes.",
+      );
     }
   }
 
@@ -123,40 +132,15 @@ export function CustomDomainModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="custom-domain-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-    >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-5 text-card-foreground shadow-lg space-y-4">
-        <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-primary/10 p-2 text-primary">
-              <FiGlobe className="h-4 w-4" />
-            </div>
-            <div>
-              <h2
-                id="custom-domain-modal-title"
-                className="text-sm font-bold text-foreground"
-              >
-                Custom Domain Settings
-              </h2>
-              <p className="text-xs text-muted-foreground">{school.name}</p>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          >
-            <FiX className="h-4 w-4" />
-          </Button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <FiGlobe className="h-4 w-4 text-primary" />
+            <span>Custom Domain Settings</span>
+          </DialogTitle>
+          <DialogDescription>{school.name}</DialogDescription>
+        </DialogHeader>
 
         {error && (
           <p
@@ -173,7 +157,7 @@ export function CustomDomainModal({
           </p>
         )}
 
-        <form onSubmit={handleSave} className="space-y-3">
+        <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="school-custom-domain">Domain Name</Label>
             <Input
@@ -185,11 +169,12 @@ export function CustomDomainModal({
               disabled={busy}
             />
             <p className="text-[11px] text-muted-foreground">
-              Enter apex domain (<code>school.in</code>) or subdomain (<code>campus.school.in</code>) without <code>https://</code>.
+              Enter apex domain (<code>school.in</code>) or subdomain (
+              <code>campus.school.in</code>) without <code>https://</code>.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {activeDomain && (
                 <>
@@ -229,7 +214,7 @@ export function CustomDomainModal({
         </form>
 
         {domainStatus && <DomainInstructionsCard status={domainStatus} />}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,15 +1,14 @@
-import { z } from "zod";
 import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody, parseUuid } from "@/lib/api-helpers";
-import { isoDateTimeSchema } from "@/lib/date-utils";
 import { requireAdmin } from "@/lib/guards";
+import { buildCursorPage, parseCursorPageParams } from "@/lib/pagination";
 import { createEnquiryLogSchema } from "@/lib/validators";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_req: Request, context: RouteContext) {
+export async function GET(req: Request, context: RouteContext) {
   try {
     const auth = await requireAdmin({
       roles: ["school_admin", "crm_manager"],
@@ -25,6 +24,14 @@ export async function GET(_req: Request, context: RouteContext) {
     const parsedId = parseUuid(id, "enquiry ID");
     if (!parsedId.ok) return parsedId.response;
 
+    const pageParams = parseCursorPageParams(req.url, {
+      defaultLimit: 30,
+      maxLimit: 100,
+    });
+    if (!pageParams.ok) {
+      return jsonError(pageParams.error, 400);
+    }
+
     const schoolId = auth.session.schoolId;
 
     const enquiry = await db.orm.public.AdmissionEnquiries.select("id")
@@ -35,7 +42,7 @@ export async function GET(_req: Request, context: RouteContext) {
       return jsonError("Enquiry not found", 404);
     }
 
-    const rawLogs = await db.orm.public.EnquiryLogs.select(
+    const baseLogsQuery = db.orm.public.EnquiryLogs.select(
       "id",
       "action",
       "remark",
@@ -44,10 +51,22 @@ export async function GET(_req: Request, context: RouteContext) {
     )
       .include("user", (u) => u.select("name"))
       .where({ enquiryId: enquiry.id, schoolId })
-      .orderBy((l) => l.createdAt.desc())
+      .orderBy([(l) => l.createdAt.desc(), (l) => l.id.desc()]);
+
+    const rawLogs = await (
+      pageParams.cursor
+        ? baseLogsQuery.cursor(pageParams.cursor)
+        : baseLogsQuery
+    )
+      .limit(pageParams.limit + 1)
       .all();
 
-    const logs = rawLogs.map((l) => ({
+    const { items, nextCursor, hasMore } = buildCursorPage(
+      rawLogs,
+      pageParams.limit,
+    );
+
+    const logs = items.map((l) => ({
       id: l.id,
       action: l.action,
       remark: l.remark,
@@ -56,7 +75,7 @@ export async function GET(_req: Request, context: RouteContext) {
       actorName: l.user?.name ?? "Staff",
     }));
 
-    return jsonOk({ logs });
+    return jsonOk({ logs, nextCursor, hasMore });
   } catch (err) {
     console.error("GET enquiry logs error:", err);
     return jsonError("Failed to load follow-up logs", 500);

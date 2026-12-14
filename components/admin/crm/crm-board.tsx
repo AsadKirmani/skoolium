@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, Users } from "lucide-react";
+import { Loader2, Search, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -37,8 +37,11 @@ export default function CrmBoard() {
     quickFilter,
     setQuickFilter,
     timelineKey,
+    hasMore,
     loading,
+    loadingMore,
     patchingId,
+    loadMore,
     createLead,
     patchLead,
   } = useCrmLeads();
@@ -106,7 +109,7 @@ export default function CrmBoard() {
         }
       />
 
-      {!loading && leads.length > 0 && (
+      {!loading && (leads.length > 0 || hasActiveFilters) && (
         <CrmToolbar
           counts={counts}
           quickFilter={quickFilter}
@@ -122,7 +125,7 @@ export default function CrmBoard() {
 
       {loading ? (
         <TableSkeleton rows={6} columns={6} />
-      ) : leads.length === 0 ? (
+      ) : leads.length === 0 && !hasActiveFilters ? (
         <EmptyState
           icon={<Users />}
           title="No admission enquiries yet"
@@ -155,17 +158,37 @@ export default function CrmBoard() {
           }
         />
       ) : (
-        <LeadsTable
-          leads={filteredLeads}
-          patchingId={patchingId}
-          canAssign={canAssign}
-          stageOptions={stageOptions}
-          stageMap={stageMap}
-          staffOptions={staffOptions}
-          staffMap={staffMap}
-          onPatchLead={patchLead}
-          onSelectLead={setSelectedLeadId}
-        />
+        <div className="space-y-4">
+          <LeadsTable
+            leads={filteredLeads}
+            patchingId={patchingId}
+            canAssign={canAssign}
+            stageOptions={stageOptions}
+            stageMap={stageMap}
+            staffOptions={staffOptions}
+            staffMap={staffMap}
+            onPatchLead={patchLead}
+            onSelectLead={setSelectedLeadId}
+          />
+
+          {hasMore && (
+            <div className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+                className="gap-2"
+              >
+                {loadingMore && <Loader2 className="size-3.5 animate-spin" />}
+                <span>
+                  {loadingMore ? "Loading more..." : "Load More Enquiries"}
+                </span>
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       <AddEnquiryModal
@@ -194,7 +217,6 @@ export default function CrmBoard() {
 
           {activeLead && (
             <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-              {/* Quick Lead Context Card */}
               <div className="space-y-3 rounded-xl border border-border bg-surface-muted/40 p-3.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge

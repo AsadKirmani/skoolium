@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Award, Search } from "lucide-react";
+import { Award, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,23 +16,28 @@ import { useTcRecords } from "./use-tc";
 import type { TcRecord, TcStatusFilter } from "./types";
 
 export function TcManager() {
-  const {
-    records,
-    loading,
-    saving,
-    togglingId,
-    openingFileId,
-    deletingId,
-    createRecord,
-    toggleVerified,
-    openTcPdf,
-    deleteRecord,
-  } = useTcRecords();
-
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<TcStatusFilter>("all");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TcRecord | null>(null);
+
+  const {
+    records,
+    hasMore,
+    loading,
+    loadingMore,
+    saving,
+    togglingId,
+    openingFileId,
+    deletingId,
+    loadMore,
+    createRecord,
+    toggleVerified,
+    openTcPdf,
+    deleteRecord,
+  } = useTcRecords({ query, statusFilter });
+
+  const hasActiveFilters = query.trim() !== "" || statusFilter !== "all";
 
   const filteredRecords = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,7 +71,7 @@ export function TcManager() {
         }
       />
 
-      {!loading && records.length > 0 && (
+      {!loading && (records.length > 0 || hasActiveFilters) && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -102,7 +107,7 @@ export function TcManager() {
 
       {loading ? (
         <TableSkeleton rows={5} columns={5} />
-      ) : records.length === 0 ? (
+      ) : records.length === 0 && !hasActiveFilters ? (
         <EmptyState
           icon={<Award />}
           title="No Transfer Certificates added yet"
@@ -131,14 +136,34 @@ export function TcManager() {
           }
         />
       ) : (
-        <TcTable
-          records={filteredRecords}
-          togglingId={togglingId}
-          openingFileId={openingFileId}
-          onToggleVerified={toggleVerified}
-          onOpenPdf={openTcPdf}
-          onDeleteRequest={setDeleteTarget}
-        />
+        <div className="space-y-4">
+          <TcTable
+            records={filteredRecords}
+            togglingId={togglingId}
+            openingFileId={openingFileId}
+            onToggleVerified={toggleVerified}
+            onOpenPdf={openTcPdf}
+            onDeleteRequest={setDeleteTarget}
+          />
+
+          {hasMore && (
+            <div className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+                className="gap-2"
+              >
+                {loadingMore && <Loader2 className="size-3.5 animate-spin" />}
+                <span>
+                  {loadingMore ? "Loading more..." : "Load More TC Records"}
+                </span>
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       <TcFormSheet
