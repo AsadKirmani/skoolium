@@ -11,6 +11,7 @@ import {
   getClientIp,
   recordLoginFailure,
 } from "@/lib/rate-limit";
+import { resolveHostContext } from "@/lib/tenant";
 
 // Precomputed valid bcrypt hash (cost 12) to equalize response timing when user is not found
 const DUMMY_PASSWORD_HASH =
@@ -40,6 +41,10 @@ export async function POST(req: Request) {
     return jsonError("Too many login attempts. Please try again later.", 429, {
       "Retry-After": String(ipLimit.retryAfterSec),
     });
+  }
+  const hostCtx = await resolveHostContext(req);
+  if (hostCtx.kind === "unknown") {
+    return jsonError("Institution not found", 404);
   }
 
   const body = await parseJsonBody(req);
@@ -99,6 +104,13 @@ export async function POST(req: Request) {
   }
 
   const role = user.role as UserRole;
+  // Custom domain / subdomain par sirf usi school ka staff login kar sakta hai
+  if (hostCtx.kind === "tenant") {
+    if (role === "super_admin" || user.schoolId !== hostCtx.school.id) {
+      await recordLoginFailure(ip, email);
+      return jsonError("Invalid email or password", 401);
+    }
+  }
 
   // Enforce strict role <-> tenant boundary and active tenant check
   if (role === "super_admin" && user.schoolId !== null) {

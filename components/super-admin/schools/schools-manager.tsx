@@ -25,12 +25,13 @@ export default function SchoolsManager() {
   } = useSchools();
 
   const [showForm, setShowForm] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [domainSchool, setDomainSchool] = useState<SchoolRow | null>(null);
   const [onboardDomainSync, setOnboardDomainSync] =
     useState<DomainSyncResult | null>(null);
 
   function toggleOnboardingForm() {
-    setShowForm((prev) => !prev);
+    setDialogOpen((prev) => !prev);
     clearError();
   }
 
@@ -44,21 +45,12 @@ export default function SchoolsManager() {
           onClick={toggleOnboardingForm}
           className="gap-1.5"
         >
-          {showForm ? (
-            <>
-              <FiX className="h-3.5 w-3.5" />
-              <span>Cancel</span>
-            </>
-          ) : (
-            <>
-              <FiPlus className="h-3.5 w-3.5" />
-              <span>Onboard New School</span>
-            </>
-          )}
+          <FiPlus className="h-3.5 w-3.5" />
+          <span>Onboard New School</span>
         </Button>
       </div>
 
-      {!showForm && error && (
+      {error && (
         <div
           role="alert"
           className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
@@ -96,17 +88,17 @@ export default function SchoolsManager() {
         </Card>
       )}
 
-      {showForm && (
-        <OnboardSchoolForm
-          onSubmit={onboardSchool}
-          onSuccess={(domainSync) => {
-            setShowForm(false);
-            if (domainSync) {
-              setOnboardDomainSync(domainSync);
-            }
-          }}
-        />
-      )}
+      <OnboardSchoolForm
+        onSubmit={onboardSchool}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onSuccess={(domainSync) => {
+          setShowForm(false);
+          if (domainSync) {
+            setOnboardDomainSync(domainSync);
+          }
+        }}
+      />
 
       <SchoolsTable
         schools={schools}

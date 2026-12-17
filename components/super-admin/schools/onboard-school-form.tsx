@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FiEye, FiEyeOff } from "react-icons/fi";
+import { FiEye, FiEyeOff, FiLoader } from "react-icons/fi";
 import type {
   DomainSyncResult,
   InstitutionType,
@@ -9,13 +9,13 @@ import type {
 } from "./types";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -32,7 +32,9 @@ interface OnboardSchoolFormProps {
     error?: string;
     domainSync?: DomainSyncResult | null;
   }>;
+  open: boolean,
   onSuccess: (domainSync?: DomainSyncResult | null) => void;
+  onOpenChange: (open: boolean) => void
 }
 
 const INITIAL_FORM: OnboardSchoolInput = {
@@ -48,6 +50,8 @@ const INITIAL_FORM: OnboardSchoolInput = {
 export function OnboardSchoolForm({
   onSubmit,
   onSuccess,
+  onOpenChange,
+  open
 }: OnboardSchoolFormProps) {
   const [form, setForm] = useState<OnboardSchoolInput>(INITIAL_FORM);
   const [showPassword, setShowPassword] = useState(true);
@@ -62,7 +66,10 @@ export function OnboardSchoolForm({
     setFormError(null);
 
     const result = await onSubmit(form);
-    setSaving(false);
+    if(result) {
+      setSaving(false);
+      onOpenChange(false);
+    }
 
     if (!result.ok) {
       setFormError(result.error || "Failed to onboard school");
@@ -74,17 +81,26 @@ export function OnboardSchoolForm({
   }
 
   return (
-    <Card>
-      <form onSubmit={handleSubmit}>
-        <CardHeader className="border-b border-border pb-4">
-          <CardTitle className="text-base">Onboard New Institution</CardTitle>
-          <CardDescription>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!saving) onOpenChange(next);
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Onboard New Institution</DialogTitle>
+          <DialogDescription>
             Creates the tenant workspace, default CRM pipeline stages, and
             primary school admin account.
-          </CardDescription>
-        </CardHeader>
+          </DialogDescription>
+        </DialogHeader>
 
-        <CardContent className="space-y-4 pt-5">
+        <form
+          id="onboard-school-form"
+          onSubmit={handleSubmit}
+          className="space-y-4 py-1"
+        >
           {formError && (
             <p
               role="alert"
@@ -94,7 +110,7 @@ export function OnboardSchoolForm({
             </p>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="onboard-school-name">School Name *</Label>
               <Input
@@ -130,7 +146,9 @@ export function OnboardSchoolForm({
                 className="font-mono"
               />
             </div>
+          </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="onboard-school-type">Institution Type *</Label>
               <Select
@@ -156,9 +174,7 @@ export function OnboardSchoolForm({
                 </SelectContent>
               </Select>
             </div>
-          </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="onboard-custom-domain">
                 Custom Domain (Optional)
@@ -176,7 +192,9 @@ export function OnboardSchoolForm({
                 className="font-mono"
               />
             </div>
+          </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="onboard-admin-name">School Admin Name *</Label>
               <Input
@@ -191,9 +209,7 @@ export function OnboardSchoolForm({
                 placeholder="e.g. Rajesh Verma"
               />
             </div>
-          </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="onboard-admin-email">School Admin Email *</Label>
               <Input
@@ -207,52 +223,61 @@ export function OnboardSchoolForm({
                 placeholder="admin@stxaviers.in"
               />
             </div>
+          </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-admin-password">Initial Password *</Label>
-              <div className="relative">
-                <Input
-                  id="onboard-admin-password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={10}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  value={form.adminPassword}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      adminPassword: e.target.value,
-                    }))
-                  }
-                  placeholder="Min 10 characters"
-                  className="pr-9"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? (
-                    <FiEyeOff className="h-4 w-4" />
-                  ) : (
-                    <FiEye className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="onboard-admin-password">Initial Password *</Label>
+            <div className="relative">
+              <Input
+                id="onboard-admin-password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+                value={form.adminPassword}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    adminPassword: e.target.value,
+                  }))
+                }
+                placeholder="Min 10 characters"
+                className="pr-9"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
+              >
+                {showPassword ? (
+                  <FiEyeOff className="h-4 w-4" />
+                ) : (
+                  <FiEye className="h-4 w-4" />
+                )}
+              </Button>
             </div>
           </div>
-        </CardContent>
+        </form>
 
-        <CardFooter className="justify-end border-t border-border pt-4">
-          <Button type="submit" size="sm" disabled={saving}>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" form="onboard-school-form" disabled={saving}>
+            {saving && <FiLoader className="size-3.5 animate-spin" />}
             {saving ? "Creating Tenant..." : "Create School & Admin"}
           </Button>
-        </CardFooter>
-      </form>
-    </Card>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

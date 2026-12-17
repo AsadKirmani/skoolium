@@ -41,6 +41,11 @@ export function proxy(req: NextRequest) {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.delete("x-tenant-prefix");
 
+  // Custom domain / subdomain par /super-admin completely block karo
+  if (pathname.startsWith("/super-admin") && !isRootDomainHost(hostname)) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+
   // Admin, Super-Admin, Login routes ko rewrite mat karo
   if (
     pathname.startsWith("/admin") ||

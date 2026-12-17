@@ -7,6 +7,7 @@ import {
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 import type { EnabledModules } from "@/types/school";
+import { resolveHostContext } from "@/lib/tenant";
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
@@ -29,10 +30,7 @@ function getJwtSecret(): Uint8Array {
 const COOKIE_NAME = "school_cms_session";
 
 export type UserRole =
-  | "super_admin"
-  | "school_admin"
-  | "cms_manager"
-  | "crm_manager";
+  "super_admin" | "school_admin" | "cms_manager" | "crm_manager";
 
 export interface SessionPayload {
   userId: string;
@@ -95,6 +93,15 @@ export async function getSession(): Promise<SessionPayload | null> {
     // Enforce strict role <-> tenant boundary
     if (role === "super_admin" && dbUser.schoolId !== null) return null;
     if (role !== "super_admin" && !dbUser.schoolId) return null;
+
+    const hostCtx = await resolveHostContext();
+    if (hostCtx.kind === "unknown") return null;
+
+    if (hostCtx.kind === "tenant") {
+      if (role === "super_admin" || dbUser.schoolId !== hostCtx.school.id) {
+        return null;
+      }
+    }
 
     let schoolType: SchoolType | null = null;
     let enabledModules: EnabledModules | undefined;

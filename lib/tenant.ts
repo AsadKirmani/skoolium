@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { and, or } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 import {
@@ -178,4 +179,38 @@ export async function resolvePublicTenantFromRequest(req: Request) {
   } catch {
     return null;
   }
+}
+
+export type HostContext =
+  | { kind: "platform" }
+  | { kind: "tenant"; school: { id: string; slug: string } }
+  | { kind: "unknown" };
+
+function extractHostFromHeaders(h: Headers): string {
+  const forwarded = h.get("x-forwarded-host");
+  return (forwarded?.split(",")[0] || h.get("host") || "").trim();
+}
+
+export async function resolveHostContext(req?: Request): Promise<HostContext> {
+  const h = req ? req.headers : await headers();
+  const rawHost = extractHostFromHeaders(h);
+  if (!rawHost) return { kind: "unknown" };
+
+  const hostWithoutPort = stripHostPortAndWww(rawHost);
+
+  // localhost, 127.0.0.1, ROOT_DOMAIN, www.ROOT_DOMAIN
+  if (isRootHost(hostWithoutPort)) {
+    return { kind: "platform" };
+  }
+
+  // Subdomain ya custom domain -> active school resolve karo
+  const school = await getSchoolByDomain(rawHost);
+  if (!school) {
+    return { kind: "unknown" };
+  }
+
+  return {
+    kind: "tenant",
+    school: { id: school.id, slug: school.slug },
+  };
 }
