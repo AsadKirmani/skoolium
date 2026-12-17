@@ -12,7 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { PageHeader, StatusBadge } from "@/components/admin/shared";
+import { StatusBadge, AdminPage } from "@/components/admin/shared";
 import { KpiCard } from "./kpi-card";
 
 function formatShortIst(iso: string) {
@@ -34,25 +34,23 @@ export function SchoolAdminDashboard({
   const maxTrend = Math.max(1, ...monthlyTrend.map((m) => m.count));
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Institution Overview"
-        description={`${data.schoolName} — Admissions health, website publishing status, and recent activity.`}
-        actions={
-          data.liveSiteUrl ? (
-            <a
-              href={data.liveSiteUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({ variant: "default" })}
-            >
-              Visit Live Site
-            </a>
-          ) : undefined
-        }
-      />
-
-      {/* 4 Consolidated KPIs */}
+    <AdminPage
+    title="Institution Overview"
+    description={`${data.schoolName} — Admissions health, website publishing status, and recent activity.`}
+    actions={
+      data.liveSiteUrl ? (
+        <a
+          href={data.liveSiteUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonVariants({ variant: "default" })}
+        >
+          Visit Live Site
+        </a>
+      ) : undefined
+    }
+  >
+    {/* 4 Consolidated KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {crmEnabled ? (
           <>
@@ -309,6 +307,6 @@ export function SchoolAdminDashboard({
           </Card>
         </div>
       </div>
-    </div>
+  </AdminPage>
   );
 }

@@ -163,7 +163,10 @@ export function MediaUpload({
               <img
                 src={value}
                 alt="Uploaded preview"
-                className="size-full object-cover"
+                className={cn(
+                  "size-full",
+                  purpose === "logo" ? "object-contain p-3" : "object-cover",
+                )}
               />
             </div>
           ) : (

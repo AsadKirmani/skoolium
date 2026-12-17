@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +16,45 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { FormField } from "@/components/admin/shared";
+import { FormField, MediaUpload } from "@/components/admin/shared";
 import type { SettingsSection } from "./settings-overview";
 import type { SchoolSettings } from "./types";
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid URL",
+  );
+
+const settingsFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "School name must be at least 2 characters")
+    .max(120, "School name is too long"),
+  logoUrl: optionalUrl,
+  phone: z.string().trim().max(30, "Phone number is too long"),
+  whatsapp: z.string().trim().max(30, "WhatsApp number is too long"),
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || z.string().email().safeParse(val).success,
+      "Enter a valid email address",
+    ),
+  address: z.string().trim().max(300, "Address is too long"),
+  mapEmbedUrl: optionalUrl,
+  announcementText: z.string().trim().max(240, "Announcement is too long"),
+  timings: z.object({
+    summer: z.string().trim().max(100),
+    winter: z.string().trim().max(100),
+    office: z.string().trim().max(100),
+  }),
+});
+
+type SettingsFormValues = z.infer<typeof settingsFormSchema>;
 
 interface SettingsSectionSheetProps {
   section: SettingsSection | null;
@@ -30,9 +69,9 @@ const SECTION_META: Record<
   { title: string; description: string }
 > = {
   contact: {
-    title: "Edit Contact & Address",
+    title: "Edit Branding, Contact & Address",
     description:
-      "Update school name, phone, WhatsApp, email, address, and map location.",
+      "Update school logo, name, phone, WhatsApp, email, address, and map location.",
   },
   timings: {
     title: "Edit Timings & Announcement",
@@ -41,6 +80,33 @@ const SECTION_META: Record<
   },
 };
 
+function toFormValues(data: SchoolSettings): SettingsFormValues {
+  return {
+    name: data.name ?? "",
+    logoUrl: data.logoUrl ?? "",
+    phone: data.phone ?? "",
+    whatsapp: data.whatsapp ?? "",
+    email: data.email ?? "",
+    address: data.address ?? "",
+    mapEmbedUrl: data.mapEmbedUrl ?? "",
+    announcementText: data.announcementText ?? "",
+    timings: {
+      summer: data.timings.summer ?? "",
+      winter: data.timings.winter ?? "",
+      office: data.timings.office ?? "",
+    },
+  };
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="text-[11px] font-medium text-destructive">
+      {message}
+    </p>
+  );
+}
+
 export function SettingsSectionSheet({
   section,
   onOpenChange,
@@ -48,17 +114,35 @@ export function SettingsSectionSheet({
   saving,
   onSave,
 }: SettingsSectionSheetProps) {
-  const [draft, setDraft] = useState<SchoolSettings>(data);
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<SettingsFormValues>({
+    resolver: zodResolver(settingsFormSchema),
+    defaultValues: toFormValues(data),
+  });
 
   useEffect(() => {
-    if (section) setDraft(data);
-  }, [section, data]);
+    if (section) {
+      reset(toFormValues(data));
+    }
+  }, [section, data, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSave(draft);
+  const onSubmit = async (values: SettingsFormValues) => {
+    const ok = await onSave({
+      ...data,
+      ...values,
+      timings: {
+        summer: values.timings.summer,
+        winter: values.timings.winter,
+        office: values.timings.office,
+      },
+    });
     if (ok) onOpenChange(false);
-  }
+  };
 
   const meta = section ? SECTION_META[section] : null;
 
@@ -77,46 +161,58 @@ export function SettingsSectionSheet({
 
         <form
           id="settings-section-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           {section === "contact" && (
             <>
+              <FormField
+                label="School Logo"
+                hint="Square PNG or WebP recommended (shown in admin header, favicon & public website)"
+              >
+                <Controller
+                  name="logoUrl"
+                  control={control}
+                  render={({ field }) => (
+                    <MediaUpload
+                      purpose="logo"
+                      kind="image"
+                      value={field.value}
+                      onChange={field.onChange}
+                      disabled={saving}
+                    />
+                  )}
+                />
+                <FieldError message={errors.logoUrl?.message} />
+              </FormField>
+
               <FormField label="School Name" htmlFor="set-name" required>
                 <Input
                   id="set-name"
-                  required
-                  value={draft.name}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, name: e.target.value }))
-                  }
+                  aria-invalid={Boolean(errors.name)}
+                  {...register("name")}
                 />
+                <FieldError message={errors.name?.message} />
               </FormField>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Phone Number" htmlFor="set-phone">
                   <Input
                     id="set-phone"
-                    value={draft.phone}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, phone: e.target.value }))
-                    }
                     placeholder="+91 98765 43210"
+                    {...register("phone")}
                   />
+                  <FieldError message={errors.phone?.message} />
                 </FormField>
 
                 <FormField label="WhatsApp Number" htmlFor="set-whatsapp">
                   <Input
                     id="set-whatsapp"
-                    value={draft.whatsapp}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        whatsapp: e.target.value,
-                      }))
-                    }
                     placeholder="919876543210"
+                    {...register("whatsapp")}
                   />
+                  <FieldError message={errors.whatsapp?.message} />
                 </FormField>
               </div>
 
@@ -124,24 +220,21 @@ export function SettingsSectionSheet({
                 <Input
                   id="set-email"
                   type="email"
-                  value={draft.email}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, email: e.target.value }))
-                  }
                   placeholder="office@school.edu.in"
+                  aria-invalid={Boolean(errors.email)}
+                  {...register("email")}
                 />
+                <FieldError message={errors.email?.message} />
               </FormField>
 
               <FormField label="School Address" htmlFor="set-address">
                 <Textarea
                   id="set-address"
                   rows={2}
-                  value={draft.address}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, address: e.target.value }))
-                  }
                   placeholder="Area, City, State"
+                  {...register("address")}
                 />
+                <FieldError message={errors.address?.message} />
               </FormField>
 
               <FormField
@@ -151,15 +244,11 @@ export function SettingsSectionSheet({
               >
                 <Input
                   id="set-map"
-                  value={draft.mapEmbedUrl}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      mapEmbedUrl: e.target.value,
-                    }))
-                  }
                   placeholder="https://www.google.com/maps/embed?..."
+                  aria-invalid={Boolean(errors.mapEmbedUrl)}
+                  {...register("mapEmbedUrl")}
                 />
+                <FieldError message={errors.mapEmbedUrl?.message} />
               </FormField>
             </>
           )}
@@ -173,57 +262,37 @@ export function SettingsSectionSheet({
               >
                 <Input
                   id="set-announce"
-                  value={draft.announcementText}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      announcementText: e.target.value,
-                    }))
-                  }
                   placeholder="Admissions Open for New Session"
+                  {...register("announcementText")}
                 />
+                <FieldError message={errors.announcementText?.message} />
               </FormField>
 
               <FormField label="Summer Timing" htmlFor="set-summer">
                 <Input
                   id="set-summer"
-                  value={draft.timings.summer ?? ""}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      timings: { ...prev.timings, summer: e.target.value },
-                    }))
-                  }
                   placeholder="7:30 AM – 1:30 PM"
+                  {...register("timings.summer")}
                 />
+                <FieldError message={errors.timings?.summer?.message} />
               </FormField>
 
               <FormField label="Winter Timing" htmlFor="set-winter">
                 <Input
                   id="set-winter"
-                  value={draft.timings.winter ?? ""}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      timings: { ...prev.timings, winter: e.target.value },
-                    }))
-                  }
                   placeholder="8:30 AM – 2:30 PM"
+                  {...register("timings.winter")}
                 />
+                <FieldError message={errors.timings?.winter?.message} />
               </FormField>
 
               <FormField label="Office Timing" htmlFor="set-office">
                 <Input
                   id="set-office"
-                  value={draft.timings.office ?? ""}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      timings: { ...prev.timings, office: e.target.value },
-                    }))
-                  }
                   placeholder="9:00 AM – 4:00 PM"
+                  {...register("timings.office")}
                 />
+                <FieldError message={errors.timings?.office?.message} />
               </FormField>
             </>
           )}

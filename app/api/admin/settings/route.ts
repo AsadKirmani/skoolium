@@ -29,6 +29,7 @@ export async function GET() {
     "slug",
     "customDomain",
     "schoolType",
+    "logoUrl",
     "phone",
     "email",
     "whatsapp",
@@ -136,6 +137,7 @@ export async function PATCH(req: Request) {
     whatsapp: data.whatsapp,
     address: data.address,
     announcementText: data.announcementText,
+    logoUrl: data.logoUrl,
     timings: {
       ...(data.timings.summer ? { summer: data.timings.summer } : {}),
       ...(data.timings.winter ? { winter: data.timings.winter } : {}),

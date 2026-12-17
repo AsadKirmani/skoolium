@@ -38,6 +38,7 @@ export function useSchoolSettings() {
             slug: res.school.slug ?? "",
             customDomain: res.school.customDomain ?? null,
             schoolType,
+            logoUrl: res.school.logoUrl ?? "",
             phone: res.school.phone ?? "",
             email: res.school.email ?? "",
             whatsapp: res.school.whatsapp ?? "",
@@ -82,6 +83,7 @@ export function useSchoolSettings() {
         email: nextData.email,
         whatsapp: nextData.whatsapp,
         address: nextData.address,
+        logoUrl: nextData.logoUrl.trim() || null,
         mapEmbedUrl: nextData.mapEmbedUrl,
         announcementText: nextData.announcementText,
         timings: {
@@ -115,6 +117,7 @@ export function useSchoolSettings() {
               ...nextData,
               name: result.school.name ?? nextData.name,
               announcementText: result.school.announcementText ?? "",
+              logoUrl: result.school.logoUrl ?? nextData.logoUrl,
               themeConfig: normalizeTheme(
                 result.school.themeConfig,
                 nextData.schoolType,

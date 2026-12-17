@@ -18,6 +18,7 @@ export interface SchoolSettings {
   name: string;
   slug: string;
   customDomain?: string | null;
+  logoUrl: string,
   schoolType: SchoolType;
   phone: string;
   email: string;

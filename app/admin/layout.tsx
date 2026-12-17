@@ -7,8 +7,7 @@ import { getSession } from "@/lib/auth";
 import type { SchoolType } from "@/lib/theme-tokens";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { EnabledModules } from "@/types/school";
-import AdminSidebar from "@/components/admin/sidebar";
-import { AdminThemeProvider } from "@/components/admin/admin-theme-provider";
+import AdminShell from "@/components/admin/admin-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-async function AdminShell({ children }: { children: React.ReactNode }) {
+async function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const session = await getSession();
 
   if (!session) {
@@ -75,6 +74,7 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
 
   const school = await db.orm.public.Schools.select(
     "name",
+    "logoUrl",
     "schoolType",
     "isActive",
     "enabledModules",
@@ -96,20 +96,16 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AdminThemeProvider>
-      <div className="admin-theme min-h-screen bg-background text-foreground antialiased">
-        <AdminSidebar
-          schoolName={school.name}
-          userEmail={session.email}
-          schoolType={liveSchoolType}
-          role={session.role}
-          enabledModules={enabledModules}
-        />
-        <main className="min-h-screen lg:pl-64">
-          <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">{children}</div>
-        </main>
-      </div>
-    </AdminThemeProvider>
+    <AdminShell
+      schoolName={school.name}
+      schoolType={liveSchoolType}
+      userEmail={session.email}
+      schoolLogoUrl={isSafeIconUrl(school.logoUrl) ? school.logoUrl : null}
+      role={session.role}
+      enabledModules={enabledModules}
+    >
+      {children}
+    </AdminShell>
   );
 }
 
@@ -122,7 +118,7 @@ export default function AdminLayout({
     <Suspense
       fallback={<div className="admin-theme min-h-screen bg-background" />}
     >
-      <AdminShell>{children}</AdminShell>
+      <AdminLayoutContent>{children}</AdminLayoutContent>
     </Suspense>
   );
 }

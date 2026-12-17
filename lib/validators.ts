@@ -184,6 +184,7 @@ export const schoolTimingsSchema = z
 export const updateSchoolSettingsSchema = z
   .object({
     name: z.string().trim().min(2, "School name is required").max(140),
+    logoUrl: z.string().trim().max(500).nullable().optional(),
     phone: z
       .string()
       .trim()

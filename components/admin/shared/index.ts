@@ -1,6 +1,7 @@
 export { PageHeader } from "./page-header";
 export { StatusBadge, type StatusVariant } from "./status-badge";
 export { EmptyState } from "./empty-state";
+export { AdminPage } from "./admin-page";
 export {
   CardGridSkeleton,
   FormSkeleton,

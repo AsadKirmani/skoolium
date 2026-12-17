@@ -91,6 +91,29 @@ export function SettingsOverview({
         </CardHeader>
 
         <CardContent className="space-y-5 pt-5">
+          <div className="flex items-center gap-3.5 rounded-lg border border-border bg-surface-muted/30 p-3">
+            {data.logoUrl ? (
+              <img
+                src={data.logoUrl}
+                alt={data.name}
+                className="size-12 shrink-0 rounded-xl border border-border bg-background object-contain p-1"
+              />
+            ) : (
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-primary-from to-primary-to text-sm font-bold text-primary-foreground">
+                {(data.name.trim()[0] || "S").toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-foreground">
+                School Logo
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {data.logoUrl
+                  ? "Displayed on your public site, admin header, and browser tab"
+                  : "No logo uploaded yet — showing initial badge"}
+              </p>
+            </div>
+          </div>
           <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <DetailItem label="School Name" value={data.name} />
             <DetailItem label="Phone" value={data.phone} />
@@ -153,7 +176,6 @@ export function SettingsOverview({
               label={data.announcementText.trim() ? "Visible" : "Hidden"}
             />
           </div>
-
           <dl className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
               <DetailItem label="Summer Timing" value={data.timings.summer} />
