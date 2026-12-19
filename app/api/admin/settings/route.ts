@@ -1,8 +1,8 @@
-import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
+import { controlDb } from "@/lib/prisma/resolver";
 import type { SchoolType } from "@/lib/theme-tokens";
 import { updateSchoolSettingsSchema } from "@/lib/validators";
 import type { EnabledModules } from "@/types/school";
@@ -15,7 +15,7 @@ function asPlainObject(value: unknown): Record<string, unknown> {
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin"],
+    permission: "school.profile.edit",
   });
   if (!auth.ok) return auth.response;
 
@@ -23,7 +23,7 @@ export async function GET() {
     return jsonError("School scope missing", 403);
   }
 
-  const school = await db.orm.public.Schools.select(
+  const school = await controlDb.orm.public.Schools.select(
     "id",
     "name",
     "slug",
@@ -66,7 +66,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin"],
+    permission: "school.profile.edit",
   });
   if (!auth.ok) return auth.response;
 
@@ -76,7 +76,7 @@ export async function PATCH(req: Request) {
 
   const schoolId = auth.session.schoolId;
 
-  const current = await db.orm.public.Schools.select(
+  const current = await controlDb.orm.public.Schools.select(
     "schoolType",
     "institutionContent",
   )
@@ -128,7 +128,7 @@ export async function PATCH(req: Request) {
     data.enabledModules,
   );
 
-  const updated = await db.orm.public.Schools.where({
+  const updated = await controlDb.orm.public.Schools.where({
     id: schoolId,
   }).update({
     name: data.name,
@@ -161,6 +161,7 @@ export async function PATCH(req: Request) {
   const {
     institutionContent: _omitContent,
     disclosureInfo: _omitDisclosure,
+    dbConnectionRef: _omitDbRef,
     ...safeUpdated
   } = updated;
 

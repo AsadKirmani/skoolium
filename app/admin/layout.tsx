@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { db } from "@/prisma/db";
+import { controlDb } from "@/lib/prisma/resolver";
 import { getSession } from "@/lib/auth";
 import type { SchoolType } from "@/lib/theme-tokens";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
@@ -29,15 +29,16 @@ export async function generateMetadata(): Promise<Metadata> {
   let logoUrl: string | null = null;
 
   if (session && session.role !== "super_admin" && session.schoolId) {
-    const school = await db.orm.public.Schools.select(
+    const school = await controlDb.orm.public.Schools.select(
       "name",
       "logoUrl",
       "isActive",
+      "provisioningStatus",
     )
       .where({ id: session.schoolId })
       .first();
 
-    if (school?.isActive) {
+    if (school?.isActive && school.provisioningStatus === "active") {
       if (school.name) schoolName = school.name;
       if (isSafeIconUrl(school.logoUrl)) logoUrl = school.logoUrl;
     }
@@ -72,17 +73,18 @@ async function AdminLayoutContent({ children }: { children: React.ReactNode }) {
     redirect("/login");
   }
 
-  const school = await db.orm.public.Schools.select(
+  const school = await controlDb.orm.public.Schools.select(
     "name",
     "logoUrl",
     "schoolType",
     "isActive",
+    "provisioningStatus",
     "enabledModules",
   )
     .where({ id: session.schoolId })
     .first();
 
-  if (!school || !school.isActive) {
+  if (!school || !school.isActive || school.provisioningStatus !== "active") {
     redirect("/login");
   }
 

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { db } from "@/prisma/db";
 import {
   jsonError,
   jsonOk,
@@ -46,7 +45,7 @@ const updateAchievementSchema = achievementBaseSchema
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
     module: "achievements",
   });
   if (!auth.ok) return auth.response;
@@ -55,18 +54,17 @@ export async function GET() {
     return jsonError("School scope missing", 403);
   }
 
-  const items = await db.orm.public.Achievements.where({
-    schoolId: auth.session.schoolId,
-  })
-    .orderBy([(a) => a.displayOrder.asc(), (a) => a.createdAt.desc()])
-    .all();
+  const items = await auth.tenantDb?.orm.public.Achievements.orderBy([
+    (a) => a.displayOrder.asc(),
+    (a) => a.createdAt.desc(),
+  ]).all();
 
   return jsonOk({ achievements: items });
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "achievements",
   });
   if (!auth.ok) return auth.response;
@@ -83,8 +81,7 @@ export async function POST(req: Request) {
     return jsonError(parsed.error.issues[0]?.message || "Invalid input", 400);
   }
 
-  const created = await db.orm.public.Achievements.create({
-    schoolId: auth.session.schoolId,
+  const created = await auth.tenantDb?.orm.public.Achievements.create({
     groupLabel: parsed.data.groupLabel,
     session: parsed.data.session,
     studentName: parsed.data.studentName,
@@ -100,7 +97,7 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.publish",
     module: "achievements",
   });
   if (!auth.ok) return auth.response;
@@ -122,9 +119,8 @@ export async function PATCH(req: Request) {
     return jsonError("No fields to update", 400);
   }
 
-  const updated = await db.orm.public.Achievements.where({
+  const updated = await auth.tenantDb?.orm.public.Achievements.where({
     id,
-    schoolId: auth.session.schoolId,
   }).update(updates);
 
   if (!updated) {
@@ -136,7 +132,7 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.delete",
     module: "achievements",
   });
   if (!auth.ok) return auth.response;
@@ -148,9 +144,8 @@ export async function DELETE(req: Request) {
   const parsedId = await parseDeleteId(req, "achievement ID");
   if (!parsedId.ok) return parsedId.response;
 
-  const deleted = await db.orm.public.Achievements.where({
+  const deleted = await auth.tenantDb?.orm.public.Achievements.where({
     id: parsedId.id,
-    schoolId: auth.session.schoolId,
   }).delete();
 
   if (!deleted) {

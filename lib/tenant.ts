@@ -2,7 +2,11 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { and, or } from "@prisma/orm-postgres/orm-client";
-import { db } from "@/prisma/db";
+import {
+  controlDb,
+  getTenantDb,
+  type TenantDb,
+} from "@/lib/prisma/resolver";
 import {
   isModuleAllowedForType,
   sanitizeEnabledModules,
@@ -80,15 +84,18 @@ export function normalizeDomainInput(rawDomain: string): string | null {
   return cleaned;
 }
 
-export const getSchoolByDomain = cache(async (rawDomain: string) => {
+export const getSchoolWithTenantDb = cache(async (rawDomain: string) => {
   const normalized = normalizeDomainInput(rawDomain);
   if (!normalized) return null;
 
-  const school = await db.orm.public.Schools.select(
+  const row = await controlDb.orm.public.Schools.select(
     "id",
     "name",
     "slug",
     "customDomain",
+    "tenantKey",
+    "dbConnectionRef",
+    "provisioningStatus",
     "logoUrl",
     "phone",
     "email",
@@ -106,47 +113,60 @@ export const getSchoolByDomain = cache(async (rawDomain: string) => {
     .where((s) =>
       and(
         s.isActive.eq(true),
+        s.provisioningStatus.eq("active"),
         or(s.slug.eq(normalized), s.customDomain.eq(normalized)),
       ),
     )
     .first();
 
-  if (!school) return null;
+  if (!row || !row.dbConnectionRef) return null;
 
-  const schoolType = school.schoolType as SchoolType;
+  const tenantDb: TenantDb = getTenantDb(row.tenantKey, row.dbConnectionRef);
+  const schoolType = row.schoolType as SchoolType;
+
+  // dbConnectionRef strip kar diya taaki kabhi Client Component mein serialize na ho
+  const { dbConnectionRef: _secret, ...safeSchool } = row;
 
   return {
-    ...school,
-    schoolType,
-    enabledModules: sanitizeEnabledModules(
+    school: {
+      ...safeSchool,
       schoolType,
-      (school.enabledModules ?? {}) as Partial<EnabledModules>,
-    ),
-    themeConfig: school.themeConfig as TenantThemeConfig,
-    timings: (school.timings ?? {}) as SchoolTimings,
-    disclosureInfo: (school.disclosureInfo ?? {}) as MandatoryDisclosureInfo,
-    institutionContent: (school.institutionContent ?? {}) as InstitutionContent,
+      enabledModules: sanitizeEnabledModules(
+        schoolType,
+        (row.enabledModules ?? {}) as Partial<EnabledModules>,
+      ),
+      themeConfig: row.themeConfig as TenantThemeConfig,
+      timings: (row.timings ?? {}) as SchoolTimings,
+      disclosureInfo: (row.disclosureInfo ?? {}) as MandatoryDisclosureInfo,
+      institutionContent: (row.institutionContent ?? {}) as InstitutionContent,
+    },
+    tenantDb,
   };
+});
+
+export const getSchoolByDomain = cache(async (rawDomain: string) => {
+  const resolved = await getSchoolWithTenantDb(rawDomain);
+  return resolved?.school ?? null;
 });
 
 export async function requireTenantPage(
   rawDomain: string,
   requiredModule?: SchoolModuleKey,
 ) {
-  const school = await getSchoolByDomain(rawDomain);
-  if (!school) {
+  const resolved = await getSchoolWithTenantDb(rawDomain);
+  if (!resolved) {
     notFound();
   }
 
   if (
     requiredModule &&
-    (!isModuleAllowedForType(school.schoolType, requiredModule) ||
-      !school.enabledModules[requiredModule])
+    (!isModuleAllowedForType(resolved.school.schoolType, requiredModule) ||
+      !resolved.school.enabledModules[requiredModule])
   ) {
     notFound();
   }
 
-  return school;
+  return resolved;
 }
 
 function getTrustedHost(req: Request): string {
@@ -161,7 +181,7 @@ export async function resolvePublicTenantFromRequest(req: Request) {
   const hostWithoutPort = stripHostPortAndWww(rawHost);
 
   if (!isRootHost(hostWithoutPort)) {
-    return getSchoolByDomain(rawHost);
+    return getSchoolWithTenantDb(rawHost);
   }
 
   const referer = req.headers.get("referer");
@@ -175,7 +195,7 @@ export async function resolvePublicTenantFromRequest(req: Request) {
     const firstSegment = refUrl.pathname.split("/").filter(Boolean)[0];
     if (!firstSegment) return null;
 
-    return getSchoolByDomain(firstSegment);
+    return getSchoolWithTenantDb(firstSegment);
   } catch {
     return null;
   }
@@ -198,12 +218,10 @@ export async function resolveHostContext(req?: Request): Promise<HostContext> {
 
   const hostWithoutPort = stripHostPortAndWww(rawHost);
 
-  // localhost, 127.0.0.1, ROOT_DOMAIN, www.ROOT_DOMAIN
   if (isRootHost(hostWithoutPort)) {
     return { kind: "platform" };
   }
 
-  // Subdomain ya custom domain -> active school resolve karo
   const school = await getSchoolByDomain(rawHost);
   if (!school) {
     return { kind: "unknown" };

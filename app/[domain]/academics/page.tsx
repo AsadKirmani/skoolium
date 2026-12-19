@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { FiBookOpen, FiExternalLink } from "react-icons/fi";
-import { db } from "@/prisma/db";
-import { requireTenantPage } from "@/lib/tenant";
+import { requirePublicPage } from "@/lib/guards";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -9,14 +8,17 @@ interface PageProps {
 
 async function AcademicsContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain, "programs");
+  const { school, tenantDb } = await requirePublicPage(domain, {
+    module: "programs",
+  });
 
-  const programs = await db.orm.public.Programs
-    .where({ schoolId: school.id, isPublished: true })
+  const programs = await tenantDb.orm.public.Programs.where({
+    isPublished: true,
+  })
     .orderBy([(p) => p.displayOrder.asc(), (p) => p.createdAt.desc()])
     .all();
 
-    const COPY = {
+  const COPY = {
     preschool: {
       eyebrow: "Early Years Learning",
       title: "Preschool Programmes",
@@ -25,7 +27,8 @@ async function AcademicsContent({ params }: PageProps) {
     k12: {
       eyebrow: "Academics & Admissions",
       title: "Classes, Eligibility & Fee Structure",
-      subtitle: "Explore academic wings, admission criteria, and fee summaries at",
+      subtitle:
+        "Explore academic wings, admission criteria, and fee summaries at",
     },
     college: {
       eyebrow: "Higher Education",
@@ -51,7 +54,10 @@ async function AcademicsContent({ params }: PageProps) {
           {COPY.eyebrow}
         </span>
         <h1
-          style={{ fontFamily: `var(--font-heading), serif`, color: "var(--primary)" }}
+          style={{
+            fontFamily: `var(--font-heading), serif`,
+            color: "var(--primary)",
+          }}
           className="text-3xl sm:text-4xl font-bold mt-1"
         >
           {COPY.title}
@@ -74,7 +80,10 @@ async function AcademicsContent({ params }: PageProps) {
           {Array.from(grouped.entries()).map(([category, items]) => (
             <div key={category} className="space-y-4">
               <h2 className="inline-flex items-center gap-2 text-lg font-bold text-slate-900 border-b border-slate-200 pb-2 w-full">
-                <FiBookOpen style={{ color: "var(--primary)" }} className="w-4 h-4 shrink-0" />
+                <FiBookOpen
+                  style={{ color: "var(--primary)" }}
+                  className="w-4 h-4 shrink-0"
+                />
                 <span>{category}</span>
               </h2>
 
@@ -86,7 +95,9 @@ async function AcademicsContent({ params }: PageProps) {
                     className="bg-white border border-slate-200 p-5 flex flex-col justify-between space-y-4"
                   >
                     <div className="space-y-2">
-                      <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
+                      <h3 className="text-base font-bold text-slate-900">
+                        {item.title}
+                      </h3>
                       {item.feeSummary && (
                         <p
                           style={{ color: "var(--primary)" }}
@@ -97,17 +108,24 @@ async function AcademicsContent({ params }: PageProps) {
                       )}
                       {item.eligibility && (
                         <p className="text-xs text-slate-600">
-                          <strong className="text-slate-800">Eligibility:</strong> {item.eligibility}
+                          <strong className="text-slate-800">
+                            Eligibility:
+                          </strong>{" "}
+                          {item.eligibility}
                         </p>
                       )}
                       {item.durationOrAge && (
                         <p className="text-xs text-slate-600">
-                          <strong className="text-slate-800">Age / Duration:</strong> {item.durationOrAge}
+                          <strong className="text-slate-800">
+                            Age / Duration:
+                          </strong>{" "}
+                          {item.durationOrAge}
                         </p>
                       )}
                       {item.intake && (
                         <p className="text-xs text-slate-600">
-                          <strong className="text-slate-800">Intake:</strong> {item.intake}
+                          <strong className="text-slate-800">Intake:</strong>{" "}
+                          {item.intake}
                         </p>
                       )}
                       {item.description && (
@@ -142,7 +160,13 @@ async function AcademicsContent({ params }: PageProps) {
 
 export default function AcademicsPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-sm text-slate-500">Loading academics...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-20 text-center text-sm text-slate-500">
+          Loading academics...
+        </div>
+      }
+    >
       <AcademicsContent params={params} />
     </Suspense>
   );

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
@@ -16,6 +15,7 @@ import { SchoolAdminDashboard } from "@/components/admin/dashboard/school-admin-
 import { CmsManagerDashboard } from "@/components/admin/dashboard/cms-manager-dashboard";
 import { CrmManagerDashboard } from "@/components/admin/dashboard/crm-manager-dashboard";
 import { DashboardSkeleton } from "@/components/admin/dashboard/dashboard-skeleton";
+import { controlDb } from "@/lib/prisma/resolver";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ async function AdminOverviewContent() {
     redirect("/login");
   }
 
-  const school = await db.orm.public.Schools.select(
+  const school = await controlDb.orm.public.Schools.select(
     "id",
     "name",
     "slug",

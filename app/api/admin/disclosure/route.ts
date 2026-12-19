@@ -1,4 +1,3 @@
-import { db } from "@/prisma/db";
 import {
   jsonError,
   jsonOk,
@@ -13,7 +12,7 @@ import {
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
     module: "mandatoryDisclosure",
   });
   if (!auth.ok) return auth.response;
@@ -22,9 +21,7 @@ export async function GET() {
     return jsonError("School scope missing", 403);
   }
 
-  const docs = await db.orm.public.DisclosureDocs.where({
-    schoolId: auth.session.schoolId,
-  })
+  const docs = await auth.tenantDb?.orm.public.DisclosureDocs
     .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
     .all();
 
@@ -33,7 +30,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "mandatoryDisclosure",
   });
   if (!auth.ok) return auth.response;
@@ -50,8 +47,7 @@ export async function POST(req: Request) {
     return jsonError(parsed.error.issues[0]?.message || "Invalid input", 400);
   }
 
-  const created = await db.orm.public.DisclosureDocs.create({
-    schoolId: auth.session.schoolId,
+  const created = await auth.tenantDb?.orm.public.DisclosureDocs.create({
     code: parsed.data.code,
     title: parsed.data.title,
     fileUrl: parsed.data.fileUrl,
@@ -64,7 +60,7 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.publish",
     module: "mandatoryDisclosure",
   });
   if (!auth.ok) return auth.response;
@@ -100,9 +96,8 @@ export async function PATCH(req: Request) {
     return jsonError("No fields to update", 400);
   }
 
-  const updated = await db.orm.public.DisclosureDocs.where({
+  const updated = await auth.tenantDb?.orm.public.DisclosureDocs.where({
     id,
-    schoolId: auth.session.schoolId,
   }).update(updates);
 
   if (!updated) {
@@ -114,7 +109,7 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.delete",
     module: "mandatoryDisclosure",
   });
   if (!auth.ok) return auth.response;
@@ -126,9 +121,8 @@ export async function DELETE(req: Request) {
   const parsedId = await parseDeleteId(req, "document ID");
   if (!parsedId.ok) return parsedId.response;
 
-  const deleted = await db.orm.public.DisclosureDocs.where({
+  const deleted = await auth.tenantDb?.orm.public.DisclosureDocs.where({
     id: parsedId.id,
-    schoolId: auth.session.schoolId,
   }).delete();
 
   if (!deleted) {

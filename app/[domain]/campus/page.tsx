@@ -9,7 +9,7 @@ interface PageProps {
 
 async function CampusContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain, "campusLife");
+  const { school } = await requireTenantPage(domain, "campusLife");
 
   if (school.schoolType === "preschool") {
     const pre = school.institutionContent?.preschool ?? {};

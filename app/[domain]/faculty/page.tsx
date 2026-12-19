@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { db } from "@/prisma/db";
 import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
@@ -37,10 +36,9 @@ function getInitials(name: string) {
 
 async function FacultyContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain, "faculty");
+  const { school, tenantDb } = await requireTenantPage(domain, "faculty");
 
-  const members = await db.orm.public.Faculty.where({
-    schoolId: school.id,
+  const members = await tenantDb.orm.public.Faculty.where({
     isPublished: true,
   })
     .orderBy([(f) => f.displayOrder.asc(), (f) => f.createdAt.desc()])

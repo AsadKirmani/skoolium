@@ -8,7 +8,7 @@ interface PageProps {
 
 async function ContactContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain);
+  const { school } = await requireTenantPage(domain);
   const rawMapUrl = school.institutionContent.mapEmbedUrl;
   const validMapUrl =
   rawMapUrl?.startsWith("https://www.google.com/maps/embed") ||

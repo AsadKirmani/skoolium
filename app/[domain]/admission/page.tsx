@@ -8,7 +8,7 @@ interface PageProps {
 
 async function AdmissionContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain, "admissionCrm");
+  const { school } = await requireTenantPage(domain, "admissionCrm");
 
   return (
     <section className="py-14 max-w-2xl mx-auto px-4 space-y-6">

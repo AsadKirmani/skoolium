@@ -1,13 +1,17 @@
 import { notFound } from "next/navigation";
-import { db } from "@/prisma/db";
 import { jsonError } from "@/lib/api-helpers";
 import { getSession, type UserRole } from "@/lib/auth";
+import { hasPermission, type Permission } from "@/lib/permissions";
+import {
+  resolveTenantBySchoolId,
+  TenantResolutionError,
+} from "@/lib/prisma/resolver";
 import {
   isModuleAllowedForType,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 import {
-  getSchoolByDomain,
+  getSchoolWithTenantDb,
   resolvePublicTenantFromRequest,
 } from "@/lib/tenant";
 import type { EnabledModules, SchoolType } from "@/types/school";
@@ -18,7 +22,10 @@ export type OptionalModuleKey =
 export type GuardModuleKey = SchoolModuleKey;
 
 interface AdminGuardOptions {
-  roles: UserRole[];
+  /** Preferred (PRD v1.1): action-level permission check */
+  permission?: Permission;
+  /** Legacy fallback during migration */
+  roles?: UserRole[];
   module?: GuardModuleKey;
 }
 
@@ -37,7 +44,11 @@ function isModuleActiveForSchool(
   );
 }
 
-export async function requireAdmin({ roles, module }: AdminGuardOptions) {
+export async function requireAdmin({
+  permission,
+  roles,
+  module,
+}: AdminGuardOptions) {
   // 1. Authentication
   const session = await getSession();
   if (!session) {
@@ -47,20 +58,26 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
     };
   }
 
-  // 2. Role Authorization
-  if (!roles.includes(session.role)) {
+  // 2. Authorization (Permission-first, legacy roles fallback)
+  if (permission && !hasPermission(session.role, permission)) {
+    return {
+      ok: false as const,
+      response: jsonError("Forbidden", 403),
+    };
+  }
+  if (roles && !roles.includes(session.role)) {
     return {
       ok: false as const,
       response: jsonError("Forbidden", 403),
     };
   }
 
-  // 3. Super Admin has platform-wide scope (no schoolId)
+  // 3. Super Admin has platform-wide scope (Control Plane only)
   if (session.role === "super_admin") {
-    return { ok: true as const, session, school: null };
+    return { ok: true as const, session, school: null, tenantDb: null };
   }
 
-  // 4. Tenant Scope & Live School Status Check
+  // 4. Tenant Scope & Isolated Tenant DB Resolution
   if (!session.schoolId) {
     return {
       ok: false as const,
@@ -68,30 +85,27 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
     };
   }
 
-  const dbSchool = await db.orm.public.Schools.select(
-    "id",
-    "isActive",
-    "schoolType",
-    "enabledModules",
-  )
-    .where({ id: session.schoolId })
-    .first();
-
-  if (!dbSchool || !dbSchool.isActive) {
-    return {
-      ok: false as const,
-      response: jsonError("Institution inactive or not found", 403),
-    };
+  let resolved;
+  try {
+    resolved = await resolveTenantBySchoolId(session.schoolId);
+  } catch (err) {
+    if (err instanceof TenantResolutionError) {
+      return {
+        ok: false as const,
+        response: jsonError(err.message, err.statusCode),
+      };
+    }
+    throw err;
   }
 
   const school = {
-    id: dbSchool.id,
-    isActive: dbSchool.isActive,
-    schoolType: dbSchool.schoolType as SchoolType,
-    enabledModules: (dbSchool.enabledModules ?? {}) as EnabledModules,
+    id: resolved.school.id,
+    isActive: resolved.school.isActive,
+    schoolType: resolved.school.schoolType as SchoolType,
+    enabledModules: (resolved.school.enabledModules ?? {}) as EnabledModules,
   };
 
-  // 5. Optional / Category-Locked Module Guard
+  // 5. Optional Module Guard
   if (
     module &&
     !isModuleActiveForSchool(school.schoolType, school.enabledModules, module)
@@ -105,18 +119,15 @@ export async function requireAdmin({ roles, module }: AdminGuardOptions) {
     };
   }
 
-  return { ok: true as const, session, school };
+  return { ok: true as const, session, school, tenantDb: resolved.tenantDb };
 }
 
-/**
- * Public API routes guard (resolves active tenant from trusted request host / referer path).
- */
 export async function requirePublicTenant(
   req: Request,
   options: PublicGuardOptions = {},
 ) {
-  const school = await resolvePublicTenantFromRequest(req);
-  if (!school) {
+  const resolved = await resolvePublicTenantFromRequest(req);
+  if (!resolved) {
     return {
       ok: false as const,
       response: jsonError("Institution not found or inactive", 404),
@@ -126,8 +137,8 @@ export async function requirePublicTenant(
   if (
     options.module &&
     !isModuleActiveForSchool(
-      school.schoolType,
-      school.enabledModules,
+      resolved.school.schoolType,
+      resolved.school.enabledModules,
       options.module,
     )
   ) {
@@ -137,31 +148,32 @@ export async function requirePublicTenant(
     };
   }
 
-  return { ok: true as const, school };
+  return {
+    ok: true as const,
+    school: resolved.school,
+    tenantDb: resolved.tenantDb,
+  };
 }
 
-/**
- * Public Server Component pages guard (triggers HTTP 404 when called outside <Suspense>).
- */
 export async function requirePublicPage(
   rawDomain: string,
   options: PublicGuardOptions = {},
 ) {
-  const school = await getSchoolByDomain(rawDomain);
-  if (!school) {
+  const resolved = await getSchoolWithTenantDb(rawDomain);
+  if (!resolved) {
     notFound();
   }
 
   if (
     options.module &&
     !isModuleActiveForSchool(
-      school.schoolType,
-      school.enabledModules,
+      resolved.school.schoolType,
+      resolved.school.enabledModules,
       options.module,
     )
   ) {
     notFound();
   }
 
-  return school;
+  return resolved;
 }

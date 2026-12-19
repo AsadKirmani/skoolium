@@ -1,6 +1,6 @@
-import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
+import { controlDb } from "@/lib/prisma/resolver";
 import { disclosureInfoSchema } from "@/lib/validators";
 
 type JsonPrimitive = string | number | boolean | null;
@@ -21,7 +21,7 @@ function stripUndefined(obj: Record<string, unknown>): JsonObject {
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
     module: "mandatoryDisclosure",
   });
   if (!auth.ok) return auth.response;
@@ -30,8 +30,8 @@ export async function GET() {
   if (!schoolId) return jsonError("School scope missing", 403);
 
   try {
-    const school = await db.orm.public.Schools.select("disclosureInfo")
-      .where({ id: schoolId })
+    const school = await controlDb.orm.public.Schools.select("disclosureInfo")
+    .where({ id: schoolId })
       .first();
 
     if (!school) {
@@ -47,7 +47,7 @@ export async function GET() {
 
 export async function PUT(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "mandatoryDisclosure",
   });
   if (!auth.ok) return auth.response;
@@ -64,7 +64,7 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const current = await db.orm.public.Schools.select("disclosureInfo")
+    const current = await controlDb.orm.public.Schools.select("disclosureInfo")
       .where({ id: schoolId })
       .first();
 
@@ -78,7 +78,7 @@ export async function PUT(req: Request) {
       ...stripUndefined(parsed.data),
     };
 
-    const updated = await db.orm.public.Schools.where({ id: schoolId }).update({
+    const updated = await controlDb.orm.public.Schools.where({ id: schoolId }).update({
       disclosureInfo: mergedInfo,
     });
 

@@ -1,8 +1,8 @@
-import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
 import { cleanupPublicAsset } from "@/lib/storage";
 import { validateInstitutionContentForType } from "@/lib/validators";
+import { controlDb } from "@/lib/prisma/resolver";
 
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
@@ -44,7 +44,7 @@ function buildScopedContent(
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
   });
   if (!auth.ok) return auth.response;
 
@@ -54,7 +54,7 @@ export async function GET() {
 
   const { schoolType } = auth.school;
 
-  const school = await db.orm.public.Schools.select("institutionContent")
+  const school = await controlDb.orm.public.Schools.select("institutionContent")
     .where({ id: auth.session.schoolId })
     .first();
 
@@ -72,7 +72,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   });
   if (!auth.ok) return auth.response;
 
@@ -91,7 +91,7 @@ export async function PATCH(req: Request) {
     return jsonError(validated.message, 400);
   }
 
-  const school = await db.orm.public.Schools.select("institutionContent")
+  const school = await controlDb.orm.public.Schools.select("institutionContent")
     .where({ id: schoolId })
     .first();
 
@@ -122,7 +122,7 @@ export async function PATCH(req: Request) {
     ...(nextAbout ? { about: nextAbout } : {}),
   };
 
-  await db.orm.public.Schools.where({ id: schoolId }).update({
+  await controlDb.orm.public.Schools.where({ id: schoolId }).update({
     institutionContent: nextInstitutionContent,
   });
 

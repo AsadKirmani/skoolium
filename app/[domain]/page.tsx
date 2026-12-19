@@ -15,7 +15,7 @@ interface PageProps {
 
 export default async function SchoolHomePage({ params }: PageProps) {
   const { domain } = await params;
-  const [school, headersList] = await Promise.all([
+  const [{ school }, headersList] = await Promise.all([
     requireTenantPage(domain),
     headers(),
   ]);

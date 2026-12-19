@@ -9,7 +9,7 @@ interface PageProps {
 
 export default async function TcVerificationPage({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requirePublicPage(domain, {
+  const { school } = await requirePublicPage(domain, {
     module: "tcVerification",
   });
 

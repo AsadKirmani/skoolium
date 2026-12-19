@@ -1,0 +1,288 @@
+// use prisma-8
+
+namespace public {
+  // 1. Academic & Branch Structure
+  model Branches {
+    id        Uuid                                       @id(map: "branches_pkey") @default(sql`gen_random_uuid()`)
+    name      String
+    code      String
+    address   String?
+    phone     String?
+    isDefault Boolean                                    @default(false) @map("is_default")
+    isActive  Boolean                                    @default(true) @map("is_active")
+    createdAt DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    classes   Classes[]
+    students  Students[]
+
+    @@index([code], map: "branches_code_idx", unique: true)
+    @@map("branches")
+  }
+
+  model AcademicYears {
+    id            Uuid                                       @id(map: "academic_years_pkey") @default(sql`gen_random_uuid()`)
+    name          String                                     // e.g. "2026-27"
+    startDate     DateTime(storage: timestamp, precision: 6) @map("start_date")
+    endDate       DateTime(storage: timestamp, precision: 6) @map("end_date")
+    isCurrent     Boolean                                    @default(false) @map("is_current")
+    enrollments   StudentEnrollments[]
+    feeStructures FeeStructures[]
+    feeDues       StudentFeeDues[]
+
+    @@index([name], map: "academic_years_name_idx", unique: true)
+    @@map("academic_years")
+  }
+
+  model Classes {
+    id            Uuid                 @id(map: "classes_pkey") @default(sql`gen_random_uuid()`)
+    branchId      Uuid                 @map("branch_id")
+    name          String               // e.g. "Class 1", "Nursery"
+    displayOrder  Int                  @default(0) @map("display_order")
+    branch        Branches             @relation(fields: [branchId], references: [id], onDelete: Cascade, map: "classes_branch_id_fk")
+    sections      Sections[]
+    enrollments   StudentEnrollments[]
+    feeStructures FeeStructures[]
+
+    @@index([branchId, name], map: "classes_branch_name_idx", unique: true)
+    @@map("classes")
+  }
+
+  model Sections {
+    id          Uuid                 @id(map: "sections_pkey") @default(sql`gen_random_uuid()`)
+    classId     Uuid                 @map("class_id")
+    name        String               // e.g. "A", "B"
+    capacity    Int?
+    class       Classes              @relation(fields: [classId], references: [id], onDelete: Cascade, map: "sections_class_id_fk")
+    enrollments StudentEnrollments[]
+    attendance  DailyAttendance[]
+
+    @@index([classId, name], map: "sections_class_name_idx", unique: true)
+    @@map("sections")
+  }
+
+  // 2. Student Core (SIS) & Guardians
+  model Guardians {
+    id         Uuid       @id(map: "guardians_pkey") @default(sql`gen_random_uuid()`)
+    userId     Uuid?      @map("user_id") // Parent portal login ke liye Control Plane Users.id
+    fullName   String     @map("full_name")
+    relation   String     @default("Father") // Father, Mother, Guardian
+    phone      String
+    altPhone   String?    @map("alt_phone")
+    email      String?
+    occupation String?
+    address    String?
+    students   Students[]
+
+    @@index([phone], map: "guardians_phone_idx")
+    @@map("guardians")
+  }
+
+  model Students {
+    id              Uuid                                        @id(map: "students_pkey") @default(sql`gen_random_uuid()`)
+    branchId        Uuid                                        @map("branch_id")
+    guardianId      Uuid                                        @map("guardian_id")
+    enquiryId       Uuid?                                       @map("enquiry_id") // CRM Enquiry se 1-to-1 link
+    admissionNumber String                                      @map("admission_number")
+    firstName       String                                      @map("first_name")
+    lastName        String?                                     @map("last_name")
+    dateOfBirth     DateTime(storage: timestamp, precision: 6)? @map("date_of_birth")
+    gender          pg.enum(Gender)                             @default("other")
+    bloodGroup      String?                                     @map("blood_group")
+    photoUrl        String?                                     @map("photo_url")
+    admissionDate   DateTime(storage: timestamp, precision: 6)  @default(now()) @map("admission_date")
+    status          pg.enum(StudentStatus)                      @default("active")
+    metadata        Json(storage: jsonb)?                       @default(json`{}`)
+    createdAt       DateTime(storage: timestamp, precision: 6)  @default(now()) @map("created_at")
+    updatedAt       DateTime(storage: timestamp, precision: 6)  @default(now()) @map("updated_at")
+    branch          Branches                                    @relation(fields: [branchId], references: [id], onDelete: Restrict, map: "students_branch_id_fk")
+    guardian        Guardians                                   @relation(fields: [guardianId], references: [id], onDelete: Restrict, map: "students_guardian_id_fk")
+    enquiry         AdmissionEnquiries?                         @relation(fields: [enquiryId], references: [id], onDelete: SetNull, map: "students_enquiry_id_fk")
+    enrollments     StudentEnrollments[]
+    feeDues         StudentFeeDues[]
+    feeReceipts     FeeReceipts[]
+    attendance      DailyAttendance[]
+    tcRecords       TcRecords[]
+
+    @@index([admissionNumber], map: "students_admission_no_idx", unique: true)
+    @@index([enquiryId], map: "students_enquiry_id_idx", unique: true)
+    @@index([branchId, status], map: "students_branch_status_idx")
+    @@map("students")
+  }
+
+  // Har saal promotion track karne ke liye alag enrollment table
+  model StudentEnrollments {
+    id             Uuid          @id(map: "student_enrollments_pkey") @default(sql`gen_random_uuid()`)
+    studentId      Uuid          @map("student_id")
+    academicYearId Uuid          @map("academic_year_id")
+    classId        Uuid          @map("class_id")
+    sectionId      Uuid?         @map("section_id")
+    rollNumber     String?       @map("roll_number")
+    student        Students      @relation(fields: [studentId], references: [id], onDelete: Cascade, map: "enrollments_student_id_fk")
+    academicYear   AcademicYears @relation(fields: [academicYearId], references: [id], onDelete: Restrict, map: "enrollments_year_id_fk")
+    class          Classes       @relation(fields: [classId], references: [id], onDelete: Restrict, map: "enrollments_class_id_fk")
+    section        Sections?     @relation(fields: [sectionId], references: [id], onDelete: SetNull, map: "enrollments_section_id_fk")
+
+    @@index([studentId, academicYearId], map: "enrollments_student_year_idx", unique: true)
+    @@index([academicYearId, classId, sectionId], map: "enrollments_class_lookup_idx")
+    @@map("student_enrollments")
+  }
+
+  // 3. Fee Engine (All amounts in paise: ₹1,000.00 = 100000)
+  model FeeHeads {
+    id            Uuid            @id(map: "fee_heads_pkey") @default(sql`gen_random_uuid()`)
+    name          String          // e.g. "Tuition Fee", "Transport Fee", "Exam Fee"
+    isOptional    Boolean         @default(false) @map("is_optional")
+    isGstEnabled  Boolean         @default(false) @map("is_gst_enabled")
+    gstRateBps    Int             @default(0) @map("gst_rate_bps") // 18% = 1800 basis points
+    feeStructures FeeStructures[]
+    feeDues       StudentFeeDues[]
+
+    @@index([name], map: "fee_heads_name_idx", unique: true)
+    @@map("fee_heads")
+  }
+
+  model FeeStructures {
+    id             Uuid               @id(map: "fee_structures_pkey") @default(sql`gen_random_uuid()`)
+    academicYearId Uuid               @map("academic_year_id")
+    classId        Uuid               @map("class_id")
+    feeHeadId      Uuid               @map("fee_head_id")
+    amountPaise    Int                @map("amount_paise")
+    frequency      pg.enum(FeeFrequency) @default("monthly")
+    dueDayOfMonth  Int                @default(10) @map("due_day_of_month")
+    academicYear   AcademicYears      @relation(fields: [academicYearId], references: [id], onDelete: Cascade, map: "fee_struct_year_id_fk")
+    class          Classes            @relation(fields: [classId], references: [id], onDelete: Cascade, map: "fee_struct_class_id_fk")
+    feeHead        FeeHeads           @relation(fields: [feeHeadId], references: [id], onDelete: Restrict, map: "fee_struct_head_id_fk")
+
+    @@index([academicYearId, classId, feeHeadId], map: "fee_struct_unique_idx", unique: true)
+    @@map("fee_structures")
+  }
+
+  model StudentFeeDues {
+    id              Uuid                                       @id(map: "student_fee_dues_pkey") @default(sql`gen_random_uuid()`)
+    studentId       Uuid                                       @map("student_id")
+    academicYearId  Uuid                                       @map("academic_year_id")
+    feeHeadId       Uuid                                       @map("fee_head_id")
+    periodLabel     String                                     @map("period_label") // e.g. "Apr-2026", "Q1-2026"
+    dueDate         DateTime(storage: timestamp, precision: 6) @map("due_date")
+    baseAmountPaise Int                                        @map("base_amount_paise")
+    discountPaise   Int                                        @default(0) @map("discount_paise")
+    lateFeePaise    Int                                        @default(0) @map("late_fee_paise")
+    paidPaise       Int                                        @default(0) @map("paid_paise")
+    status          pg.enum(FeeDueStatus)                      @default("pending")
+    student         Students                                   @relation(fields: [studentId], references: [id], onDelete: Cascade, map: "fee_dues_student_id_fk")
+    academicYear    AcademicYears                              @relation(fields: [academicYearId], references: [id], onDelete: Restrict, map: "fee_dues_year_id_fk")
+    feeHead         FeeHeads                                   @relation(fields: [feeHeadId], references: [id], onDelete: Restrict, map: "fee_dues_head_id_fk")
+    receiptItems    FeeReceiptItems[]
+
+    @@index([studentId, academicYearId, status], map: "fee_dues_student_status_idx")
+    @@index([studentId, feeHeadId, periodLabel], map: "fee_dues_unique_period_idx", unique: true)
+    @@map("student_fee_dues")
+  }
+
+  model FeeReceipts {
+    id                Uuid                                        @id(map: "fee_receipts_pkey") @default(sql`gen_random_uuid()`)
+    studentId         Uuid                                        @map("student_id")
+    collectedByUserId Uuid?                                       @map("collected_by_user_id") // Control Plane Users.id
+    receiptNumber     String                                      @map("receipt_number") // Server sequential invoice no
+    offlineReceiptNo  String?                                     @map("offline_receipt_no") // OFF-DEV1-0012
+    idempotencyKey    String                                      @map("idempotency_key") // Offline queue duplicate guard
+    totalPaidPaise    Int                                         @map("total_paid_paise")
+    paymentMode       pg.enum(PaymentMode)                        @default("cash") @map("payment_mode")
+    paymentReference  String?                                     @map("payment_reference") // UTR / Cheque No / Gateway Order ID
+    collectedAt       DateTime(storage: timestamp, precision: 6)  @default(now()) @map("collected_at")
+    isVoided          Boolean                                     @default(false) @map("is_voided")
+    voidReason        String?                                     @map("void_reason")
+    voidedByUserId    Uuid?                                       @map("voided_by_user_id")
+    voidedAt          DateTime(storage: timestamp, precision: 6)? @map("voided_at")
+    student           Students                                    @relation(fields: [studentId], references: [id], onDelete: Restrict, map: "fee_receipts_student_id_fk")
+    items             FeeReceiptItems[]
+
+    @@index([receiptNumber], map: "fee_receipts_number_idx", unique: true)
+    @@index([idempotencyKey], map: "fee_receipts_idempotency_idx", unique: true)
+    @@index([studentId, collectedAt], map: "fee_receipts_student_date_idx")
+    @@map("fee_receipts")
+  }
+
+  model FeeReceiptItems {
+    id          Uuid           @id(map: "fee_receipt_items_pkey") @default(sql`gen_random_uuid()`)
+    receiptId   Uuid           @map("receipt_id")
+    feeDueId    Uuid           @map("fee_due_id")
+    amountPaise Int            @map("amount_paise")
+    receipt     FeeReceipts    @relation(fields: [receiptId], references: [id], onDelete: Cascade, map: "receipt_items_receipt_id_fk")
+    feeDue      StudentFeeDues @relation(fields: [feeDueId], references: [id], onDelete: Restrict, map: "receipt_items_due_id_fk")
+
+    @@index([receiptId], map: "receipt_items_receipt_idx")
+    @@map("fee_receipt_items")
+  }
+
+  // 4. Offline-Capable Daily Attendance
+  model DailyAttendance {
+    id             Uuid                                       @id(map: "daily_attendance_pkey") @default(sql`gen_random_uuid()`)
+    studentId      Uuid                                       @map("student_id")
+    sectionId      Uuid                                       @map("section_id")
+    attendanceDate String                                     @map("attendance_date") // YYYY-MM-DD (timezone bugs avoid karne ke liye)
+    status         pg.enum(AttendanceStatus)                  @default("present")
+    remark         String?
+    markedByUserId Uuid?                                      @map("marked_by_user_id")
+    idempotencyKey String?                                    @map("idempotency_key")
+    markedAt       DateTime(storage: timestamp, precision: 6) @default(now()) @map("marked_at")
+    student        Students                                   @relation(fields: [studentId], references: [id], onDelete: Cascade, map: "attendance_student_id_fk")
+    section        Sections                                   @relation(fields: [sectionId], references: [id], onDelete: Cascade, map: "attendance_section_id_fk")
+
+    @@index([studentId, attendanceDate], map: "attendance_student_date_idx", unique: true)
+    @@index([sectionId, attendanceDate], map: "attendance_section_date_idx")
+    @@index([idempotencyKey], map: "attendance_idempotency_idx", unique: true)
+    @@map("daily_attendance")
+  }
+
+  extension pg_stat_statements {}
+  extension prisma_postgres {}
+
+  native_enum Gender {
+    male = "male"
+    female = "female"
+    other = "other"
+    @@map("gender")
+  }
+
+  native_enum StudentStatus {
+    active = "active"
+    inactive = "inactive"
+    transferred = "transferred"
+    passed_out = "passed_out"
+    @@map("student_status")
+  }
+
+  native_enum FeeFrequency {
+    one_time = "one_time"
+    monthly = "monthly"
+    quarterly = "quarterly"
+    annual = "annual"
+    @@map("fee_frequency")
+  }
+
+  native_enum FeeDueStatus {
+    pending = "pending"
+    partial = "partial"
+    paid = "paid"
+    waived = "waived"
+    @@map("fee_due_status")
+  }
+
+  native_enum PaymentMode {
+    cash = "cash"
+    cheque = "cheque"
+    upi = "upi"
+    online_gateway = "online_gateway"
+    bank_transfer = "bank_transfer"
+    @@map("payment_mode")
+  }
+
+  native_enum AttendanceStatus {
+    present = "present"
+    absent = "absent"
+    late = "late"
+    half_day = "half_day"
+    leave = "leave"
+    @@map("attendance_status")
+  }
+}

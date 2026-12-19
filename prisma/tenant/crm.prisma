@@ -1,0 +1,76 @@
+// use prisma-8
+
+namespace public {
+  model CrmStages {
+    id        Uuid                 @id(map: "crm_stages_pkey") @default(sql`gen_random_uuid()`)
+    name      String
+    position  Int
+    isFinal   Boolean              @default(false) @map("is_final")
+    enquiries AdmissionEnquiries[]
+
+    @@index([name], map: "crm_stages_name_idx", unique: true)
+    @@index([position], map: "crm_stages_position_idx", unique: true)
+    @@map("crm_stages")
+  }
+
+  model AdmissionEnquiries {
+    id               Uuid                                        @id(map: "admission_enquiries_pkey") @default(sql`gen_random_uuid()`)
+    stageId          Uuid?                                       @map("stage_id")
+    assignedToUserId Uuid?                                       @map("assigned_to_user_id") // Control Plane Users.id
+    studentName      String                                      @map("student_name")
+    parentName       String                                      @map("parent_name")
+    phone            String
+    classApplyingFor String                                      @map("class_applying_for")
+    source           pg.enum(LeadSource)                         @default("website")
+    nextFollowUpAt   DateTime(storage: timestamp, precision: 6)? @map("next_follow_up_at")
+    notes            String?
+    metadata         Json(storage: jsonb)?                       @default(json`{}`)
+    idempotencyKey   String?                                     @map("idempotency_key")
+    convertedAt      DateTime(storage: timestamp, precision: 6)? @map("converted_at")
+    createdAt        DateTime(storage: timestamp, precision: 6)  @default(now()) @map("created_at")
+    updatedAt        DateTime(storage: timestamp, precision: 6)  @default(now()) @map("updated_at")
+    stage            CrmStages?                                  @relation(fields: [stageId], references: [id], onDelete: SetNull, map: "admission_enquiries_stage_id_fk")
+    logs             EnquiryLogs[]
+    convertedStudent Students?
+
+    @@index([nextFollowUpAt], map: "enquiries_followup_idx")
+    @@index([stageId], map: "enquiries_stage_idx")
+    @@index([idempotencyKey], map: "enquiries_idempotency_idx", unique: true)
+    @@index([createdAt, id], map: "enquiries_created_id_idx")
+    @@map("admission_enquiries")
+  }
+
+  model EnquiryLogs {
+    id             Uuid                                        @id(map: "enquiry_logs_pkey") @default(sql`gen_random_uuid()`)
+    enquiryId      Uuid                                        @map("enquiry_id")
+    userId         Uuid?                                       @map("user_id") // Control Plane Users.id
+    action         pg.enum(EnquiryLogAction)                   @default("note")
+    remark         String
+    nextFollowUpAt DateTime(storage: timestamp, precision: 6)? @map("next_follow_up_at")
+    createdAt      DateTime(storage: timestamp, precision: 6)  @default(now()) @map("created_at")
+    enquiry        AdmissionEnquiries                          @relation(fields: [enquiryId], references: [id], onDelete: Cascade, map: "enquiry_logs_enquiry_id_fk")
+
+    @@index([enquiryId, createdAt], map: "enquiry_logs_enquiry_created_idx")
+    @@map("enquiry_logs")
+  }
+
+  native_enum LeadSource {
+    website = "website"
+    whatsapp = "whatsapp"
+    walk_in = "walk_in"
+    call = "call"
+    referral = "referral"
+    @@map("lead_source")
+  }
+
+  native_enum EnquiryLogAction {
+    created = "created"
+    note = "note"
+    call = "call"
+    whatsapp = "whatsapp"
+    visit = "visit"
+    follow_up = "follow_up"
+    stage_change = "stage_change"
+    @@map("enquiry_log_action")
+  }
+}

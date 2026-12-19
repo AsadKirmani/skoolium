@@ -1,7 +1,5 @@
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { FiExternalLink, FiFileText } from "react-icons/fi";
-import { db } from "@/prisma/db";
 import { safeAssetUrlSchema } from "@/lib/api-helpers";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { getSchoolByDomain } from "@/lib/tenant";
@@ -61,7 +59,7 @@ function InfoTable({
 
 export default async function DisclosurePage({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requirePublicPage(domain, {
+  const { school, tenantDb } = await requirePublicPage(domain, {
     module: "mandatoryDisclosure",
   });
 
@@ -78,14 +76,13 @@ export default async function DisclosurePage({ params }: PageProps) {
     notFound();
   }
 
-  const docs = await db.orm.public.DisclosureDocs.select(
+  const docs = await tenantDb.orm.public.DisclosureDocs.select(
     "id",
     "code",
     "title",
     "fileUrl",
     "fileSizeLabel",
   )
-    .where({ schoolId: school.id })
     .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
     .all();
 

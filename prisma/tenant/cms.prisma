@@ -1,0 +1,113 @@
+// use prisma-8
+
+namespace public {
+  model Programs {
+    id            Uuid                                       @id(map: "programs_pkey") @default(sql`gen_random_uuid()`)
+    category      String                                     @default("General")
+    title         String
+    eligibility   String?
+    durationOrAge String?                                    @map("duration_or_age")
+    feeSummary    String?                                    @map("fee_summary")
+    intake        String?
+    description   String?
+    syllabusUrl   String?                                    @map("syllabus_url")
+    displayOrder  Int                                        @default(0) @map("display_order")
+    isPublished   Boolean                                    @default(false) @map("is_published")
+    createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+
+    @@index([isPublished], map: "programs_published_idx")
+    @@index([category], map: "programs_cat_idx")
+    @@map("programs")
+  }
+
+  model Faculty {
+    id            Uuid                                       @id(map: "faculty_pkey") @default(sql`gen_random_uuid()`)
+    name          String
+    designation   String
+    department    String?
+    qualification String?
+    experience    String?
+    photoUrl      String?                                    @map("photo_url")
+    bio           String?
+    displayOrder  Int                                        @default(0) @map("display_order")
+    isPublished   Boolean                                    @default(false) @map("is_published")
+    createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+
+    @@index([isPublished], map: "faculty_published_idx")
+    @@map("faculty")
+  }
+
+  model Achievements {
+    id           Uuid                                       @id(map: "achievements_pkey") @default(sql`gen_random_uuid()`)
+    groupLabel   String                                     @map("group_label")
+    session      String
+    studentName  String                                     @map("student_name")
+    scoreOrTitle String                                     @map("score_or_title")
+    rankBadge    String?                                    @map("rank_badge")
+    imageUrl     String?                                    @map("image_url")
+    displayOrder Int                                        @default(0) @map("display_order")
+    isPublished  Boolean                                    @default(false) @map("is_published")
+    createdAt    DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+
+    @@index([isPublished], map: "achievements_published_idx")
+    @@index([groupLabel], map: "achievements_group_idx")
+    @@map("achievements")
+  }
+
+  model DisclosureDocs {
+    id            Uuid    @id(map: "disclosure_docs_pkey") @default(sql`gen_random_uuid()`)
+    code          String
+    title         String
+    fileUrl       String  @map("file_url")
+    fileSizeLabel String? @map("file_size_label")
+    displayOrder  Int     @default(0) @map("display_order")
+
+    @@map("disclosure_docs")
+  }
+
+  model GalleryItems {
+    id          Uuid                                       @id(map: "gallery_items_pkey") @default(sql`gen_random_uuid()`)
+    title       String
+    category    String                                     @default("Events")
+    eventDate   String?                                    @map("event_date")
+    imageUrl    String                                     @map("image_url")
+    isPublished Boolean                                    @default(false) @map("is_published")
+    createdAt   DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+
+    @@index([isPublished], map: "gallery_published_idx")
+    @@index([category], map: "gallery_cat_idx")
+    @@map("gallery_items")
+  }
+
+  model Notices {
+    id            Uuid                                       @id(map: "notices_pkey") @default(sql`gen_random_uuid()`)
+    title         String
+    category      String                                     @default("General")
+    noticeDate    String                                     @map("notice_date")
+    attachmentUrl String?                                    @map("attachment_url")
+    isPublished   Boolean                                    @default(false) @map("is_published")
+    createdAt     DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+
+    @@index([isPublished], map: "notices_pub_idx")
+    @@map("notices")
+  }
+
+  model TcRecords {
+    id               Uuid                                       @id(map: "tc_records_pkey") @default(sql`gen_random_uuid()`)
+    studentId        Uuid?                                      @map("student_id") // ERP Student se direct link
+    tcNumber         String                                     @map("tc_number")
+    admissionNo      String                                     @map("admission_no")
+    studentName      String                                     @map("student_name")
+    fatherName       String                                     @map("father_name")
+    classLastStudied String                                     @map("class_last_studied")
+    issueDate        String                                     @map("issue_date")
+    fileUrl          String?                                    @map("file_url")
+    isVerified       Boolean                                    @default(true) @map("is_verified")
+    createdAt        DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    student          Students?                                  @relation(fields: [studentId], references: [id], onDelete: SetNull, map: "tc_records_student_id_fk")
+
+    @@index([tcNumber], map: "tc_number_idx", unique: true)
+    @@index([createdAt, id], map: "tc_records_created_id_idx")
+    @@map("tc_records")
+  }
+}

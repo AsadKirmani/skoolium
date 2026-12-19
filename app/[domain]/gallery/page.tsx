@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { db } from "@/prisma/db";
 import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
@@ -8,10 +7,9 @@ interface PageProps {
 
 async function PublicGalleryContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain);
+  const { school, tenantDb } = await requireTenantPage(domain);
 
-  const items = await db.orm.public.GalleryItems.where({
-    schoolId: school.id,
+  const items = await tenantDb.orm.public.GalleryItems.where({
     isPublished: true,
   })
     .orderBy((g) => g.createdAt.desc())

@@ -1,0 +1,78 @@
+// use prisma-8
+
+namespace public {
+  model Schools {
+    id                 Uuid                                       @id(map: "schools_pkey") @default(sql`gen_random_uuid()`)
+    name               String
+    slug               String
+    customDomain       String?                                    @map("custom_domain")
+    tenantKey          String                                     @map("tenant_key") // e.g. "school_dps_lucknow" (schema ya DB identifier)
+    dbConnectionRef    String?                                    @map("db_connection_ref") // encrypted ref / secret key for tenant DB
+    provisioningStatus pg.enum(ProvisioningStatus)                @default("pending") @map("provisioning_status")
+    schoolType         pg.enum(SchoolType)                        @default("k12") @map("school_type")
+    logoUrl            String?                                    @map("logo_url")
+    phone              String?
+    email              String?
+    whatsapp           String?
+    address            String?
+    announcementText   String?                                    @map("announcement_text")
+    timings            Json(storage: jsonb)?                      @default(json`{}`)
+    themeConfig        Json(storage: jsonb)                       @map("theme_config")
+    enabledModules     Json(storage: jsonb)                       @map("enabled_modules")
+    disclosureInfo     Json(storage: jsonb)?                      @default(json`{}`) @map("disclosure_info")
+    institutionContent Json(storage: jsonb)?                      @default(json`{}`) @map("institution_content")
+    isActive           Boolean                                    @default(true) @map("is_active")
+    createdAt          DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    users              Users[]
+
+    @@index([customDomain], map: "schools_domain_idx", unique: true)
+    @@index([slug], map: "schools_slug_idx", unique: true)
+    @@index([tenantKey], map: "schools_tenant_key_idx", unique: true)
+    @@map("schools")
+  }
+
+  model Users {
+    id           Uuid                                       @id(map: "users_pkey") @default(sql`gen_random_uuid()`)
+    schoolId     Uuid?                                      @map("school_id") // null sirf super_admin ke liye
+    name         String
+    email        String
+    phone        String?
+    passwordHash String                                     @map("password_hash")
+    role         pg.enum(UserRole)                          @default("cms_manager")
+    isActive     Boolean                                    @default(true) @map("is_active")
+    createdAt    DateTime(storage: timestamp, precision: 6) @default(now()) @map("created_at")
+    school       Schools?                                   @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "users_school_id_schools_id_fk")
+
+    @@index([email], map: "users_email_idx", unique: true)
+    @@index([schoolId], map: "users_school_idx")
+    @@map("users")
+  }
+
+  extension pg_stat_statements {}
+  extension prisma_postgres {}
+
+  native_enum ProvisioningStatus {
+    pending = "pending"
+    active = "active"
+    suspended = "suspended"
+    @@map("provisioning_status")
+  }
+
+  native_enum SchoolType {
+    preschool = "preschool"
+    k12 = "k12"
+    college = "college"
+    @@map("school_type")
+  }
+
+  native_enum UserRole {
+    super_admin = "super_admin"
+    school_admin = "school_admin"
+    cms_manager = "cms_manager"
+    crm_manager = "crm_manager"
+    accountant = "accountant"
+    teacher = "teacher"
+    parent = "parent"
+    @@map("user_role")
+  }
+}

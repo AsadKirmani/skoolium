@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { db } from "@/prisma/db";
+import { controlDb, evictTenantDb, getTenantDb } from "@/lib/prisma/resolver";
+import { encryptDbUrl } from "@/lib/prisma/crypto";
+import { hasPermission } from "@/lib/permissions";
 import type { SchoolType, TenantThemeConfig } from "@/lib/theme-tokens";
 import {
   getDefaultEnabledModules,
@@ -16,6 +18,8 @@ import {
   verifyDomainOnVercel,
   type VercelDomainStatus,
 } from "@/lib/vercel-domains";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
 
 const ROOT_HOST = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000")
   .toLowerCase()
@@ -63,6 +67,22 @@ const customDomainSchema = z.preprocess(
     .optional(),
 );
 
+const optionalPostgresUrlSchema = z.preprocess(
+  (val) => {
+    if (val === undefined || val === null) return undefined;
+    if (typeof val !== "string") return val;
+    const trimmed = val.trim();
+    return trimmed === "" ? undefined : trimmed;
+  },
+  z
+    .string()
+    .refine(
+      (url) => /^postgres(ql)?:\/\/.+/i.test(url),
+      "Tenant database URL must start with postgres:// or postgresql://",
+    )
+    .optional(),
+);
+
 const createSchoolSchema = z
   .object({
     name: z.string().trim().min(2, "School name is required").max(150),
@@ -76,6 +96,7 @@ const createSchoolSchema = z
       )
       .refine((s) => !RESERVED_SLUGS.has(s), "This subdomain slug is reserved"),
     customDomain: customDomainSchema.default(null),
+    tenantDatabaseUrl: optionalPostgresUrlSchema,
     adminName: z
       .string()
       .trim()
@@ -102,6 +123,8 @@ const updateSchoolAdminSchema = z
   .object({
     id: z.string().uuid("Invalid school ID"),
     isActive: z.boolean().optional(),
+    provisioningStatus: z.enum(["pending", "active", "suspended"]).optional(),
+    tenantDatabaseUrl: optionalPostgresUrlSchema,
     schoolType: z.enum(["preschool", "k12", "college"]).optional(),
     customDomain: customDomainSchema,
     verifyDomain: z.boolean().optional(),
@@ -110,12 +133,14 @@ const updateSchoolAdminSchema = z
   .refine(
     (data) =>
       data.isActive !== undefined ||
+      data.provisioningStatus !== undefined ||
+      data.tenantDatabaseUrl !== undefined ||
       data.schoolType !== undefined ||
       data.customDomain !== undefined ||
       data.verifyDomain === true,
     {
       message:
-        "Provide at least isActive, schoolType, customDomain, or verifyDomain",
+        "Provide at least isActive, provisioningStatus, tenantDatabaseUrl, schoolType, customDomain, or verifyDomain",
     },
   );
 
@@ -126,7 +151,7 @@ const DEFAULT_STAGES = [
   { name: "Interaction / Test", position: 4, isFinal: false },
   { name: "Admitted", position: 5, isFinal: true },
   { name: "Lost", position: 6, isFinal: true },
-];
+] as const;
 
 function buildInitialTheme(schoolType: SchoolType): TenantThemeConfig {
   if (schoolType === "preschool") {
@@ -175,16 +200,18 @@ function buildInitialTheme(schoolType: SchoolType): TenantThemeConfig {
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["super_admin"],
+    permission: "platform.schools.provision",
   });
   if (!auth.ok) return auth.response;
 
-  const allSchools = await db.orm.public.Schools.select(
+  const allSchools = await controlDb.orm.public.Schools.select(
     "id",
     "name",
     "slug",
+    "tenantKey",
     "customDomain",
     "schoolType",
+    "provisioningStatus",
     "isActive",
     "phone",
     "email",
@@ -193,12 +220,15 @@ export async function GET() {
     .orderBy((s) => s.createdAt.desc())
     .all();
 
-  return NextResponse.json({ schools: allSchools });
+  return NextResponse.json(
+    { schools: allSchools },
+    { headers: NO_STORE_HEADERS },
+  );
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["super_admin"],
+    permission: "platform.schools.provision",
   });
   if (!auth.ok) return auth.response;
 
@@ -210,22 +240,37 @@ export async function POST(req: Request) {
       {
         error: parsed.error.issues[0]?.message || "Invalid onboarding payload",
       },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  const { name, slug, customDomain, adminEmail, adminPassword, schoolType } =
-    parsed.data;
+  const {
+    name,
+    slug,
+    customDomain,
+    tenantDatabaseUrl,
+    adminEmail,
+    adminPassword,
+    schoolType,
+  } = parsed.data;
   const adminName = parsed.data.adminName || `${name} Admin`;
+  const tenantKey = `school_${slug.replace(/[^a-z0-9_]/g, "_")}`;
 
   try {
     const passwordHash = await bcrypt.hash(adminPassword, 12);
     const themeConfig = buildInitialTheme(schoolType);
+    const encryptedDbRef = tenantDatabaseUrl
+      ? encryptDbUrl(tenantDatabaseUrl)
+      : null;
 
-    const createdSchool = await db.transaction(async (tx) => {
+    // 1. Create Control Plane records atomically (status starts as "pending")
+    let createdSchool = await controlDb.transaction(async (tx) => {
       const school = await tx.orm.public.Schools.create({
         name,
         slug,
+        tenantKey,
+        dbConnectionRef: encryptedDbRef,
+        provisioningStatus: "pending",
         customDomain,
         schoolType,
         announcementText: `Admissions Open for Session 2027–28 at ${name}`,
@@ -241,15 +286,39 @@ export async function POST(req: Request) {
         role: "school_admin",
       });
 
-      await tx.orm.public.CrmStages.createAll(
-        DEFAULT_STAGES.map((stage) => ({
-          ...stage,
-          schoolId: school.id,
-        })),
-      );
-
       return school;
     });
+
+    // 2. If a pre-initialized tenant DB URL was supplied, seed CRM stages & activate
+    let provisioningWarning: string | null = null;
+    if (encryptedDbRef) {
+      try {
+        const tenantDb = getTenantDb(tenantKey, encryptedDbRef);
+        await tenantDb.orm.public.CrmStages.createAll([...DEFAULT_STAGES], {
+          onConflict: "skip",
+        });
+
+        const activated = await controlDb.orm.public.Schools.where({
+          id: createdSchool.id,
+        }).update({
+          provisioningStatus: "active",
+        });
+        if (activated) {
+          createdSchool = activated;
+        }
+      } catch (seedErr) {
+        console.error(
+          `[onboard] Tenant DB seed skipped for ${tenantKey} (likely uninitialized):`,
+          seedErr,
+        );
+        evictTenantDb(tenantKey);
+        provisioningWarning =
+          "School created in pending state. Run tenant DB init/provisioning script to initialize schema and activate.";
+      }
+    } else {
+      provisioningWarning =
+        "School created in pending state without a tenant database URL. Run provisioning to activate.";
+    }
 
     let domainSync:
       | { synced: true; status: VercelDomainStatus }
@@ -287,34 +356,37 @@ export async function POST(req: Request) {
           id: createdSchool.id,
           name: createdSchool.name,
           slug: createdSchool.slug,
+          tenantKey: createdSchool.tenantKey,
           customDomain: createdSchool.customDomain,
           schoolType: createdSchool.schoolType,
+          provisioningStatus: createdSchool.provisioningStatus,
           isActive: createdSchool.isActive,
           createdAt: createdSchool.createdAt,
         },
         domainSync,
+        ...(provisioningWarning ? { provisioningWarning } : {}),
       },
-      { status: 201 },
+      { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch (err: unknown) {
     const pgError = err as { code?: string; cause?: { code?: string } };
     if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
       return NextResponse.json(
         { error: "Slug, custom domain, or admin email already exists" },
-        { status: 409 },
+        { status: 409, headers: NO_STORE_HEADERS },
       );
     }
     console.error("Onboarding error:", err);
     return NextResponse.json(
       { error: "Failed to onboard school" },
-      { status: 500 },
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 }
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["super_admin"],
+    permission: "platform.schools.provision",
   });
   if (!auth.ok) return auth.response;
 
@@ -324,18 +396,38 @@ export async function PATCH(req: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Invalid payload" },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  const { id, isActive, schoolType, customDomain, verifyDomain } = parsed.data;
+  const {
+    id,
+    isActive,
+    provisioningStatus,
+    tenantDatabaseUrl,
+    schoolType,
+    customDomain,
+    verifyDomain,
+  } = parsed.data;
 
-  const existing = await db.orm.public.Schools.select(
+  if (
+    schoolType !== undefined &&
+    !hasPermission(auth.session.role, "platform.schools.change_type")
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden" },
+      { status: 403, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const existing = await controlDb.orm.public.Schools.select(
     "id",
     "name",
     "slug",
+    "tenantKey",
     "customDomain",
     "schoolType",
+    "provisioningStatus",
     "isActive",
     "enabledModules",
     "themeConfig",
@@ -345,11 +437,16 @@ export async function PATCH(req: Request) {
     .first();
 
   if (!existing) {
-    return NextResponse.json({ error: "School not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "School not found" },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
   }
 
   const updates: {
     isActive?: boolean;
+    provisioningStatus?: "pending" | "active" | "suspended";
+    dbConnectionRef?: string;
     schoolType?: SchoolType;
     customDomain?: string | null;
     enabledModules?: ReturnType<typeof sanitizeEnabledModules>;
@@ -358,6 +455,14 @@ export async function PATCH(req: Request) {
 
   if (isActive !== undefined) {
     updates.isActive = isActive;
+  }
+
+  if (provisioningStatus !== undefined) {
+    updates.provisioningStatus = provisioningStatus;
+  }
+
+  if (tenantDatabaseUrl !== undefined) {
+    updates.dbConnectionRef = encryptDbUrl(tenantDatabaseUrl);
   }
 
   if (schoolType !== undefined && schoolType !== existing.schoolType) {
@@ -392,7 +497,7 @@ export async function PATCH(req: Request) {
                 ? vercelErr.message
                 : "Could not register custom domain on Vercel",
           },
-          { status: 400 },
+          { status: 400, headers: NO_STORE_HEADERS },
         );
       }
     }
@@ -403,14 +508,22 @@ export async function PATCH(req: Request) {
 
   if (Object.keys(updates).length > 0) {
     try {
-      const dbResult = await db.orm.public.Schools.where({ id }).update(
+      const dbResult = await controlDb.orm.public.Schools.where({ id }).update(
         updates,
       );
       if (dbResult) {
         updated = dbResult;
       }
+
+      // Evict pooled tenant client on deactivation, suspension, or DB credential rotation
+      if (
+        updates.isActive === false ||
+        updates.provisioningStatus === "suspended" ||
+        updates.dbConnectionRef !== undefined
+      ) {
+        evictTenantDb(existing.tenantKey);
+      }
     } catch (err: unknown) {
-      // Roll back newly registered Vercel domain if DB unique constraint fails
       if (addedNewDomainOnVercel && customDomain) {
         await removeDomainFromVercel(customDomain).catch(() => {});
       }
@@ -418,18 +531,17 @@ export async function PATCH(req: Request) {
       if (pgError?.code === "23505" || pgError?.cause?.code === "23505") {
         return NextResponse.json(
           { error: "This custom domain is already assigned to another school" },
-          { status: 409 },
+          { status: 409, headers: NO_STORE_HEADERS },
         );
       }
       console.error("Super-admin school PATCH error:", err);
       return NextResponse.json(
         { error: "Failed to update school" },
-        { status: 500 },
+        { status: 500, headers: NO_STORE_HEADERS },
       );
     }
   }
 
-  // Best-effort cleanup of replaced or removed domain on Vercel
   if (domainChanged && existing.customDomain && isVercelDomainsConfigured()) {
     await removeDomainFromVercel(existing.customDomain).catch((err) => {
       console.warn(
@@ -458,20 +570,25 @@ export async function PATCH(req: Request) {
   } else if (verifyDomain && !activeCustomDomain) {
     return NextResponse.json(
       { error: "School has no custom domain configured to verify" },
-      { status: 400 },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  return NextResponse.json({
-    school: {
-      id: updated.id,
-      name: updated.name,
-      slug: updated.slug,
-      customDomain: updated.customDomain,
-      schoolType: updated.schoolType,
-      isActive: updated.isActive,
-      createdAt: updated.createdAt,
+  return NextResponse.json(
+    {
+      school: {
+        id: updated.id,
+        name: updated.name,
+        slug: updated.slug,
+        tenantKey: updated.tenantKey,
+        customDomain: updated.customDomain,
+        schoolType: updated.schoolType,
+        provisioningStatus: updated.provisioningStatus,
+        isActive: updated.isActive,
+        createdAt: updated.createdAt,
+      },
+      domainStatus,
     },
-    domainStatus,
-  });
+    { headers: NO_STORE_HEADERS },
+  );
 }

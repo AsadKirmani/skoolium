@@ -7,7 +7,7 @@ interface PageProps {
 
 async function AboutContent({ params }: PageProps) {
   const { domain } = await params;
-  const school = await requireTenantPage(domain);
+  const { school } = await requireTenantPage(domain);
   const about = school.institutionContent?.about;
 
   return (

@@ -1,6 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { db } from "@/prisma/db";
 import type { SchoolType } from "@/lib/theme-tokens";
 import {
   isModuleAllowedForType,
@@ -8,6 +7,7 @@ import {
 } from "@/lib/institution-capabilities";
 import type { EnabledModules } from "@/types/school";
 import { resolveHostContext } from "@/lib/tenant";
+import { controlDb } from "./prisma/resolver";
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
@@ -75,7 +75,7 @@ export async function getSession(): Promise<SessionPayload | null> {
     const userId = typeof payload.userId === "string" ? payload.userId : null;
     if (!userId) return null;
 
-    const dbUser = await db.orm.public.Users.select(
+    const dbUser = await controlDb.orm.public.Users.select(
       "id",
       "schoolId",
       "role",
@@ -107,16 +107,23 @@ export async function getSession(): Promise<SessionPayload | null> {
     let enabledModules: EnabledModules | undefined;
 
     if (dbUser.schoolId) {
-      const school = await db.orm.public.Schools.select(
+      const school = await controlDb.orm.public.Schools.select(
         "id",
         "schoolType",
         "isActive",
+        "provisioningStatus",
         "enabledModules",
       )
         .where({ id: dbUser.schoolId })
         .first();
 
-      if (!school || !school.isActive) return null;
+      if (
+        !school ||
+        !school.isActive ||
+        school.provisioningStatus !== "active"
+      ) {
+        return null;
+      }
       schoolType = school.schoolType as SchoolType;
       enabledModules = school.enabledModules as EnabledModules;
     }

@@ -1,572 +1,304 @@
-# School CMS & Admission CRM — Product Rules & Requirements
+# Skoolium — School CMS & Admission CRM
 
-- **Document Version:** 1.1 — Code-Aligned Baseline
-- **Previous Version:** 1.0 (Locked v1.0 Baseline)
-- **Status:** v1.0 Product Scope — Role and Implementation Alignment
-- **Product Type:** Multi-tenant School Website CMS + Admission CRM
+## Product Rules & Requirements Document
+
+**Document version:** 1.1 (Final Locked Baseline)  
+**Status:** Approved for implementation and code review  
+**Product type:** Multi-tenant School Website CMS + Admission CRM (Isolated-Tenant, ERP-Ready Foundation)
 
 ---
 
 ## 1. Product Overview
 
-A multi-tenant platform enabling educational institutions to manage their public-facing websites and admission enquiries from a centralized admin system.
+Skoolium is a multi-tenant platform that enables educational institutions to manage their public-facing websites and admission enquiries from a centralized admin system. It is built on a physically isolated tenant architecture (Control Plane + Isolated Tenant Database/Schema) so institutional ERP modules can be added in later phases without re-architecting the core platform.
 
-**Primary Modules:**
+The v1.1 release consists of two primary modules:
 
-1. **Website CMS** — Manages public website content and pages.
-2. **Admission CRM** — Manages prospective students, enquiries, follow-ups, assignments, and admission workflows.
+1. **Website CMS** — manages public website content, academic programs, faculty, disclosures, and institutional notices.
+2. **Admission CRM** — manages prospective students, multi-source enquiries, configurable admission pipelines, and append-only follow-up histories.
 
-### 1.1 Supported Institution Categories
+### 1.1 Supported Institution Categories (`SchoolType`)
 
-- Preschool
-- K-12 School
-- College
+- `preschool` — Preschool
+- `k12` — K-12 School
+- `college` — College
 
-### 1.2 Design Principles
+Each institution belongs to exactly one `school_type` that shapes category-specific academic structures and content blocks without duplicating the application or restricting common CMS modules.
 
-- Common functionality remains common across all institution categories.
-- Institution-specific differences are handled through configuration and data models, not duplicated applications.
-- Roles and permissions follow responsibilities.
-- Tenant data must remain strictly isolated.
-- Features must not become configurable merely because configurability is technically possible.
-- Product requirements govern implementation and code reviews.
-- Frontend visibility is not a substitute for server-side authorization.
-- Existing institution content must be preserved when updating category-specific content.
+### 1.2 Product Design Principles
+
+- Common functionality must remain common across all institution categories.
+- Institution-specific differences must be handled through structured models (`Programs`, `Faculty`) and scoped JSON configurations (`institution_content`, `disclosure_info`, `theme_config`).
+- Roles map to explicit action-level permissions (`ROLE_PERMISSIONS`), never hardcoded role checks or arbitrary UI sections.
+- Tenant data must be physically isolated per institution.
+- Optional capability toggles (`enabled_modules`) must be backed by a clear business requirement—never added to restrict common modules.
+- Code reviews and QA must validate implementation strictly against this specification.
 
 ---
 
 ## 2. Product Scope
 
-### 2.1 v1.0 Scope
+### 2.1 Current Release Scope (v1.1)
 
-**Website CMS:**
+#### Website CMS
 
-- Home
-- About
-- Gallery
-- Notices / Announcements
-- Facilities / Campus Life
-- Contact & Map
-- Admissions
-- Category-aware Academics / Programs
-- Faculty
-- Public Enquiry Forms
-- Module-level Navigation
-- Institution settings and theme customization
+Manages the public website of each institution:
 
-**Admission CRM:**
+- Institution profile, branding, timings, contact details, and top announcement bar (`Schools` metadata)
+- About, campus facilities, and category-specific landing blocks (`Schools.institution_content` JSON—no separate custom `Pages` table in v1.1)
+- Academic Programs & Courses (`Programs`)
+- Faculty Directory (`Faculty`)
+- Achievements & Toppers (`Achievements`)
+- Gallery (`GalleryItems`)
+- Notices, News & Events (`Notices`, with institutional events represented via `category = "Events"`—no separate `Events` table in v1.1)
+- Mandatory Public Disclosures (`DisclosureDocs` + `Schools.disclosure_info`)
+- Public Transfer Certificate Verification (`TcRecords`)
+- Public enquiry capture forms routed into CRM with `idempotency_key` deduplication
 
-- Public and admin enquiry capture
-- Category-aware enquiry fields
-- Enquiry listing and filters
-- Lead assignment
-- Six default pipeline stages
-- Follow-up logs and reminders
-- Communication history
-- CSV export
-- Assigned to Me filter
-- Due Today and Overdue filters
+#### Admission CRM
 
-### 2.2 Out of Scope — Future ERP Phase
+Manages admission-related enquiries and prospects:
 
-- Student Information System (SIS)
-- Attendance
-- Fees management
-- Examinations
-- Timetable
-- Staff / HR / Payroll
-- Transport tracking
-- Hostel management
-- Library management
+- Multi-source enquiry capture (`website`, `whatsapp`, `walk_in`, `call`, `referral`) with `idempotency_key` deduplication
+- Configurable pipeline stages (`CrmStages` with `position` and `is_final`)
+- Institution-wide enquiry listing, filtering (`Assigned to Me`, `Unassigned`, `All`), and staff assignment (`assigned_to_user_id`)
+- Append-only follow-up and communication history (`EnquiryLogs` with action types: `created`, `note`, `call`, `whatsapp`, `visit`, `follow_up`, `stage_change`)
+- Scheduled follow-up tracking (`next_follow_up_at`)
+- Admission pipeline view and enquiry reports
 
-These must not be treated as v1.0 requirements.
+### 2.2 Out of Scope for v1.1 (Future Phases)
+
+The following belong to Phase 4/5 and must not be logged as v1.1 defects unless they block an existing v1.1 requirement:
+
+- Additional granular CMS/CRM roles (`principal`, `receptionist`) and content approval queues
+- Three-state content archiving (`ContentStatus` enum) and custom drag-and-drop page builders
+- Cloud-First ERP modules: Branches, Academic Years, Student Information System (`Students`, `Guardians`, `StudentEnrollments`), 1-to-1 CRM-to-Student conversion, Decoupled Fee Engine, targeted offline queue (Daily Attendance and Cash/Cheque Fees), Exams, Timetable, HR/Payroll, Transport, Hostel, and Library
 
 ---
 
-## 3. Institution Categories
+## 3. Institution Categories (`SchoolType`)
 
-Every institution must have a defined `schoolType`:
+### 3.1 Preschool (`preschool`)
 
-- `preschool`
-- `k12`
-- `college`
+Category-specific content via `Programs` and `Schools.institution_content`:
 
-### 3.1 Preschool
+- Age groups, early learning programs, play-based curriculum, daycare timings, and activity programs.
 
-Category-aware content includes:
+### 3.2 K-12 School (`k12`)
 
-- Age groups and age eligibility
-- Early learning programs
-- Play-based curriculum
-- Daycare timings and details
-- Safety / CCTV policy
-- Parent testimonials
-- Trial class enquiry fields
+Category-specific content via `Programs`, `DisclosureDocs`, `TcRecords`, and `Schools.institution_content`:
 
-### 3.2 K-12 School
+- Classes and grades, academic streams, board affiliation (CBSE/ICSE/State), mandatory public disclosure documents, and verifiable Transfer Certificates.
 
-Category-aware content includes:
+### 3.3 College (`college`)
 
-- Classes / grades
-- Board and affiliation details
-- Curriculum overview
-- Academic calendar / handbook
-- Transport routes
-- Facilities
-- Clubs / houses
-- Mandatory disclosure
-- TC verification
+Category-specific content via `Programs`, `Faculty`, `Achievements`, and `Schools.institution_content`:
 
-### 3.3 College
-
-Category-aware content includes:
-
-- Courses / degrees
-- Departments
-- Faculty
-- NAAC / NIRF accreditation
-- Placements and recruiters
-- Scholarships
-- Research highlights
-- Committees
-- Qualification and entrance score enquiry fields
+- Degrees, courses, eligibility, intake capacity, departments, faculty qualifications, and placement highlights.
 
 ### 3.4 Category Rules
 
-1. Every institution must have a defined `schoolType`.
-2. Category-specific content must use structured, server-validated schemas.
-3. Common CMS functionality must not be disabled solely because of institution category.
-4. Category-specific fields must not appear in unrelated institution types.
-5. Only Platform Super Admin may change an institution's category after setup.
-6. Changing a category must preserve existing `institutionContent`.
-7. Category changes must not silently delete previously stored content.
+1. Every institution must have a valid `school_type` (`preschool`, `k12`, or `college`) assigned during onboarding.
+2. **Locked After Onboarding:** `school_type` is read-only for `school_admin` and all school-level staff. Only `super_admin` may update `school_type`.
+3. Changing `school_type` via `super_admin` must never silently delete existing content; stored records must be preserved and validated for UI compatibility before switching.
+4. Common CMS modules must remain accessible regardless of `school_type`.
+5. Category-specific form fields must only appear for relevant institution categories.
 
 ---
 
-## 4. Common vs. Optional Modules
+## 4. Common Website CMS Modules
 
-### 4.1 Common Modules
+| Module                     | Backing Data Structure                                     | Purpose                                                           |
+| -------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| Institution Profile & Home | `Schools` (`theme_config`, `timings`, `announcement_text`) | Branding, domain/slug resolution, landing hero, contact info      |
+| About & Facilities         | `Schools.institution_content`                              | Institution overview, mission, campus facilities, category blocks |
+| Academics / Programs       | `Programs`                                                 | Category-aware courses, grades, eligibility, syllabus links       |
+| Faculty                    | `Faculty`                                                  | Teaching staff profiles, qualifications, departments              |
+| Achievements               | `Achievements`                                             | Session-wise toppers, ranks, and awards                           |
+| Gallery                    | `GalleryItems`                                             | Categorized photos and event albums                               |
+| Notices & Events           | `Notices` (`category = "Events"` for events)               | Public circulars, announcements, events, attachments              |
+| Mandatory Disclosures      | `DisclosureDocs` + `Schools.disclosure_info`               | Regulatory and affiliation compliance documents                   |
+| TC Verification            | `TcRecords`                                                | Publicly verifiable Transfer Certificates                         |
+| Admissions & Enquiry Form  | `AdmissionEnquiries` (write-only public endpoint)          | Public lead submission into CRM                                   |
 
-Common functionality is available across all institution categories.
+### 4.1 Common Module Rules
 
-**Common CMS functionality:**
+1. All common modules are available to every supported `school_type` without category-based lockouts.
+2. Navigation visibility may be toggled per school via configuration; hiding a module from public navigation must never delete its records or restrict admin CRUD access.
+3. Empty modules must hide gracefully or display an appropriate empty state—never misleading placeholder/dummy content on the public website.
 
-- Home
-- About
-- Gallery
-- Notices
-- Contact
-- Admissions
-- Academics / Programs
-- Faculty
-- Campus Life / Facilities
+### 4.2 Optional Modules (`enabled_modules`)
 
-**Common platform capabilities:**
-
-- Admission CRM
-- Programs
-- Faculty
-- Campus Life
-
-In the current implementation, `admissionCrm`, `programs`, `faculty`, and `campusLife` are treated as common capabilities by `lib/institution-capabilities.ts`.
-
-These common capabilities are not category-specific optional toggles.
-
-### 4.2 Optional Modules — v1.0
-
-Only three modules are optional / toggleable:
-
-1. TC Verification — `tcVerification`
-2. Mandatory Disclosure — `mandatoryDisclosure`
-3. Achievements / Toppers — `achievements`
-
-Category availability:
-
-| Module               | Preschool   | K-12      | College     |
-| -------------------- | ----------- | --------- | ----------- |
-| TC Verification      | Unavailable | Available | Unavailable |
-| Mandatory Disclosure | Unavailable | Available | Unavailable |
-| Achievements         | Available   | Available | Available   |
-
-Default states are determined by `getDefaultEnabledModules()` in `lib/institution-capabilities.ts`.
-
-### 4.3 Deferred Modules
-
-The following are not v1.0 optional modules:
-
-- Alumni Portal
-- Online Payments
-- Hostel
-- Transport Tracking
-- Custom Pages
-- Video Gallery
-
-They must not be presented as active v1.0 capabilities.
-
-### 4.4 Navigation Visibility
-
-Navigation visibility is configured per module.
-
-Hiding a module from navigation must not delete its underlying data.
-
-Empty modules must not display misleading placeholder content on public pages.
+`Schools.enabled_modules` is strictly reserved for business-justified optional or paid modules (e.g., ERP modules, Online Fee Payment, Alumni Portal, Hostel, Transport, Placement Portal)—never as a toggle to disable common CMS modules.
 
 ---
 
-## 5. Website Content & Public Rules
+## 5. Website Content Rules
 
-### 5.1 Ownership
+### 5.1 Content Ownership
 
-Each institution owns its content.
+Each institution exclusively owns all records stored inside its isolated tenant database/schema.
 
-Cross-tenant read and write access is strictly forbidden.
+### 5.2 Content Lifecycle (Locked to Two-State Boolean)
 
-### 5.2 Content Lifecycle
+- Publishable CMS models (`Programs`, `Faculty`, `Achievements`, `GalleryItems`, `Notices`) use a two-state lifecycle governed by `is_published: Boolean`:
+  - `false` — **Draft / Unpublished** (hidden from all public routes and public APIs; preserved safely in the database).
+  - `true` — **Published** (visible on the public website according to institution configuration).
+- Unpublishing (`is_published = false`) serves as the v1.1 mechanism for taking down/archiving older content without deleting data.
+- **Direct Publishing:** Both `school_admin` and `cms_manager` can publish and unpublish content directly without an approval workflow.
 
-- Direct Draft / Published toggles.
-- No multi-step publishing approval workflow in v1.0.
-- Draft content must never appear on public routes.
-- Only intentionally public and published content may be returned by public endpoints.
+### 5.3 Gallery Rules
 
-### 5.3 Gallery
+`GalleryItems` is a common CMS module supporting image upload, category/album tagging (`category`, `event_date`), metadata editing, direct publishing/unpublishing (`is_published`), deletion, and public display across all `school_type` categories.
 
-Gallery is common across all categories.
+### 5.4 Public Website Rules
 
-It supports:
-
-- Image upload / URL
-- Categories
-- Metadata
-- Publish / Unpublish
-- Deletion
-
-### 5.4 Public APIs
-
-- Expose only published, intentionally public data.
-- Never expose private admin data.
-- Never expose raw private document URLs, including TC PDFs.
-- Validate public form submissions on the server.
-- Apply rate limiting to public forms.
-- Resolve tenant identity from the public domain / subdomain.
-- Scope every tenant query to the resolved institution.
+1. Public website visitors require no authentication.
+2. Public routes must resolve tenant identity strictly via trusted host/domain (`custom_domain`) or validated `slug`.
+3. Public API responses must return only `is_published = true` records and must never expose unpublished drafts, internal admin metadata, or CRM records.
+4. Public enquiry forms must enforce strict schema validation, rate limiting, and `idempotency_key` deduplication.
 
 ---
 
 ## 6. Admission CRM Rules
 
-### 6.1 Pipeline Stages
+### 6.1 Configurable Enquiry Pipeline (`CrmStages`)
 
-Every newly created institution receives six default CRM stages:
+- Each institution manages its own ordered pipeline stages (`name`, `position`, `is_final`).
+- Tenant provisioning must seed a default stage set (e.g., `New`, `Contacted`, `Follow-up`, `Campus Visit`, `Interested`, `Admitted` [`is_final = true`], `Closed / Lost` [`is_final = true`]).
+- Moving an enquiry into an `is_final` stage closes the active follow-up loop and marks the record ready for future Phase 5 ERP student conversion.
 
-1. `New Enquiry`
-2. `Contacted`
-3. `Campus Visit`
-4. `Interaction / Test`
-5. `Admitted` — Final
-6. `Lost` — Final
+### 6.2 Enquiry Visibility, Ownership & Assignment
 
-These stages are initialized during institution creation.
+- Every enquiry belongs exclusively to one institution's tenant store.
+- **Institution-Wide CRM Visibility:** All authenticated `crm_manager` and `school_admin` users can view all enquiries within their institution so walk-ins and follow-ups continue smoothly if an assigned staff member is absent.
+- The CRM listing UI must provide default quick-filter tabs: **Assigned to Me**, **Unassigned**, and **All**.
+- Enquiries may be assigned or reassigned to any active Control Plane `Users.id` belonging to that institution with CRM access.
+- Duplicate public or retried submissions must be blocked via the unique `idempotency_key` constraint.
 
-### 6.2 CRM Visibility
+### 6.3 Append-Only Follow-Up Records (`EnquiryLogs`)
 
-- All authorized CRM users within an institution can view all institution leads.
-- Lead visibility is not restricted to the assigned staff member.
-- The CRM provides an `Assigned to Me` filter.
-- Additional operational filters include `Due Today` and `Overdue`.
-- Every CRM query must be scoped to the authenticated user's institution.
+- Each log entry captures: `enquiry_id`, `user_id`, `action` (`created`, `note`, `call`, `whatsapp`, `visit`, `follow_up`, `stage_change`), `remark`, optional `next_follow_up_at`, and `created_at`.
+- `EnquiryLogs` are strictly **append-only**; adding a follow-up must never overwrite or delete previous logs.
+- Any follow-up log that sets `next_follow_up_at` or changes `stage_id` must atomically update `AdmissionEnquiries` inside a single database transaction.
 
-### 6.3 Lead Assignment
+### 6.4 Enquiry Privacy
 
-Lead assignment is available to:
-
-- `school_admin`
-- `crm_manager`
-
-Assignment targets must be active, authorized CRM staff members belonging to the same institution.
-
-`cms_manager` does not have CRM assignment access.
-
-### 6.4 Follow-up Records
-
-Follow-up history is append-only.
-
-Each follow-up record captures:
-
-- Enquiry reference
-- Institution reference
-- Staff member, where applicable
-- Action / method
-- Timestamp
-- Remark
-- Optional `nextFollowUpAt`
-
-Supported manual actions include:
-
-- `note`
-- `call`
-- `whatsapp`
-- `visit`
-- `follow_up`
-- `stage_change`
-
-System-generated records may also use the `created` action.
-
-Follow-up history must never be silently overwritten.
-
-Updating a lead's stage, assignment, or next follow-up must create the corresponding activity record where applicable.
-
-### 6.5 Enquiry Capture
-
-Public enquiry forms support category-aware fields.
-
-- Preschool: Child DOB and trial class details.
-- K-12: Previous school details.
-- College: Last qualification and entrance score.
-
-Public enquiry submission uses an institution-scoped idempotency key to prevent duplicate submissions.
-
-Lead creation and initial activity logging must run inside a database transaction.
-
-### 6.6 Privacy
-
-- CRM records are restricted to authenticated CRM roles.
-- CRM data must never be exposed through public APIs.
-- Sensitive identifiers must not be passed in URL query strings.
-- Phone numbers and other personal data must be handled carefully.
-- CSV export is restricted to `school_admin`.
-- CSV export must be rate-limited and protected against formula injection.
+- Admission enquiries contain parent and student PII and must never be accessible through public routes or unauthenticated APIs.
+- Sensitive identifiers must not be unnecessarily leaked in public URLs or client logs.
+- Bulk enquiry exports are restricted strictly to roles holding `crm.enquiries.export` (`school_admin` and `crm_manager`).
 
 ---
 
-## 7. Roles & Authorization — v1.0
+## 7. Roles and Responsibilities (`UserRole`)
 
-There are exactly three school-level roles.
+### 7.1 Locked v1.1 Roles
 
-The Platform Super Admin is a separate platform-level role.
+| Role Key       | Scope                                        | Responsibilities                                                                                                                                                                                                 |
+| -------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `super_admin`  | Platform (Control Plane, `school_id = null`) | Onboard/provision schools, change `school_type`, manage domains, `provisioning_status`, `enabled_modules`, fleet migrations, and support troubleshooting                                                         |
+| `school_admin` | Single Institution                           | Full control over institution profile, staff accounts, role assignments, CMS content, CRM pipeline/stages, enquiries, and reports (cannot modify `school_type`)                                                  |
+| `cms_manager`  | Single Institution                           | Create, edit, delete, and **directly publish/unpublish** CMS content (`Programs`, `Faculty`, `Achievements`, `GalleryItems`, `Notices`, `DisclosureDocs`, `TcRecords`, `institution_content`); **no CRM access** |
+| `crm_manager`  | Single Institution                           | View all institution enquiries, create/update/assign enquiries, add append-only follow-up logs, manage pipeline moves, and view/export CRM reports; **no CMS write access**                                      |
 
-### 7.1 Platform Super Admin
+### 7.2 Deferred Roles (Out of v1.1 Scope)
 
-Role identifier: `super_admin`
-
-Responsibilities:
-
-- Create and manage institutions.
-- Activate / deactivate institutions.
-- Change institution category after setup.
-- Manage platform-level configuration.
-- Manage tenant-level provisioning.
-
-Platform Super Admin must not be treated as a school-level user.
-
-### 7.2 School Admin / Principal
-
-Role identifier: `school_admin`
-
-Responsibilities:
-
-- Full institution-level CMS access.
-- Full institution-level CRM access.
-- View all institution enquiries.
-- Create enquiries.
-- Update pipeline stages.
-- Assign and reassign leads.
-- Log follow-ups.
-- Export CRM data to CSV.
-- Manage institution settings.
-- Manage institution appearance and theme.
-- Manage CMS content and institution configuration.
-
-This is the unified institution owner / principal / administrator role in v1.0.
-
-### 7.3 CMS Manager
-
-Role identifier: `cms_manager`
-
-Responsibilities:
-
-- Manage institution website content.
-- Manage CMS records and publishing.
-- Access permitted CMS modules.
-- Upload CMS-related assets.
-- Maintain public website information.
-
-Restrictions:
-
-- No Admission CRM access.
-- No lead assignment.
-- No CRM CSV export.
-- No institution-level settings or platform management.
-
-Some destructive or configuration-sensitive CMS actions may remain restricted to `school_admin`, according to the existing component-level permissions.
-
-### 7.4 CRM Manager / Admissions Counselor
-
-Role identifier: `crm_manager`
-
-Responsibilities:
-
-- Access the Admission CRM.
-- View all institution enquiries.
-- Create enquiries.
-- Update lead pipeline stages.
-- Assign and reassign leads.
-- Log follow-ups.
-- View communication / activity history.
-- Use Assigned to Me, Due Today and Overdue filters.
-
-Restrictions:
-
-- No default CMS access.
-- No institution settings access.
-- No CRM CSV export.
-- No platform-level management.
-
-### 7.5 Role Permission Matrix
-
-| Capability                  | super_admin | school_admin | cms_manager | crm_manager |
-| --------------------------- | ----------: | -----------: | ----------: | ----------: |
-| Platform management         |         Yes |           No |          No |          No |
-| Change institution category |         Yes |           No |          No |          No |
-| Institution CMS             |          No |          Yes |         Yes |          No |
-| Institution CRM             |          No |          Yes |          No |         Yes |
-| View all institution leads  |          No |          Yes |          No |         Yes |
-| Create enquiry              |          No |          Yes |          No |         Yes |
-| Update pipeline stage       |          No |          Yes |          No |         Yes |
-| Assign leads                |          No |          Yes |          No |         Yes |
-| Follow-up logs              |          No |          Yes |          No |         Yes |
-| CSV export                  |          No |          Yes |          No |          No |
-| Institution settings        |          No |          Yes |          No |          No |
-
-### 7.6 Authorization Rules
-
-1. All permissions must be enforced server-side through `requireAdmin` / the appropriate authorization guard.
-2. Hiding UI controls is not authorization.
-3. School-level role assignments must be scoped to one institution.
-4. `super_admin` must have no school association.
-5. School-level users must have a valid institution association.
-6. Platform-level permissions must never leak to school-level users.
-
-The role identifiers in the database and application are:
-
-- `super_admin`
-- `school_admin`
-- `cms_manager`
-- `crm_manager`
-
-Do not use `admin`, `sadmin`, `counselor`, or `clerk` as alternative role identifiers in application authorization.
+- **Phase 4:** `principal`, `receptionist`
+- **Phase 5 (ERP):** `accountant`, `teacher`, `parent`, `student`, `librarian`, `transport_manager`
 
 ---
 
-## 8. Multi-Tenant Isolation & Data Integrity
+## 8. Authorization and Permission Rules
 
-1. Tenant identity (`schoolId`) for admin routes must always come from the verified server session.
-2. Client-submitted `schoolId` must never determine the tenant scope.
-3. Public routes must resolve tenant identity from the domain / subdomain.
-4. All tenant-owned queries must be scoped to the resolved or authenticated `schoolId`.
-5. Related records such as `stageId`, `enquiryId`, and `assignedTo` must belong to the same institution.
-6. Lead creation and initial log creation must run inside a database transaction.
-7. Lead updates and corresponding activity logging must run inside a transaction.
-8. Public enquiry submissions must enforce idempotency.
-9. Institution category changes must preserve existing `institutionContent`.
-10. Private file access must be authorized against the tenant and resource.
+### 8.1 Action-Level RBAC Implementation
 
----
+- Permissions must be defined in a central `ROLE_PERMISSIONS` configuration map and checked via a shared server-side helper (`hasPermission(user.role, permission)`).
+- Route handlers, API endpoints, and Server Actions must check **permissions**, never hardcode `role === '...'` comparisons, ensuring future Phase 4/5 roles require only config additions.
+- Hiding UI elements is strictly cosmetic; every mutation and private read must enforce authentication, tenant membership, and action-level permission on the server.
 
-## 9. Code Review Rules
+### 8.2 Core Permission Keys & Access Matrix
 
-Every code review finding must be classified as one of:
-
-- **Confirmed Bug:** Violates an established rule or produces incorrect behavior.
-- **Security Issue:** Violates an authorization, tenant-isolation, rate-limit, or data-exposure boundary.
-- **Product Decision:** Behavior not defined by this document.
-- **Future-Phase Feature:** Belongs to Section 2.2 and is not a v1.0 defect.
-
-Each finding must include:
-
-- Classification
-- Severity (`P1` / `P2` / `P3`)
-- File & Location
-- Expected vs. Actual Behavior
-- Impact
-- Minimal Recommended Fix
-
-Code reviews must distinguish between:
-
-- Requirements that are implemented correctly.
-- Requirements that are only partially implemented.
-- Confirmed implementation defects.
-- Features intentionally deferred to a future phase.
-
-A UI control being hidden does not prove that its underlying API is secure.
+| Permission Group               | Example Keys                                                                                                             | `super_admin` | `school_admin` | `cms_manager` | `crm_manager`        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------- | -------------- | ------------- | -------------------- |
+| **Platform Admin**             | `platform.schools.provision`, `platform.schools.change_type`                                                             | Allow         | Deny           | Deny          | Deny                 |
+| **Institution Settings**       | `school.profile.edit`, `school.users.manage`                                                                             | Support       | Allow          | Deny          | Deny                 |
+| **CMS Read / Write / Publish** | `cms.content.view`, `cms.content.write`, `cms.content.publish`, `cms.content.delete`                                     | Support       | Allow          | Allow         | Read-only (optional) |
+| **CRM Pipeline & Leads**       | `crm.enquiries.view_all`, `crm.enquiries.create`, `crm.enquiries.update`, `crm.enquiries.assign`, `crm.enquiries.export` | Support       | Allow          | Deny          | Allow                |
+| **CRM Stage Config**           | `crm.stages.manage`                                                                                                      | Support       | Allow          | Deny          | Deny                 |
 
 ---
 
-## 10. Confirmed v1.0 Decisions Log
+## 9. Multi-Tenant Data Isolation Architecture
 
-1. **Institution categories:** Preschool, K-12 and College.
-2. **School-level roles:** `school_admin`, `cms_manager`, `crm_manager`.
-3. **Platform role:** `super_admin`.
-4. **School Admin:** Unified owner / principal / administrator role.
-5. **CMS Manager:** CMS responsibilities only; no default CRM access.
-6. **CRM Manager:** CRM workflow, including lead assignment.
-7. **CRM visibility:** All authorized CRM users can view all institution leads.
-8. **Assigned to Me:** Available as an operational CRM filter.
-9. **CSV export:** Restricted to `school_admin`.
-10. **Pipeline:** Six default stages, with Admitted and Lost as final stages.
-11. **Publishing:** Direct Draft / Published toggle; no approval workflow.
-12. **Follow-up history:** Append-only activity records.
-13. **Transactions:** Multi-step lead creation and activity logging use database transactions.
-14. **Public enquiry idempotency:** Institution-scoped duplicate prevention.
-15. **Optional modules:** Only `tcVerification`, `mandatoryDisclosure`, and `achievements`.
-16. **Common capabilities:** `admissionCrm`, `programs`, `faculty`, and `campusLife`.
-17. **Category changes:** Platform Super Admin only; existing content preserved.
-18. **Navigation visibility:** Per-module configuration; hiding navigation must not delete content.
-19. **Future ERP:** Excluded from v1.0.
+Skoolium enforces **physical tenant isolation** on Prisma ORM 8 across two planes:
+
+### 9.1 Two-Plane Separation
+
+1. **Control Plane (`public` global database):** Stores `Schools` (`id`, `slug`, `custom_domain`, `tenant_key`, `db_connection_ref`, `provisioning_status`, `school_type`, `enabled_modules`, profile/theme/content configs) and `Users` (authentication credentials, `school_id`, `role`).
+2. **Tenant Data Plane (Isolated Database or Schema per School):** Stores all institution-owned CMS, CRM, and future ERP tables without mixing rows across schools or carrying redundant `school_id` columns on tenant tables.
+
+### 9.2 Isolation & Security Rules
+
+1. Admin requests must resolve the tenant exclusively from the authenticated server-side session (`user.schoolId`). Client-submitted `school_id` or `tenant_key` headers/payloads must never override session routing.
+2. Public requests must resolve the tenant exclusively from trusted host headers (`custom_domain`) or validated route `slug`.
+3. Tenant Prisma clients must be pooled safely via an in-memory LRU cache keyed by `tenant_key` and never shared across mismatched requests.
+4. Backups, restores, and data exports must operate independently per institution at the tenant database/schema level.
+5. Cross-tenant isolation must be verified via automated API and database access tests prior to production launch.
 
 ---
 
-## 11. Code Alignment Notes — Pending Corrections
+## 10. Data Integrity & Provisioning Rules
 
-The following are implementation findings from the current code review. They are not new product permissions or intentional product decisions.
-
-### 11.1 CMS Manager Role Identifier Mismatch
-
-Some CMS page components check `cms-manager` instead of the actual role identifier `cms_manager`.
-
-Affected files include:
-
-- `app/admin/cms/achievements/page.tsx`
-- `app/admin/cms/campus-life/page.tsx`
-- `app/admin/cms/disclosure/page.tsx`
-- `app/admin/cms/faculty/page.tsx`
-- `app/admin/cms/programs/page.tsx`
-
-Expected: `cms_manager` must be recognized consistently.
-
-### 11.2 CMS Manager Action Permissions
-
-Some CMS manager components restrict destructive or management actions to `school_admin`.
-
-Examples include `canDelete` and `canManage` props.
-
-These restrictions must be reviewed and documented consistently. CMS Manager must not accidentally receive institution-level settings or ownership permissions.
-
-### 11.3 Dashboard Authorization
-
-The admin overview is role-aware:
-
-- School Admin receives CMS and CRM summaries.
-- CMS Manager receives CMS summaries.
-- CRM Manager receives CRM summaries.
-
-Dashboard metrics must not expose data from modules the role cannot access.
-
-### 11.4 Authorization Consistency
-
-All admin API routes, page guards, sidebar visibility and component-level action controls must use the same role identifiers and intended permission matrix.
-
-A permission must not be granted in the UI if the server rejects it, and a hidden UI control must not be the only protection for a restricted operation.
+- Multi-step mutations (e.g., logging an `EnquiryLog` + updating `AdmissionEnquiries.stage_id` and `next_follow_up_at`) must execute inside atomic `prisma.$transaction()` blocks.
+- Cross-plane user references stored inside Tenant DBs (`assigned_to_user_id`, `user_id`) must be validated against active Control Plane `Users` belonging to the same school before saving.
+- School onboarding must execute as an idempotent provisioning workflow:
+  1. Create Control Plane `Schools` record (`provisioning_status = "pending"`).
+  2. Provision isolated tenant database/schema and run Prisma 8 migrations.
+  3. Seed default `CrmStages` and initial `school_admin` account.
+  4. Transition `provisioning_status` to `"active"`.
+- Schema migrations must first pass on a staging/sandbox tenant before rolling out sequentially to active school tenants with per-tenant migration logging.
 
 ---
 
-**Document Status:** Product scope remains v1.0. Role identifiers and responsibilities are aligned to the current code contract. Items in Section 11 remain implementation corrections, not accepted product behavior.
+## 11. Feature Configuration Rules
+
+- **Configuration** controls presentation and workflow behavior (`theme_config`, `timings`, navigation visibility, custom `CrmStages`, `institution_content`).
+- **Capability (`enabled_modules`)** controls whether an optional or paid module is enabled for a tenant.
+- Hiding a navigation link must never delete underlying data, alter `school_type`, or weaken server-side API authorization.
+
+---
+
+## 12. Product Development Phases
+
+1. **Phase 1 — Control Plane & Isolated Tenant Foundation:** Split Prisma 8 Control Plane and Tenant contracts, tenant client LRU resolver, automated school onboarding/provisioning, `SchoolType` setup, and domain/slug routing.
+2. **Phase 2 — Website CMS Completion:** Complete all common CMS modules (`Programs`, `Faculty`, `Achievements`, `GalleryItems`, `Notices`, `DisclosureDocs`, `TcRecords`, `institution_content`), direct `is_published` toggles, and public website rendering.
+3. **Phase 3 — Admission CRM Completion:** Complete configurable `CrmStages`, public form intake with `idempotency_key`, institution-wide listing with filter tabs (`Assigned to Me`, `Unassigned`, `All`), lead assignment, append-only `EnquiryLogs`, and reports.
+4. **Phase 4 — Stabilization, Security & RBAC Expansion:** Cross-tenant security test suite, input validation hardening, automated tenant backup/migration runners, and optional `principal`/`receptionist` role rollout.
+5. **Phase 5 — Cloud-First ERP Expansion:** Introduce `Branches`, `AcademicYears`, `Students`, `Guardians`, Decoupled Fee Engine, Daily Attendance, targeted offline queue (strictly for Attendance and Cash/Cheque Fees), and 1-to-1 CRM-to-Student handoff.
+
+---
+
+## 13. Code Review Rules
+
+Every code review finding must be classified into one of four categories:
+
+1. **Confirmed Bug:** Violates an established rule in this specification (e.g., `is_published = false` record returned on public route, follow-up log overwriting history).
+2. **Security Issue:** Violates authentication, `ROLE_PERMISSIONS` authorization, or tenant isolation boundaries (e.g., `school_admin` modifying `school_type`, `cms_manager` reading CRM API, client-spoofed tenant routing).
+3. **Unaddressed Edge Case (Product Decision):** Rare workflow edge case not explicitly covered above (must not be logged as a confirmed bug until decided).
+4. **Future-Phase Feature:** Belongs to Phase 4 or Phase 5 (not a v1.1 defect unless it blocks current functionality).
+
+**Required Finding Format:** Classification | Severity | Exact File & Line | Expected Behavior | Actual Behavior | Reproduction Steps | Impact | Minimal Recommended Fix.
+
+---
+
+## 14. Acceptance Criteria (v1.1 Release Sign-Off)
+
+- Every institution resolves cleanly to its isolated tenant database/schema via `custom_domain`/`slug` (public) or session `school_id` (admin).
+- All 3 `SchoolType` categories operate with all common CMS modules available, and `school_type` edits are blocked for everyone except `super_admin`.
+- `is_published = false` records never appear in any public route or public API response.
+- `cms_manager` can publish and unpublish CMS records directly without approval queues, and receives `403 Forbidden` on all CRM endpoints.
+- `crm_manager` can view all institution enquiries with `Assigned to Me`, `Unassigned`, and `All` filter tabs, cannot mutate CMS records, and cannot mutate `CrmStages`.
+- Public enquiry submissions deduplicate reliably via `idempotency_key` and never leak CRM data publicly.
+- `EnquiryLogs` remain strictly append-only and transactionally sync `next_follow_up_at` and `stage_id` on `AdmissionEnquiries`.
+- All authorization checks execute via the central `ROLE_PERMISSIONS` helper on the server.
+- Automated tenant provisioning and fleet migrations run reproducibly from a clean state without manual database edits.
