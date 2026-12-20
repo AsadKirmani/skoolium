@@ -11,9 +11,23 @@ import { decryptDbUrl } from "@/lib/prisma/crypto";
 const controlContract = contractFromJson<ControlContract>(controlContractJson);
 const tenantContract = contractFromJson<TenantContract>(tenantContractJson);
 
+const IS_SERVERLESS = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME,
+);
+const TENANT_LRU_MAX = Number(
+  process.env.TENANT_LRU_MAX || (IS_SERVERLESS ? 10 : 30),
+);
+const TENANT_LRU_TTL_MS = IS_SERVERLESS ? 1000 * 60 * 5 : 1000 * 60 * 15;
+const CLOSE_GRACE_MS = 5_000;
+
+interface CachedTenantEntry {
+  ref: string;
+  client: TenantDb;
+}
+
 const globalForPrisma = globalThis as unknown as {
   controlDb?: ReturnType<typeof createControlDb>;
-  tenantCache?: LRUCache<string, TenantDb>;
+  tenantCache?: LRUCache<string, CachedTenantEntry>;
 };
 
 function createControlDb() {
@@ -23,9 +37,7 @@ function createControlDb() {
 }
 
 export const controlDb = globalForPrisma.controlDb ?? createControlDb();
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.controlDb = controlDb;
-}
+globalForPrisma.controlDb = controlDb;
 
 export type ControlDb = typeof controlDb;
 export type TenantDb = ReturnType<typeof createTenantClient>;
@@ -37,21 +49,29 @@ function createTenantClient(connectionUrl: string) {
   });
 }
 
+function schedulePoolClose(client: TenantDb, tenantKey: string) {
+  const timer = setTimeout(() => {
+    void client.close().catch((err) => {
+      console.error(`[tenant-lru] Failed closing pool for ${tenantKey}:`, err);
+    });
+  }, CLOSE_GRACE_MS);
+
+  // Do not block serverless container freeze/shutdown waiting for the grace timer
+  timer.unref?.();
+}
+
 const tenantCache =
   globalForPrisma.tenantCache ??
-  new LRUCache<string, TenantDb>({
-    max: 30,
-    ttl: 1000 * 60 * 15,
-    dispose: (client, tenantKey) => {
-      void client.close().catch((err) => {
-        console.error(`[tenant-lru] Failed closing pool for ${tenantKey}:`, err);
-      });
+  new LRUCache<string, CachedTenantEntry>({
+    max: TENANT_LRU_MAX,
+    ttl: TENANT_LRU_TTL_MS,
+    updateAgeOnGet: true,
+    dispose: (entry, tenantKey) => {
+      schedulePoolClose(entry.client, tenantKey);
     },
   });
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.tenantCache = tenantCache;
-}
+globalForPrisma.tenantCache = tenantCache;
 
 export class TenantResolutionError extends Error {
   constructor(
@@ -63,13 +83,19 @@ export class TenantResolutionError extends Error {
   }
 }
 
-export function getTenantDb(tenantKey: string, encryptedDbRef: string): TenantDb {
+export function getTenantDb(
+  tenantKey: string,
+  encryptedDbRef: string,
+): TenantDb {
   const cached = tenantCache.get(tenantKey);
-  if (cached) return cached;
+  if (cached && cached.ref === encryptedDbRef) {
+    return cached.client;
+  }
 
   const connectionUrl = decryptDbUrl(encryptedDbRef);
   const client = createTenantClient(connectionUrl);
-  tenantCache.set(tenantKey, client);
+  // Overwriting an existing key triggers `dispose` on the stale entry automatically
+  tenantCache.set(tenantKey, { ref: encryptedDbRef, client });
   return client;
 }
 
@@ -78,10 +104,15 @@ export function evictTenantDb(tenantKey: string): void {
 }
 
 export async function resolveTenantBySchoolId(schoolId: string) {
-  const school = await controlDb.orm.public.Schools.where({ id: schoolId }).first();
+  const school = await controlDb.orm.public.Schools.where({
+    id: schoolId,
+  }).first();
 
   if (!school || !school.isActive || school.provisioningStatus !== "active") {
-    throw new TenantResolutionError("School is inactive or not provisioned.", 403);
+    throw new TenantResolutionError(
+      "School is inactive or not provisioned.",
+      403,
+    );
   }
   if (!school.dbConnectionRef) {
     throw new TenantResolutionError("Tenant database reference missing.", 500);

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run contract:emit && next build",
     "start": "next start",
     "lint": "eslint",
     "db:push": "prisma contract emit && prisma db update",
