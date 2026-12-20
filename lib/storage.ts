@@ -1,4 +1,3 @@
-// lib/storage.ts
 import crypto from "crypto";
 import {
   S3Client,
@@ -8,16 +7,16 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { UPLOAD_POLICY } from "@/lib/api-helpers";
-import type { UserRole } from "@/lib/auth";
 import type { SchoolModuleKey } from "@/lib/institution-capabilities";
+import type { Permission } from "@/lib/permissions";
+
 
 type UploadKind = keyof typeof UPLOAD_POLICY;
-type TenantAdminRole = Extract<UserRole, "school_admin" | "cms_manager">;
 
 export interface UploadPurposeRule {
   kind: UploadKind;
   visibility: "public" | "private";
-  roles: readonly TenantAdminRole[];
+  permission: Permission;
   module?: SchoolModuleKey;
 }
 
@@ -25,57 +24,57 @@ export const UPLOAD_PURPOSE_RULES = {
   logo: {
     kind: "image",
     visibility: "public",
-    roles: ["school_admin"],
+    permission: "school.profile.edit",
   },
   about: {
     kind: "image",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   },
   gallery: {
     kind: "image",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   },
   faculty: {
     kind: "image",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "faculty",
   },
   achievement: {
     kind: "image",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "achievements",
   },
   notice: {
     kind: "document",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   },
   program: {
     kind: "document",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "programs",
   },
   campus: {
     kind: "document",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "campusLife",
   },
   disclosure: {
     kind: "document",
     visibility: "public",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "mandatoryDisclosure",
   },
   tc: {
     kind: "document",
     visibility: "private",
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "tcVerification",
   },
 } as const satisfies Record<string, UploadPurposeRule>;

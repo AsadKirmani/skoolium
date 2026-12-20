@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { requirePublicTenant } from "@/lib/guards";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -77,7 +76,7 @@ export async function POST(req: Request) {
     // 3. Resolve active tenant from trusted request host / same-origin referer path
     const tenant = await requirePublicTenant(req);
     if (!tenant.ok) return tenant.response;
-    const { school } = tenant;
+    const { school, tenantDb } = tenant;
 
     // Secondary per-tenant flood guard (60 submissions per 15 min per school)
     const schoolLimit = await checkDistributedRateLimit(
@@ -131,9 +130,9 @@ export async function POST(req: Request) {
       data.studentName,
     );
 
-    const result = await db.transaction(async (tx) => {
+    const result = await tenantDb.transaction(async (tx) => {
       const existing = await tx.orm.public.AdmissionEnquiries.select("id")
-        .where({ schoolId: school.id, idempotencyKey })
+        .where({ idempotencyKey })
         .first();
 
       if (existing) {
@@ -141,12 +140,10 @@ export async function POST(req: Request) {
       }
 
       const firstStage = await tx.orm.public.CrmStages.select("id")
-        .where({ schoolId: school.id })
         .orderBy((s) => s.position.asc())
         .first();
 
       const inserted = await tx.orm.public.AdmissionEnquiries.create({
-        schoolId: school.id,
         studentName: data.studentName,
         parentName: data.parentName,
         phone: data.phone,
@@ -159,7 +156,6 @@ export async function POST(req: Request) {
       });
 
       await tx.orm.public.EnquiryLogs.create({
-        schoolId: school.id,
         enquiryId: inserted.id,
         userId: null,
         action: "created",

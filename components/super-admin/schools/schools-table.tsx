@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FiExternalLink, FiGlobe, FiPower } from "react-icons/fi";
+import { FiExternalLink, FiGlobe, FiPower, FiDatabase } from "react-icons/fi";
 import type { SchoolRow } from "./types";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";
 import {
@@ -33,6 +33,7 @@ interface SchoolsTableProps {
   togglingId: string | null;
   onToggleActive: (school: SchoolRow) => Promise<void>;
   onManageDomain: (school: SchoolRow) => void;
+  onManageDatabase: (school: SchoolRow) => void;
 }
 
 export function SchoolsTable({
@@ -41,6 +42,7 @@ export function SchoolsTable({
   togglingId,
   onToggleActive,
   onManageDomain,
+  onManageDatabase,
 }: SchoolsTableProps) {
   const [suspendTarget, setSuspendTarget] = useState<SchoolRow | null>(null);
 
@@ -104,7 +106,7 @@ export function SchoolsTable({
                         {school.name}
                       </div>
                       <div className="font-mono text-[11px] text-muted-foreground">
-                        /{school.slug}
+                        /{school.slug} · {school.tenantKey}
                       </div>
                     </TableCell>
                     <TableCell className="px-4">
@@ -124,15 +126,23 @@ export function SchoolsTable({
                       </a>
                     </TableCell>
                     <TableCell className="px-4">
-                      {school.isActive ? (
+                      {!school.isActive ||
+                      school.provisioningStatus === "suspended" ? (
+                        <Badge variant="destructive">Suspended</Badge>
+                      ) : school.provisioningStatus === "pending" ? (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        >
+                          Pending DB
+                        </Badge>
+                      ) : (
                         <Badge
                           variant="outline"
                           className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                         >
                           Active
                         </Badge>
-                      ) : (
-                        <Badge variant="destructive">Suspended</Badge>
                       )}
                     </TableCell>
                     <TableCell className="px-4 text-right">
@@ -147,6 +157,20 @@ export function SchoolsTable({
                           <FiGlobe className="h-3.5 w-3.5" />
                           <span>
                             {school.customDomain ? "Domain" : "Add Domain"}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onManageDatabase(school)}
+                          className="h-8 gap-1.5 text-xs"
+                        >
+                          <FiDatabase className="h-3.5 w-3.5" />
+                          <span>
+                            {school.provisioningStatus === "pending"
+                              ? "Attach DB"
+                              : "Database"}
                           </span>
                         </Button>
 

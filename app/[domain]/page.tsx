@@ -1,7 +1,5 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { db } from "@/prisma/db";
 import { requireTenantPage } from "@/lib/tenant";
 import {
   isModuleAllowedForType,
@@ -15,7 +13,7 @@ interface PageProps {
 
 export default async function SchoolHomePage({ params }: PageProps) {
   const { domain } = await params;
-  const [{ school }, headersList] = await Promise.all([
+  const [{ school, tenantDb }, headersList] = await Promise.all([
     requireTenantPage(domain),
     headers(),
   ]);
@@ -31,8 +29,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
 
   const [schoolNotices, schoolAchievements, schoolGallery, featuredPrograms] =
     await Promise.all([
-      db.orm.public.Notices.where({
-        schoolId: school.id,
+      tenantDb.orm.public.Notices.where({
         isPublished: true,
       })
         .orderBy((n) => n.createdAt.desc())
@@ -40,8 +37,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
         .all(),
 
       canShow("achievements")
-        ? db.orm.public.Achievements.where({
-            schoolId: school.id,
+        ? tenantDb.orm.public.Achievements.where({
             isPublished: true,
           })
             .orderBy((a) => a.displayOrder.asc())
@@ -49,8 +45,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
             .all()
         : Promise.resolve([]),
 
-      db.orm.public.GalleryItems.where({
-        schoolId: school.id,
+      tenantDb.orm.public.GalleryItems.where({
         isPublished: true,
       })
         .orderBy((g) => g.createdAt.desc())
@@ -58,8 +53,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
         .all(),
 
       canShow("programs")
-        ? db.orm.public.Programs.where({
-            schoolId: school.id,
+        ? tenantDb.orm.public.Programs.where({
             isPublished: true,
           })
             .orderBy([(p) => p.displayOrder.asc(), (p) => p.createdAt.desc()])

@@ -1,4 +1,6 @@
-import "dotenv/config";
+import { config } from "dotenv";
+config({ path: ".env.local" });
+config({ path: ".env" });
 import { definePrismaConfig } from "prisma/config";
 import {
   defineConfig as ormConfig,
@@ -14,7 +16,7 @@ export default definePrismaConfig({
       requiredCapabilities: [...postgres18, ...postgresDriver],
     },
     db: {
-      connection: process.env["TENANT_SANDBOX_DATABASE_URL"]!,
+      connection: process.env["SEED_K12_DATABASE_URL"]!,
     },
     migrations: {
       dir: "./migrations/tenant",

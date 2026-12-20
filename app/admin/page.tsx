@@ -15,7 +15,7 @@ import { SchoolAdminDashboard } from "@/components/admin/dashboard/school-admin-
 import { CmsManagerDashboard } from "@/components/admin/dashboard/cms-manager-dashboard";
 import { CrmManagerDashboard } from "@/components/admin/dashboard/crm-manager-dashboard";
 import { DashboardSkeleton } from "@/components/admin/dashboard/dashboard-skeleton";
-import { controlDb } from "@/lib/prisma/resolver";
+import { controlDb, getTenantDb } from "@/lib/prisma/resolver";
 
 export const dynamic = "force-dynamic";
 
@@ -46,11 +46,19 @@ async function AdminOverviewContent() {
     "phone",
     "address",
     "institutionContent",
+    "provisioningStatus",
+    "dbConnectionRef",
+    "tenantKey",
   )
     .where({ id: session.schoolId })
     .first();
 
-  if (!school || !school.isActive) {
+  if (
+    !school ||
+    !school.isActive ||
+    school.provisioningStatus !== "active" ||
+    !school.dbConnectionRef
+  ) {
     redirect("/login");
   }
 
@@ -64,9 +72,11 @@ async function AdminOverviewContent() {
     slug: school.slug,
     customDomain: school.customDomain,
   });
+  const tenantDb = getTenantDb(school.tenantKey, school.dbConnectionRef);
 
   const ctx: DashboardSchoolContext = {
     id: school.id,
+    tenantDb: tenantDb,
     name: school.name,
     schoolType,
     enabledModules,

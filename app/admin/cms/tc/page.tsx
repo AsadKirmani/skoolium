@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { db } from "@/prisma/db";
+import { controlDb } from "@/lib/prisma/resolver";
 import { getSession } from "@/lib/auth";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
@@ -17,14 +17,16 @@ export default async function AdminTcPage() {
     redirect("/admin");
   }
 
-  const school = await db.orm.public.Schools.select(
+  const school = await controlDb.orm.public.Schools.select(
     "schoolType",
     "enabledModules",
+    "provisioningStatus",
+    "isActive",
   )
     .where({ id: session.schoolId })
     .first();
 
-  if (!school) {
+  if (!school || !school.isActive || school.provisioningStatus !== "active") {
     redirect("/admin");
   }
 

@@ -508,6 +508,52 @@ export async function PATCH(req: Request) {
 
   if (Object.keys(updates).length > 0) {
     try {
+      // Agar naya DB URL attach ho raha hai ya pending se active kar rahe ho, toh stages seed + verify karo
+      const activatingWithDb =
+        updates.dbConnectionRef !== undefined ||
+        (updates.provisioningStatus === "active" &&
+          existing.provisioningStatus !== "active");
+
+      if (activatingWithDb) {
+        const effectiveDbRef =
+          updates.dbConnectionRef ??
+          (
+            await controlDb.orm.public.Schools.select("dbConnectionRef")
+              .where({ id })
+              .first()
+          )?.dbConnectionRef;
+
+        if (!effectiveDbRef) {
+          return NextResponse.json(
+            {
+              error:
+                "Attach a tenant database URL before activating this school",
+            },
+            { status: 400, headers: NO_STORE_HEADERS },
+          );
+        }
+
+        try {
+          evictTenantDb(existing.tenantKey);
+          const tenantDb = getTenantDb(existing.tenantKey, effectiveDbRef);
+          await tenantDb.orm.public.CrmStages.createAll([...DEFAULT_STAGES], {
+            onConflict: "skip",
+          });
+        } catch (err) {
+          evictTenantDb(existing.tenantKey);
+          console.error(
+            `[patch] Tenant DB verification failed for ${existing.tenantKey}:`,
+            err,
+          );
+          return NextResponse.json(
+            {
+              error:
+                "Could not connect or seed tenant DB. Ensure schema is initialized via prisma db init first.",
+            },
+            { status: 400, headers: NO_STORE_HEADERS },
+          );
+        }
+      }
       const dbResult = await controlDb.orm.public.Schools.where({ id }).update(
         updates,
       );

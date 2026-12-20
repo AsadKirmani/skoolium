@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { and, or } from "@prisma/orm-postgres/orm-client";
-import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
 import {
   jsonError,
@@ -142,13 +141,15 @@ function buildUpdateTcSchema(schoolId: string) {
 
 export async function GET(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
     module: "tcVerification",
   });
   if (!auth.ok) return auth.response;
 
   const schoolId = auth.session.schoolId;
-  if (!schoolId) return jsonError("School scope missing", 403);
+  if (!schoolId || !auth.tenantDb) {
+    return jsonError("School scope missing", 403);
+  }
 
   const pageParams = parseCursorPageParams(req.url, {
     defaultLimit: 50,
@@ -167,29 +168,40 @@ export async function GET(req: Request) {
   }
 
   try {
-    const baseQuery = db.orm.public.TcRecords.where((t) => {
-      const conditions = [t.schoolId.eq(schoolId)];
+    const hasStatusFilter = statusFilter !== "all";
+    const hasSearchFilter = Boolean(rawQuery);
 
-      if (statusFilter === "verified") {
-        conditions.push(t.isVerified.eq(true));
-      } else if (statusFilter === "unverified") {
-        conditions.push(t.isVerified.eq(false));
-      }
+    const filteredQuery =
+      hasStatusFilter || hasSearchFilter
+        ? auth.tenantDb.orm.public.TcRecords.where((t) => {
+            const conditions = [];
 
-      if (rawQuery) {
-        const pattern = `%${escapeLikePattern(rawQuery)}%`;
-        conditions.push(
-          or(
-            t.tcNumber.ilike(pattern),
-            t.admissionNo.ilike(pattern),
-            t.studentName.ilike(pattern),
-            t.fatherName.ilike(pattern),
-          ),
-        );
-      }
+            if (statusFilter === "verified") {
+              conditions.push(t.isVerified.eq(true));
+            } else if (statusFilter === "unverified") {
+              conditions.push(t.isVerified.eq(false));
+            }
 
-      return and(...conditions);
-    }).orderBy([(t) => t.createdAt.desc(), (t) => t.id.desc()]);
+            if (hasSearchFilter) {
+              const pattern = `%${escapeLikePattern(rawQuery)}%`;
+              conditions.push(
+                or(
+                  t.tcNumber.ilike(pattern),
+                  t.admissionNo.ilike(pattern),
+                  t.studentName.ilike(pattern),
+                  t.fatherName.ilike(pattern),
+                ),
+              );
+            }
+
+            return conditions.length === 1 ? conditions[0] : and(...conditions);
+          })
+        : auth.tenantDb.orm.public.TcRecords;
+
+    const baseQuery = filteredQuery.orderBy([
+      (t) => t.createdAt.desc(),
+      (t) => t.id.desc(),
+    ]);
 
     const rawRecords = await (pageParams.cursor
       ? baseQuery.cursor(pageParams.cursor)
@@ -212,13 +224,15 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "tcVerification",
   });
   if (!auth.ok) return auth.response;
 
   const schoolId = auth.session.schoolId;
-  if (!schoolId) return jsonError("School scope missing", 403);
+  if (!schoolId || !auth.tenantDb) {
+    return jsonError("School scope missing", 403);
+  }
 
   const body = await parseJsonBody(req);
   if (!body.ok) return body.response;
@@ -233,8 +247,8 @@ export async function POST(req: Request) {
 
   try {
     const escapedTc = escapeLikePattern(parsed.data.tcNumber);
-    const duplicate = await db.orm.public.TcRecords.select("id")
-      .where((t) => and(t.schoolId.eq(schoolId), t.tcNumber.ilike(escapedTc)))
+    const duplicate = await auth.tenantDb.orm.public.TcRecords.select("id")
+      .where((t) => t.tcNumber.ilike(escapedTc))
       .first();
 
     if (duplicate) {
@@ -244,8 +258,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const created = await db.orm.public.TcRecords.create({
-      schoolId,
+    const created = await auth.tenantDb.orm.public.TcRecords.create({
       ...parsed.data,
     });
 
@@ -265,13 +278,15 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
     module: "tcVerification",
   });
   if (!auth.ok) return auth.response;
 
   const schoolId = auth.session.schoolId;
-  if (!schoolId) return jsonError("School scope missing", 403);
+  if (!schoolId || !auth.tenantDb) {
+    return jsonError("School scope missing", 403);
+  }
 
   const body = await parseJsonBody(req);
   if (!body.ok) return body.response;
@@ -294,12 +309,12 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const existing = await db.orm.public.TcRecords.select(
+    const existing = await auth.tenantDb.orm.public.TcRecords.select(
       "id",
       "tcNumber",
       "fileUrl",
     )
-      .where({ id, schoolId })
+      .where({ id })
       .first();
 
     if (!existing) {
@@ -311,8 +326,8 @@ export async function PATCH(req: Request) {
       updates.tcNumber.toLowerCase() !== existing.tcNumber.toLowerCase()
     ) {
       const escapedTc = escapeLikePattern(updates.tcNumber);
-      const duplicate = await db.orm.public.TcRecords.select("id")
-        .where((t) => and(t.schoolId.eq(schoolId), t.tcNumber.ilike(escapedTc)))
+      const duplicate = await auth.tenantDb.orm.public.TcRecords.select("id")
+        .where((t) => t.tcNumber.ilike(escapedTc))
         .first();
 
       if (duplicate && duplicate.id !== existing.id) {
@@ -323,9 +338,8 @@ export async function PATCH(req: Request) {
       }
     }
 
-    const updated = await db.orm.public.TcRecords.where({
+    const updated = await auth.tenantDb.orm.public.TcRecords.where({
       id: existing.id,
-      schoolId,
     }).update(updates);
 
     if (!updated) {
@@ -361,29 +375,33 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.delete",
     module: "tcVerification",
   });
   if (!auth.ok) return auth.response;
 
   const schoolId = auth.session.schoolId;
-  if (!schoolId) return jsonError("School scope missing", 403);
+  if (!schoolId || !auth.tenantDb) {
+    return jsonError("School scope missing", 403);
+  }
 
   const target = await parseDeleteId(req, "TC record ID");
   if (!target.ok) return target.response;
 
   try {
-    const existing = await db.orm.public.TcRecords.select("id", "fileUrl")
-      .where({ id: target.id, schoolId })
+    const existing = await auth.tenantDb.orm.public.TcRecords.select(
+      "id",
+      "fileUrl",
+    )
+      .where({ id: target.id })
       .first();
 
     if (!existing) {
       return jsonError("TC record not found", 404);
     }
 
-    await db.orm.public.TcRecords.where({
+    await auth.tenantDb.orm.public.TcRecords.where({
       id: existing.id,
-      schoolId,
     }).delete();
 
     if (existing.fileUrl && isTenantPrivateTcKey(schoolId, existing.fileUrl)) {

@@ -395,16 +395,6 @@
     "namespaces": {
       "public": {
         "entries": {
-          "extension": {
-            "pg_stat_statements": {
-              "kind": "extension",
-              "name": "pg_stat_statements"
-            },
-            "prisma_postgres": {
-              "kind": "extension",
-              "name": "prisma_postgres"
-            }
-          },
           "native_enum": {
             "provisioning_status": {
               "kind": "postgres-enum",
@@ -791,7 +781,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1c5c7fa68082e0afe98edb0370a6dcc4fae3df6f6a641037c337654340cd33df"
+    "storageHash": "c35cf6af8956c8e01337e651778882333f44559f7a1554200f75b09a208c96dd"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

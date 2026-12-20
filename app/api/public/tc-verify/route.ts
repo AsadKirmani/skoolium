@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { db } from "@/prisma/db";
 import { and } from "@prisma/orm-postgres/orm-client";
 import { getClientIp, checkDistributedRateLimit } from "@/lib/rate-limit";
 import { requirePublicTenant } from "@/lib/guards";
@@ -84,7 +83,7 @@ export async function POST(req: Request) {
     const safeTcNumber = escapeLikePattern(parsed.data.tcNumber);
     const safeAdmissionNo = escapeLikePattern(parsed.data.admissionNo);
 
-    const record = await db.orm.public.TcRecords.select(
+    const record = await tenant.tenantDb.orm.public.TcRecords.select(
       "tcNumber",
       "studentName",
       "classLastStudied",
@@ -93,7 +92,6 @@ export async function POST(req: Request) {
     )
       .where((t) =>
         and(
-          t.schoolId.eq(tenant.school.id),
           t.isVerified.eq(true),
           t.tcNumber.ilike(safeTcNumber),
           t.admissionNo.ilike(safeAdmissionNo),

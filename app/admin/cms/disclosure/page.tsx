@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
 import type { EnabledModules, MandatoryDisclosureInfo } from "@/types/school";
 import { DisclosureWorkspace } from "@/components/admin/disclosure/disclosure-workspace";
+import { controlDb, getTenantDb } from "@/lib/prisma/resolver";
 
 export default async function DisclosurePage() {
   const session = await getSession();
@@ -17,15 +17,24 @@ export default async function DisclosurePage() {
     redirect("/admin");
   }
 
-  const school = await db.orm.public.Schools.select(
+  const school = await controlDb.orm.public.Schools.select(
     "schoolType",
     "enabledModules",
     "disclosureInfo",
+    "tenantKey",
+    "dbConnectionRef",
+    "provisioningStatus",
+    "isActive",
   )
     .where({ id: session.schoolId })
     .first();
 
-  if (!school) {
+  if (
+    !school ||
+    !school.isActive ||
+    school.provisioningStatus !== "active" ||
+    !school.dbConnectionRef
+  ) {
     redirect("/admin");
   }
 
@@ -37,8 +46,9 @@ export default async function DisclosurePage() {
   if (!modules.mandatoryDisclosure) {
     redirect("/admin");
   }
+  const tenantDb = getTenantDb(school.tenantKey, school.dbConnectionRef);
 
-  const docs = await db.orm.public.DisclosureDocs.select(
+  const docs = await tenantDb.orm.public.DisclosureDocs.select(
     "id",
     "code",
     "title",
@@ -46,7 +56,6 @@ export default async function DisclosurePage() {
     "fileSizeLabel",
     "displayOrder",
   )
-    .where({ schoolId: session.schoolId })
     .orderBy([(d) => d.displayOrder.asc(), (d) => d.code.asc()])
     .all();
 

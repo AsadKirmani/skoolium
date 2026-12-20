@@ -1,6 +1,6 @@
 import { and, or } from "@prisma/orm-postgres/orm-client";
 import { z } from "zod";
-import { db } from "@/prisma/db";
+import { controlDb } from "@/lib/prisma/resolver";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { formatDateIst, isoDateTimeSchema } from "@/lib/date-utils";
 import { requireAdmin } from "@/lib/guards";
@@ -77,12 +77,12 @@ function stripEmptyMetadata(
 
 export async function GET(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "crm_manager"],
+    permission: "crm.enquiries.view_all",
     module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -107,27 +107,37 @@ export async function GET(req: Request) {
   }
 
   const schoolId = auth.session.schoolId;
+  const hasStageFilter = Boolean(rawStageId && rawStageId !== "all");
+  const hasSearchFilter = Boolean(rawQuery);
 
-  const baseLeadsQuery = db.orm.public.AdmissionEnquiries.where((e) => {
-    const conditions = [e.schoolId.eq(schoolId)];
+  const filteredLeadsQuery =
+    hasStageFilter || hasSearchFilter
+      ? auth.tenantDb.orm.public.AdmissionEnquiries.where((e) => {
+          const conditions = [];
 
-    if (rawStageId && rawStageId !== "all") {
-      conditions.push(e.stageId.eq(rawStageId));
-    }
+          if (hasStageFilter) {
+            conditions.push(e.stageId.eq(rawStageId));
+          }
 
-    if (rawQuery) {
-      const pattern = `%${escapeLikePattern(rawQuery)}%`;
-      conditions.push(
-        or(
-          e.studentName.ilike(pattern),
-          e.parentName.ilike(pattern),
-          e.phone.ilike(pattern),
-        ),
-      );
-    }
+          if (hasSearchFilter) {
+            const pattern = `%${escapeLikePattern(rawQuery)}%`;
+            conditions.push(
+              or(
+                e.studentName.ilike(pattern),
+                e.parentName.ilike(pattern),
+                e.phone.ilike(pattern),
+              ),
+            );
+          }
 
-    return and(...conditions);
-  }).orderBy([(e) => e.createdAt.desc(), (e) => e.id.desc()]);
+          return conditions.length === 1 ? conditions[0] : and(...conditions);
+        })
+      : auth.tenantDb.orm.public.AdmissionEnquiries;
+
+  const baseLeadsQuery = filteredLeadsQuery.orderBy([
+    (e) => e.createdAt.desc(),
+    (e) => e.id.desc(),
+  ]);
 
   const pagedLeadsQuery = pageParams.cursor
     ? baseLeadsQuery.cursor(pageParams.cursor)
@@ -135,19 +145,23 @@ export async function GET(req: Request) {
 
   const [rawLeads, stages, allStaff] = await Promise.all([
     pagedLeadsQuery.limit(pageParams.limit + 1).all(),
-    db.orm.public.CrmStages.where({ schoolId })
-      .orderBy((s) => s.position.asc())
-      .all(),
-    db.orm.public.Users.select("id", "name", "role")
+    auth.tenantDb.orm.public.CrmStages.orderBy((s) => s.position.asc()).all(),
+    controlDb.orm.public.Users.select("id", "name", "role")
       .where({ schoolId, isActive: true })
       .all(),
   ]);
 
   const {
-    items: leads,
+    items: pagedLeads,
     nextCursor,
     hasMore,
   } = buildCursorPage(rawLeads, pageParams.limit);
+
+  // Expose `assignedTo` alongside `assignedToUserId` for existing CRM UI compatibility
+  const leads = pagedLeads.map((lead) => ({
+    ...lead,
+    assignedTo: lead.assignedToUserId,
+  }));
 
   const staff = allStaff.filter((u) =>
     ["school_admin", "crm_manager"].includes(u.role),
@@ -169,12 +183,12 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "crm_manager"],
+    permission: "crm.enquiries.create",
     module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -189,7 +203,6 @@ export async function POST(req: Request) {
     );
   }
 
-  const schoolId = auth.session.schoolId;
   const userId = auth.session.userId;
   const data = parsed.data;
   const schoolType = (auth.school?.schoolType ?? "k12") as SchoolType;
@@ -207,24 +220,22 @@ export async function POST(req: Request) {
 
   let validStageId: string | null = null;
   if (data.stageId) {
-    const st = await db.orm.public.CrmStages.select("id")
-      .where({ id: data.stageId, schoolId })
+    const st = await auth.tenantDb.orm.public.CrmStages.select("id")
+      .where({ id: data.stageId })
       .first();
     if (!st) {
       return jsonError("Invalid pipeline stage", 400);
     }
     validStageId = st.id;
   } else {
-    const firstStage = await db.orm.public.CrmStages.select("id")
-      .where({ schoolId })
+    const firstStage = await auth.tenantDb.orm.public.CrmStages.select("id")
       .orderBy((s) => s.position.asc())
       .first();
     validStageId = firstStage?.id ?? null;
   }
 
-  const created = await db.transaction(async (tx) => {
+  const created = await auth.tenantDb.transaction(async (tx) => {
     const lead = await tx.orm.public.AdmissionEnquiries.create({
-      schoolId,
       studentName: data.studentName,
       parentName: data.parentName,
       phone: data.phone,
@@ -237,7 +248,6 @@ export async function POST(req: Request) {
     });
 
     await tx.orm.public.EnquiryLogs.create({
-      schoolId,
       enquiryId: lead.id,
       userId,
       action: "created",
@@ -247,17 +257,17 @@ export async function POST(req: Request) {
     return lead;
   });
 
-  return jsonOk(created, 201);
+  return jsonOk({ ...created, assignedTo: created.assignedToUserId }, 201);
 }
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "crm_manager"],
+    permission: "crm.enquiries.assign",
     module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -278,7 +288,7 @@ export async function PATCH(req: Request) {
 
   let assignedStaffName: string | null = null;
   if (assignedTo) {
-    const targetUser = await db.orm.public.Users.select(
+    const targetUser = await controlDb.orm.public.Users.select(
       "id",
       "name",
       "role",
@@ -300,9 +310,8 @@ export async function PATCH(req: Request) {
     assignedStaffName = targetUser.name;
   }
 
-  const existing = await db.orm.public.AdmissionEnquiries.where({
+  const existing = await auth.tenantDb.orm.public.AdmissionEnquiries.where({
     id,
-    schoolId,
   }).first();
 
   if (!existing) {
@@ -311,8 +320,11 @@ export async function PATCH(req: Request) {
 
   let nextStageName: string | null = null;
   if (stageId) {
-    const targetStage = await db.orm.public.CrmStages.select("id", "name")
-      .where({ id: stageId, schoolId })
+    const targetStage = await auth.tenantDb.orm.public.CrmStages.select(
+      "id",
+      "name",
+    )
+      .where({ id: stageId })
       .first();
 
     if (!targetStage) {
@@ -325,19 +337,18 @@ export async function PATCH(req: Request) {
     updatedAt: Date;
     stageId?: string;
     nextFollowUpAt?: Date | null;
-    assignedTo?: string | null;
+    assignedToUserId?: string | null;
   } = {
     updatedAt: new Date(),
   };
 
   if (stageId !== undefined) updates.stageId = stageId;
   if (nextFollowUpAt !== undefined) updates.nextFollowUpAt = nextFollowUpAt;
-  if (assignedTo !== undefined) updates.assignedTo = assignedTo;
+  if (assignedTo !== undefined) updates.assignedToUserId = assignedTo;
 
-  const updated = await db.transaction(async (tx) => {
+  const updated = await auth.tenantDb.transaction(async (tx) => {
     const row = await tx.orm.public.AdmissionEnquiries.where({
       id,
-      schoolId,
     }).update(updates);
 
     const logParts: string[] = [];
@@ -352,7 +363,7 @@ export async function PATCH(req: Request) {
           : "Follow-up cleared",
       );
     }
-    if (assignedTo !== undefined && assignedTo !== existing.assignedTo) {
+    if (assignedTo !== undefined && assignedTo !== existing.assignedToUserId) {
       logParts.push(
         assignedStaffName
           ? `Assigned to ${assignedStaffName}`
@@ -366,7 +377,6 @@ export async function PATCH(req: Request) {
     const stageChanged = Boolean(nextStageName && stageId !== existing.stageId);
     if (logParts.length > 0 && row) {
       await tx.orm.public.EnquiryLogs.create({
-        schoolId,
         enquiryId: row.id,
         userId,
         action: stageChanged ? "stage_change" : "follow_up",
@@ -378,5 +388,9 @@ export async function PATCH(req: Request) {
     return row;
   });
 
-  return jsonOk(updated);
+  if (!updated) {
+    return jsonError("Enquiry not found", 404);
+  }
+
+  return jsonOk({ ...updated, assignedTo: updated.assignedToUserId });
 }

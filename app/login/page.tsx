@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { AdminThemeProvider } from "@/components/admin/admin-theme-provider";
 import { LoginForm } from "@/components/auth/login-form";
+import { controlDb } from "@/lib/prisma/resolver";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,7 @@ export default async function LoginPage() {
         redirect("/super-admin");
       }
     } else if (session.schoolId) {
-      const school = await db.orm.public.Schools.select("id", "isActive")
+      const school = await controlDb.orm.public.Schools.select("id", "isActive")
         .where({ id: session.schoolId })
         .first();
 

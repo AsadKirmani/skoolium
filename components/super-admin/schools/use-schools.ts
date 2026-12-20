@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type {
   DomainSyncResult,
   OnboardSchoolInput,
+  ProvisioningStatus,
   SchoolRow,
 } from "./types";
 import type { VercelDomainStatus } from "@/lib/vercel-domains";
@@ -70,6 +71,7 @@ export function useSchools() {
       ok: boolean;
       error?: string;
       domainSync?: DomainSyncResult | null;
+      provisioningWarning?: string | null;
     }> => {
       const payload: OnboardSchoolInput = {
         name: input.name.trim(),
@@ -79,6 +81,7 @@ export function useSchools() {
         adminName: input.adminName.trim(),
         adminEmail: input.adminEmail.trim().toLowerCase(),
         adminPassword: input.adminPassword,
+        tenantDatabaseUrl: input.tenantDatabaseUrl
       };
 
       try {
@@ -101,6 +104,7 @@ export function useSchools() {
         return {
           ok: true,
           domainSync: (data?.domainSync as DomainSyncResult | null) ?? null,
+          provisioningWarning: (data?.provisioningWarning as string | undefined) ?? null
         };
       } catch {
         return {
@@ -111,6 +115,53 @@ export function useSchools() {
     },
     [refreshSchools],
   );
+
+  const updateSchoolDatabase = useCallback(
+  async (
+    schoolId: string,
+    input: {
+      tenantDatabaseUrl?: string;
+      provisioningStatus?: ProvisioningStatus;
+    },
+  ): Promise<{ ok: boolean; error?: string; school?: SchoolRow }> => {
+    try {
+      const res = await fetch("/api/super-admin/schools", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          id: schoolId,
+          ...(input.tenantDatabaseUrl?.trim()
+            ? { tenantDatabaseUrl: input.tenantDatabaseUrl.trim() }
+            : {}),
+          ...(input.provisioningStatus
+            ? { provisioningStatus: input.provisioningStatus }
+            : {}),
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: data?.error || "Failed to update tenant database",
+        };
+      }
+
+      const updatedSchool = data?.school as SchoolRow | undefined;
+      if (updatedSchool) {
+        setSchools((prev) =>
+          prev.map((s) => (s.id === schoolId ? { ...s, ...updatedSchool } : s)),
+        );
+      }
+
+      return { ok: true, school: updatedSchool };
+    } catch {
+      return { ok: false, error: "Network error while updating tenant DB" };
+    }
+  },
+  [],
+);
 
   const toggleSchoolActive = useCallback(
     async (school: SchoolRow) => {
@@ -248,5 +299,6 @@ export function useSchools() {
     toggleSchoolActive,
     updateSchoolDomain,
     verifySchoolDomain,
+    updateSchoolDatabase
   };
 }

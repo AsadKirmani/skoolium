@@ -1,4 +1,3 @@
-import { db } from "@/prisma/db";
 import {
   jsonError,
   jsonOk,
@@ -13,30 +12,28 @@ import {
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
-  const rows = await db.orm.public.Notices.where({
-    schoolId: auth.session.schoolId,
-  })
-    .orderBy((n) => n.createdAt.desc())
-    .all();
+  const rows = await auth.tenantDb.orm.public.Notices.orderBy((n) =>
+    n.createdAt.desc(),
+  ).all();
 
   return jsonOk({ notices: rows });
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -51,8 +48,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const created = await db.orm.public.Notices.create({
-    schoolId: auth.session.schoolId,
+  const created = await auth.tenantDb.orm.public.Notices.create({
     title: parsed.data.title,
     category: parsed.data.category,
     noticeDate: parsed.data.noticeDate,
@@ -65,11 +61,11 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -84,9 +80,8 @@ export async function PATCH(req: Request) {
     );
   }
 
-  const updated = await db.orm.public.Notices.where({
+  const updated = await auth.tenantDb.orm.public.Notices.where({
     id: parsed.data.id,
-    schoolId: auth.session.schoolId,
   }).update({ isPublished: parsed.data.isPublished });
 
   if (!updated) {
@@ -98,20 +93,19 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.delete",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
   const parsedId = await parseDeleteId(req, "notice ID");
   if (!parsedId.ok) return parsedId.response;
 
-  const deleted = await db.orm.public.Notices.where({
+  const deleted = await auth.tenantDb.orm.public.Notices.where({
     id: parsedId.id,
-    schoolId: auth.session.schoolId,
   }).delete();
 
   if (!deleted) {

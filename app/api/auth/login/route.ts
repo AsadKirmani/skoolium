@@ -1,7 +1,6 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { createSession, type UserRole } from "@/lib/auth";
 import {
@@ -12,6 +11,7 @@ import {
   recordLoginFailure,
 } from "@/lib/rate-limit";
 import { resolveHostContext } from "@/lib/tenant";
+import { controlDb } from "@/lib/prisma/resolver";
 
 // Precomputed valid bcrypt hash (cost 12) to equalize response timing when user is not found
 const DUMMY_PASSWORD_HASH =
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const user = await db.orm.public.Users.select(
+  const user = await controlDb.orm.public.Users.select(
     "id",
     "schoolId",
     "role",
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
       return jsonError("Invalid account configuration", 403);
     }
 
-    const school = await db.orm.public.Schools.select("id", "isActive")
+    const school = await controlDb.orm.public.Schools.select("id", "isActive")
       .where({ id: user.schoolId })
       .first();
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { and } from "@prisma/orm-postgres/orm-client";
-import { db } from "@/prisma/db";
+import { controlDb } from "@/lib/prisma/resolver";
 import { requireAdmin } from "@/lib/guards";
 import { checkDistributedRateLimit } from "@/lib/rate-limit";
 import type { SchoolType } from "@/types/school";
@@ -76,12 +76,19 @@ function getCategoryColumns(schoolType: SchoolType) {
 
 export async function GET(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin"],
+    permission: "crm.enquiries.export",
     module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
 
-  const schoolId = auth.session.schoolId!;
+  if (!auth.session.schoolId || !auth.tenantDb) {
+    return NextResponse.json(
+      { error: "School scope missing" },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const schoolId = auth.session.schoolId;
   const rate = await checkDistributedRateLimit(
     `crm-export:${schoolId}:${auth.session.userId}`,
     15,
@@ -120,31 +127,37 @@ export async function GET(req: Request) {
 
   const schoolType = (auth.school?.schoolType ?? "k12") as SchoolType;
 
+  const baseLeads = auth.tenantDb.orm.public.AdmissionEnquiries.select(
+    "studentName",
+    "parentName",
+    "phone",
+    "classApplyingFor",
+    "source",
+    "stageId",
+    "assignedToUserId",
+    "nextFollowUpAt",
+    "metadata",
+    "notes",
+    "createdAt",
+  );
+
+  const filteredLeads =
+    fromDate || toDate
+      ? baseLeads.where((e) => {
+          const conditions = [];
+          if (fromDate) conditions.push(e.createdAt.gte(fromDate));
+          if (toDate) conditions.push(e.createdAt.lte(toDate));
+          return conditions.length === 1 ? conditions[0] : and(...conditions);
+        })
+      : baseLeads;
+
   const [leads, stages, staff] = await Promise.all([
-    db.orm.public.AdmissionEnquiries.select(
-      "studentName",
-      "parentName",
-      "phone",
-      "classApplyingFor",
-      "source",
-      "stageId",
-      "assignedTo",
-      "nextFollowUpAt",
-      "metadata",
-      "notes",
-      "createdAt",
-    )
-      .where((e) => {
-        const conditions = [e.schoolId.eq(schoolId)];
-        if (fromDate) conditions.push(e.createdAt.gte(fromDate));
-        if (toDate) conditions.push(e.createdAt.lte(toDate));
-        return and(...conditions);
-      })
+    filteredLeads
       .orderBy([(e) => e.createdAt.desc(), (e) => e.id.desc()])
       .limit(MAX_EXPORT_ROWS + 1)
       .all(),
-    db.orm.public.CrmStages.select("id", "name").where({ schoolId }).all(),
-    db.orm.public.Users.select("id", "name").where({ schoolId }).all(),
+    auth.tenantDb.orm.public.CrmStages.select("id", "name").all(),
+    controlDb.orm.public.Users.select("id", "name").where({ schoolId }).all(),
   ]);
 
   if (leads.length > MAX_EXPORT_ROWS) {
@@ -187,7 +200,9 @@ export async function GET(req: Request) {
       lead.classApplyingFor,
       lead.source,
       lead.stageId ? (stageMap.get(lead.stageId) ?? "") : "",
-      lead.assignedTo ? (staffMap.get(lead.assignedTo) ?? "") : "Unassigned",
+      lead.assignedToUserId
+        ? (staffMap.get(lead.assignedToUserId) ?? "")
+        : "Unassigned",
       formatIsoDate(lead.nextFollowUpAt),
       ...extraCols.map((c) => c.get(meta)),
       lead.notes ?? "",

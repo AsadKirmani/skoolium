@@ -48,9 +48,6 @@ namespace public {
     @@map("users")
   }
 
-  extension pg_stat_statements {}
-  extension prisma_postgres {}
-
   native_enum ProvisioningStatus {
     pending = "pending"
     active = "active"

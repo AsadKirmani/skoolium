@@ -1,4 +1,4 @@
-import { db } from "@/prisma/db";
+import type { TenantDb } from "@/lib/prisma/resolver";
 import { getEndOfTodayIst } from "@/lib/date-utils";
 import { MODULE_LABELS } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
@@ -25,11 +25,14 @@ export interface DashboardSchoolContext {
   phone: string | null;
   address: string | null;
   institutionContent: unknown;
+  tenantDb: TenantDb;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LOST_STAGE_REGEX = /\b(lost|closed|drop|dropped|reject|rejected|not interested|cancel)\b/i;
-const ADMITTED_STAGE_REGEX = /\b(admit|admitted|enroll|enrolled|won|confirm|confirmed|joined)\b/i;
+const LOST_STAGE_REGEX =
+  /\b(lost|closed|drop|dropped|reject|rejected|not interested|cancel)\b/i;
+const ADMITTED_STAGE_REGEX =
+  /\b(admit|admitted|enroll|enrolled|won|confirm|confirmed|joined)\b/i;
 
 function getIstDayBounds(now: Date) {
   const endOfTodayIst = getEndOfTodayIst(now);
@@ -133,8 +136,7 @@ function isAboutIncomplete(institutionContent: unknown): boolean {
 export async function getSchoolAdminDashboardData(
   ctx: DashboardSchoolContext,
 ): Promise<SchoolAdminDashboardData> {
-  const schoolId = ctx.id;
-  const { enabledModules, schoolType } = ctx;
+  const { tenantDb, enabledModules, schoolType } = ctx;
   const now = new Date();
   const { startOfTodayIst, endOfTodayIst } = getIstDayBounds(now);
   const sevenDaysAgo = new Date(now.getTime() - 7 * DAY_MS);
@@ -150,13 +152,12 @@ export async function getSchoolAdminDashboardData(
     achievements,
   ] = await Promise.all([
     enabledModules.admissionCrm
-      ? db.orm.public.CrmStages.select("id", "name", "position", "isFinal")
-          .where({ schoolId })
+      ? tenantDb.orm.public.CrmStages.select("id", "name", "position", "isFinal")
           .orderBy((s) => s.position.asc())
           .all()
       : Promise.resolve([]),
     enabledModules.admissionCrm
-      ? db.orm.public.AdmissionEnquiries.select(
+      ? tenantDb.orm.public.AdmissionEnquiries.select(
           "id",
           "stageId",
           "studentName",
@@ -164,61 +165,54 @@ export async function getSchoolAdminDashboardData(
           "nextFollowUpAt",
           "createdAt",
         )
-          .where({ schoolId })
           .orderBy((e) => e.createdAt.desc())
           .all()
       : Promise.resolve([]),
     enabledModules.admissionCrm
-      ? db.orm.public.EnquiryLogs.select(
+      ? tenantDb.orm.public.EnquiryLogs.select(
           "id",
           "enquiryId",
           "action",
           "remark",
           "createdAt",
         )
-          .where({ schoolId })
           .orderBy((l) => l.createdAt.desc())
           .all()
       : Promise.resolve([]),
-    db.orm.public.Notices.select(
+    tenantDb.orm.public.Notices.select(
       "id",
       "title",
       "category",
       "isPublished",
       "createdAt",
     )
-      .where({ schoolId })
       .orderBy((n) => n.createdAt.desc())
       .all(),
-    db.orm.public.GalleryItems.select(
+    tenantDb.orm.public.GalleryItems.select(
       "id",
       "title",
       "isPublished",
       "createdAt",
     )
-      .where({ schoolId })
       .orderBy((g) => g.createdAt.desc())
       .all(),
     enabledModules.programs
-      ? db.orm.public.Programs.select("id", "title", "isPublished", "createdAt")
-          .where({ schoolId })
+      ? tenantDb.orm.public.Programs.select("id", "title", "isPublished", "createdAt")
           .orderBy((p) => p.createdAt.desc())
           .all()
       : Promise.resolve([]),
     enabledModules.faculty
-      ? db.orm.public.Faculty.select("id", "name", "isPublished", "createdAt")
-          .where({ schoolId })
+      ? tenantDb.orm.public.Faculty.select("id", "name", "isPublished", "createdAt")
           .orderBy((f) => f.createdAt.desc())
           .all()
       : Promise.resolve([]),
     enabledModules.achievements
-      ? db.orm.public.Achievements.select(
+      ? tenantDb.orm.public.Achievements.select(
           "id",
           "studentName",
           "isPublished",
           "createdAt",
         )
-          .where({ schoolId })
           .orderBy((a) => a.createdAt.desc())
           .all()
       : Promise.resolve([]),
@@ -377,22 +371,20 @@ export async function getSchoolAdminDashboardData(
 export async function getCmsManagerDashboardData(
   ctx: DashboardSchoolContext,
 ): Promise<CmsManagerDashboardData> {
-  const schoolId = ctx.id;
-  const { enabledModules, schoolType } = ctx;
+  const { tenantDb, enabledModules, schoolType } = ctx;
 
   const [notices, gallery, programs, faculty, achievements, tcRecords] =
     await Promise.all([
-      db.orm.public.Notices.select(
+      tenantDb.orm.public.Notices.select(
         "id",
         "title",
         "category",
         "isPublished",
         "createdAt",
       )
-        .where({ schoolId })
         .orderBy((n) => n.createdAt.desc())
         .all(),
-      db.orm.public.GalleryItems.select(
+      tenantDb.orm.public.GalleryItems.select(
         "id",
         "title",
         "category",
@@ -400,23 +392,21 @@ export async function getCmsManagerDashboardData(
         "isPublished",
         "createdAt",
       )
-        .where({ schoolId })
         .orderBy((g) => g.createdAt.desc())
         .all(),
       enabledModules.programs
-        ? db.orm.public.Programs.select(
+        ? tenantDb.orm.public.Programs.select(
             "id",
             "title",
             "feeSummary",
             "isPublished",
             "createdAt",
           )
-            .where({ schoolId })
             .orderBy((p) => p.createdAt.desc())
             .all()
         : Promise.resolve([]),
       enabledModules.faculty
-        ? db.orm.public.Faculty.select(
+        ? tenantDb.orm.public.Faculty.select(
             "id",
             "name",
             "photoUrl",
@@ -424,25 +414,21 @@ export async function getCmsManagerDashboardData(
             "isPublished",
             "createdAt",
           )
-            .where({ schoolId })
             .orderBy((f) => f.createdAt.desc())
             .all()
         : Promise.resolve([]),
       enabledModules.achievements
-        ? db.orm.public.Achievements.select(
+        ? tenantDb.orm.public.Achievements.select(
             "id",
             "studentName",
             "isPublished",
             "createdAt",
           )
-            .where({ schoolId })
             .orderBy((a) => a.createdAt.desc())
             .all()
         : Promise.resolve([]),
       enabledModules.tcVerification
-        ? db.orm.public.TcRecords.select("id", "isVerified")
-            .where({ schoolId })
-            .all()
+        ? tenantDb.orm.public.TcRecords.select("id", "isVerified").all()
         : Promise.resolve([]),
     ]);
 
@@ -515,7 +501,6 @@ export async function getCmsManagerDashboardData(
       : []),
   ];
 
-  // Real actionable content gaps
   const tasks: ContentTaskItem[] = [];
 
   if (draftNotices > 0) {
@@ -586,7 +571,6 @@ export async function getCmsManagerDashboardData(
     }
   }
 
-  // Content completeness score across core website sections
   const checks = [
     publishedNotices > 0,
     publishedGallery > 0,
@@ -694,20 +678,19 @@ export async function getCrmManagerDashboardData(
     };
   }
 
-  const schoolId = ctx.id;
+  const { tenantDb } = ctx;
   const now = new Date();
   const { startOfTodayIst, endOfTodayIst } = getIstDayBounds(now);
   const sevenDaysAgo = new Date(now.getTime() - 7 * DAY_MS);
 
   const [stages, enquiries] = await Promise.all([
-    db.orm.public.CrmStages.select("id", "name", "position", "isFinal")
-      .where({ schoolId })
+    tenantDb.orm.public.CrmStages.select("id", "name", "position", "isFinal")
       .orderBy((s) => s.position.asc())
       .all(),
-    db.orm.public.AdmissionEnquiries.select(
+    tenantDb.orm.public.AdmissionEnquiries.select(
       "id",
       "stageId",
-      "assignedTo",
+      "assignedToUserId",
       "studentName",
       "parentName",
       "phone",
@@ -716,7 +699,6 @@ export async function getCrmManagerDashboardData(
       "nextFollowUpAt",
       "createdAt",
     )
-      .where({ schoolId })
       .orderBy((e) => e.createdAt.desc())
       .all(),
   ]);
@@ -749,7 +731,7 @@ export async function getCrmManagerDashboardData(
     if (isNewStage) newLeads++;
 
     const isClosed = Boolean(enq.stageId && finalIds.has(enq.stageId));
-    if (!isClosed && !enq.assignedTo) unassignedLeads++;
+    if (!isClosed && !enq.assignedToUserId) unassignedLeads++;
 
     if (enq.stageId && admittedIds.has(enq.stageId)) admittedLeads++;
     if (enq.stageId && lostIds.has(enq.stageId)) lostLeads++;
@@ -784,7 +766,7 @@ export async function getCrmManagerDashboardData(
         stageName:
           (enq.stageId ? stageMap.get(enq.stageId)?.name : null) ?? "New",
         source: enq.source,
-        isUnassigned: !enq.assignedTo,
+        isUnassigned: !enq.assignedToUserId,
         isOverdue,
         isDueToday,
         nextFollowUpAt: enq.nextFollowUpAt
@@ -812,7 +794,7 @@ export async function getCrmManagerDashboardData(
       stageName:
         (enq.stageId ? stageMap.get(enq.stageId)?.name : null) ?? "New",
       source: enq.source,
-      isUnassigned: !enq.assignedTo,
+      isUnassigned: !enq.assignedToUserId,
       isOverdue: false,
       isDueToday: false,
       nextFollowUpAt: enq.nextFollowUpAt

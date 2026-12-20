@@ -234,9 +234,6 @@ namespace public {
     @@map("daily_attendance")
   }
 
-  extension pg_stat_statements {}
-  extension prisma_postgres {}
-
   native_enum Gender {
     male = "male"
     female = "female"

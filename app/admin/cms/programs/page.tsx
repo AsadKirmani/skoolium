@@ -1,24 +1,55 @@
 import { redirect } from "next/navigation";
-import { db } from "@/prisma/db";
+import { controlDb, getTenantDb } from "@/lib/prisma/resolver";
 import { getSession } from "@/lib/auth";
-import { isModuleAllowedForType } from "@/lib/institution-capabilities";
+import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
+import type { SchoolType } from "@/lib/theme-tokens";
+import type { EnabledModules } from "@/types/school";
 import { ProgramsManager } from "@/components/admin/programs/programs-manager";
 
 export default async function ProgramsPage() {
   const session = await getSession();
 
-  if (!session || !session.schoolId || !session.schoolType) {
+  if (!session || !session.schoolId) {
     redirect("/login");
   }
 
+  if (!["school_admin", "cms_manager"].includes(session.role)) {
+    redirect("/admin");
+  }
+
+  const school = await controlDb.orm.public.Schools.select(
+    "schoolType",
+    "enabledModules",
+    "tenantKey",
+    "dbConnectionRef",
+    "provisioningStatus",
+    "isActive",
+  )
+    .where({ id: session.schoolId })
+    .first();
+
   if (
-    !["school_admin", "cms_manager"].includes(session.role) ||
-    !isModuleAllowedForType(session.schoolType, "programs")
+    !school ||
+    !school.isActive ||
+    school.provisioningStatus !== "active" ||
+    !school.dbConnectionRef
   ) {
     redirect("/admin");
   }
 
-  const items = await db.orm.public.Programs.select(
+  const schoolType = school.schoolType as SchoolType;
+  const modules = sanitizeEnabledModules(
+    schoolType,
+    (school.enabledModules ?? {}) as Partial<EnabledModules>,
+  );
+
+  if (!modules.programs) {
+    redirect("/admin");
+  }
+
+  const tenantDb = getTenantDb(school.tenantKey, school.dbConnectionRef);
+
+  const items = await tenantDb.orm.public.Programs.select(
     "id",
     "category",
     "title",
@@ -31,13 +62,12 @@ export default async function ProgramsPage() {
     "displayOrder",
     "isPublished",
   )
-    .where({ schoolId: session.schoolId })
     .orderBy([(p) => p.displayOrder.asc(), (p) => p.createdAt.desc()])
     .all();
 
   return (
     <ProgramsManager
-      schoolType={session.schoolType}
+      schoolType={schoolType}
       initialItems={items}
       canManage={session.role === "school_admin"}
     />

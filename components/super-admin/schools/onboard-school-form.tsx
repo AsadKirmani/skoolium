@@ -31,10 +31,15 @@ interface OnboardSchoolFormProps {
     ok: boolean;
     error?: string;
     domainSync?: DomainSyncResult | null;
+    provisioningWarning?: string | null,
   }>;
-  open: boolean,
-  onSuccess: (domainSync?: DomainSyncResult | null) => void;
-  onOpenChange: (open: boolean) => void
+  open: boolean;
+  onSuccess: (
+    domainSync?: DomainSyncResult | null,
+    provisioningStatus?: string | null,
+    provisioningWarning?: string | null,
+  ) => void;
+  onOpenChange: (open: boolean) => void;
 }
 
 const INITIAL_FORM: OnboardSchoolInput = {
@@ -45,18 +50,20 @@ const INITIAL_FORM: OnboardSchoolInput = {
   adminName: "",
   adminEmail: "",
   adminPassword: "",
+  tenantDatabaseUrl: "",
 };
 
 export function OnboardSchoolForm({
   onSubmit,
   onSuccess,
   onOpenChange,
-  open
+  open,
 }: OnboardSchoolFormProps) {
   const [form, setForm] = useState<OnboardSchoolInput>(INITIAL_FORM);
   const [showPassword, setShowPassword] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showDbUrl, setShowDbUrl] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,10 +73,7 @@ export function OnboardSchoolForm({
     setFormError(null);
 
     const result = await onSubmit(form);
-    if(result) {
-      setSaving(false);
-      onOpenChange(false);
-    }
+    setSaving(false);
 
     if (!result.ok) {
       setFormError(result.error || "Failed to onboard school");
@@ -77,7 +81,8 @@ export function OnboardSchoolForm({
     }
 
     setForm(INITIAL_FORM);
-    onSuccess(result.domainSync);
+    onOpenChange(false);
+    onSuccess(result.domainSync, result.provisioningWarning);
   }
 
   return (
@@ -260,6 +265,47 @@ export function OnboardSchoolForm({
                 )}
               </Button>
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="onboard-tenant-db">
+              Tenant Database URL (Optional)
+            </Label>
+            <div className="relative">
+              <Input
+                id="onboard-tenant-db"
+                type={showDbUrl ? "text" : "password"}
+                autoComplete="off"
+                value={form.tenantDatabaseUrl}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    tenantDatabaseUrl: e.target.value,
+                  }))
+                }
+                placeholder="postgresql://user:pass@host:5432/school_db"
+                className="pr-9 font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowDbUrl((prev) => !prev)}
+                aria-label={
+                  showDbUrl ? "Hide database URL" : "Show database URL"
+                }
+                className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
+              >
+                {showDbUrl ? (
+                  <FiEyeOff className="h-4 w-4" />
+                ) : (
+                  <FiEye className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Leave blank to create in Pending state. Paste a Prisma-initialized
+              Postgres URL to seed CRM stages and activate immediately.
+            </p>
           </div>
         </form>
 

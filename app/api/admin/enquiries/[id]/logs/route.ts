@@ -11,7 +11,7 @@ interface RouteContext {
 export async function GET(req: Request, context: RouteContext) {
   try {
     const auth = await requireAdmin({
-      roles: ["school_admin", "crm_manager"],
+      permission: "crm.enquiries.view_all",
       module: "admissionCrm",
     });
     if (!auth.ok) return auth.response;
@@ -85,7 +85,7 @@ export async function GET(req: Request, context: RouteContext) {
 export async function POST(req: Request, context: RouteContext) {
   try {
     const auth = await requireAdmin({
-      roles: ["school_admin", "crm_manager"],
+      permission: "crm.enquiries.create",
       module: "admissionCrm",
     });
     if (!auth.ok) return auth.response;

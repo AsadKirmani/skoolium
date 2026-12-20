@@ -1,4 +1,3 @@
-import { db } from "@/prisma/db";
 import {
   jsonError,
   jsonOk,
@@ -18,30 +17,29 @@ const NULLABLE_TEXT_FIELDS = [
 
 export async function GET() {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
-  const items = await db.orm.public.Faculty.where({
-    schoolId: auth.session.schoolId,
-  })
-    .orderBy([(f) => f.displayOrder.asc(), (f) => f.createdAt.desc()])
-    .all();
+  const items = await auth.tenantDb.orm.public.Faculty.orderBy([
+    (f) => f.displayOrder.asc(),
+    (f) => f.createdAt.desc(),
+  ]).all();
 
   return jsonOk({ faculty: items });
 }
 
 export async function POST(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -57,8 +55,7 @@ export async function POST(req: Request) {
   }
 
   const d = parsed.data;
-  const created = await db.orm.public.Faculty.create({
-    schoolId: auth.session.schoolId,
+  const created = await auth.tenantDb.orm.public.Faculty.create({
     name: d.name,
     designation: d.designation,
     department: d.department || null,
@@ -75,11 +72,11 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.write",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -118,9 +115,8 @@ export async function PATCH(req: Request) {
     return jsonError("No fields to update", 400);
   }
 
-  const updated = await db.orm.public.Faculty.where({
+  const updated = await auth.tenantDb.orm.public.Faculty.where({
     id,
-    schoolId: auth.session.schoolId,
   }).update(updates);
 
   if (!updated) {
@@ -132,20 +128,19 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.delete",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
   const parsedId = await parseDeleteId(req, "faculty ID");
   if (!parsedId.ok) return parsedId.response;
 
-  const deleted = await db.orm.public.Faculty.where({
+  const deleted = await auth.tenantDb.orm.public.Faculty.where({
     id: parsedId.id,
-    schoolId: auth.session.schoolId,
   }).delete();
 
   if (!deleted) {

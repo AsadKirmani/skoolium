@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { db } from "@/prisma/db";
+import { controlDb, getTenantDb } from "@/lib/prisma/resolver";
 import { getSession } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
 import type { EnabledModules } from "@/types/school";
@@ -13,18 +14,27 @@ export default async function AchievementsPage() {
     redirect("/login");
   }
 
-  if (!["school_admin", "cms_manager"].includes(session.role)) {
+  if (!hasPermission(session.role, "cms.content.view")) {
     redirect("/admin");
   }
 
-  const school = await db.orm.public.Schools.select(
+  const school = await controlDb.orm.public.Schools.select(
     "schoolType",
     "enabledModules",
+    "tenantKey",
+    "dbConnectionRef",
+    "provisioningStatus",
+    "isActive",
   )
     .where({ id: session.schoolId })
     .first();
 
-  if (!school) {
+  if (
+    !school ||
+    !school.isActive ||
+    school.provisioningStatus !== "active" ||
+    !school.dbConnectionRef
+  ) {
     redirect("/admin");
   }
 
@@ -37,7 +47,9 @@ export default async function AchievementsPage() {
     redirect("/admin");
   }
 
-  const items = await db.orm.public.Achievements.select(
+  const tenantDb = getTenantDb(school.tenantKey, school.dbConnectionRef);
+
+  const items = await tenantDb.orm.public.Achievements.select(
     "id",
     "groupLabel",
     "session",
@@ -47,14 +59,13 @@ export default async function AchievementsPage() {
     "imageUrl",
     "displayOrder",
   )
-    .where({ schoolId: session.schoolId })
     .orderBy([(a) => a.displayOrder.asc(), (a) => a.createdAt.desc()])
     .all();
 
   return (
     <AchievementsManager
       initialItems={items}
-      canDelete={session.role === "school_admin"}
+      canDelete={hasPermission(session.role, "cms.content.delete")}
     />
   );
 }

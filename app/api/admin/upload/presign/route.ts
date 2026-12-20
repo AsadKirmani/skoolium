@@ -44,7 +44,7 @@ export async function POST(req: Request) {
 
   // Enforce role and optional-module access for this specific upload purpose
   const auth = await requireAdmin({
-    roles: [...rule.roles],
+    permission: rule.permission,
     ...("module" in rule && rule.module ? { module: rule.module } : {}),
   });
   if (!auth.ok) return auth.response;

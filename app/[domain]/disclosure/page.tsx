@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { FiExternalLink, FiFileText } from "react-icons/fi";
 import { safeAssetUrlSchema } from "@/lib/api-helpers";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
-import { getSchoolByDomain } from "@/lib/tenant";
 import type { EnabledModules, MandatoryDisclosureInfo } from "@/types/school";
 import { requirePublicPage } from "@/lib/guards";
 

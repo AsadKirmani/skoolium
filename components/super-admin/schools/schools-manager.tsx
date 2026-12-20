@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OnboardSchoolForm } from "./onboard-school-form";
 import { SchoolsTable } from "./schools-table";
 import { CustomDomainModal } from "./custom-domain-modal";
+import { TenantDbModal } from "./tenant-db-modal";
 import { DomainInstructionsCard } from "./domain-instructions-card";
 import { useSchools } from "./use-schools";
 
@@ -22,11 +23,15 @@ export default function SchoolsManager() {
     toggleSchoolActive,
     updateSchoolDomain,
     verifySchoolDomain,
+    updateSchoolDatabase,
   } = useSchools();
 
-  const [showForm, setShowForm] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [domainSchool, setDomainSchool] = useState<SchoolRow | null>(null);
+  const [dbSchool, setDbSchool] = useState<SchoolRow | null>(null);
+  const [provisioningWarning, setProvisioningWarning] = useState<string | null>(
+    null,
+  );
   const [onboardDomainSync, setOnboardDomainSync] =
     useState<DomainSyncResult | null>(null);
 
@@ -41,7 +46,6 @@ export default function SchoolsManager() {
         <Button
           type="button"
           size="sm"
-          variant={showForm ? "outline" : "default"}
           onClick={toggleOnboardingForm}
           className="gap-1.5"
         >
@@ -56,6 +60,25 @@ export default function SchoolsManager() {
           className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
         >
           {error}
+        </div>
+      )}
+
+      {provisioningWarning && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-400"
+        >
+          <span>{provisioningWarning}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setProvisioningWarning(null)}
+            aria-label="Dismiss provisioning warning"
+            className="h-5 w-5 shrink-0 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+          >
+            <FiX className="h-3.5 w-3.5" />
+          </Button>
         </div>
       )}
 
@@ -92,8 +115,8 @@ export default function SchoolsManager() {
         onSubmit={onboardSchool}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onSuccess={(domainSync) => {
-          setShowForm(false);
+        onSuccess={(domainSync, warning) => {
+          setProvisioningWarning(warning ?? null);
           if (domainSync) {
             setOnboardDomainSync(domainSync);
           }
@@ -106,6 +129,7 @@ export default function SchoolsManager() {
         togglingId={togglingId}
         onToggleActive={toggleSchoolActive}
         onManageDomain={(school) => setDomainSchool(school)}
+        onManageDatabase={(school) => setDbSchool(school)}
       />
 
       {domainSchool && (
@@ -114,6 +138,14 @@ export default function SchoolsManager() {
           onClose={() => setDomainSchool(null)}
           onSaveDomain={updateSchoolDomain}
           onVerifyDomain={verifySchoolDomain}
+        />
+      )}
+
+      {dbSchool && (
+        <TenantDbModal
+          school={dbSchool}
+          onClose={() => setDbSchool(null)}
+          onSaveDatabase={updateSchoolDatabase}
         />
       )}
     </div>

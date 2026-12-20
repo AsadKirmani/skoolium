@@ -26,8 +26,7 @@ import {
   MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
-
-type TenantStaffRole = Exclude<UserRole, "super_admin">;
+import { hasPermission, type Permission } from "@/lib/permissions";
 
 export interface AdminSidebarProps {
   schoolName?: string;
@@ -43,25 +42,9 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   group: "workspace" | "content" | "system";
-  allowedRoles: readonly TenantStaffRole[];
+  requiredPermission?: Permission;
   requiredModule?: SchoolModuleKey;
 }
-
-const ALL_TENANT_ROLES: readonly TenantStaffRole[] = [
-  "school_admin",
-  "cms_manager",
-  "crm_manager",
-];
-const CMS_ROLES: readonly TenantStaffRole[] = ["school_admin", "cms_manager"];
-const CRM_ROLES: readonly TenantStaffRole[] = ["school_admin", "crm_manager"];
-const ADMIN_ONLY: readonly TenantStaffRole[] = ["school_admin"];
-
-const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: "Super Admin",
-  school_admin: "School Admin",
-  cms_manager: "CMS Manager",
-  crm_manager: "CRM Manager",
-};
 
 const NAV_ITEMS: NavItem[] = [
   {
@@ -69,14 +52,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Overview",
     icon: Home,
     group: "workspace",
-    allowedRoles: ALL_TENANT_ROLES,
   },
   {
     href: "/admin/crm",
     label: "Admissions CRM",
     icon: Users,
     group: "workspace",
-    allowedRoles: CRM_ROLES,
     requiredModule: "admissionCrm",
   },
   {
@@ -84,28 +65,24 @@ const NAV_ITEMS: NavItem[] = [
     label: "About",
     icon: Info,
     group: "content",
-    allowedRoles: CMS_ROLES,
   },
   {
     href: "/admin/cms/notices",
     label: "Notices",
     icon: FileText,
     group: "content",
-    allowedRoles: CMS_ROLES,
   },
   {
     href: "/admin/cms/gallery",
     label: "Gallery",
     icon: Images,
     group: "content",
-    allowedRoles: CMS_ROLES,
   },
   {
     href: "/admin/cms/programs",
     label: "Classes & Fees",
     icon: BookOpen,
     group: "content",
-    allowedRoles: CMS_ROLES,
     requiredModule: "programs",
   },
   {
@@ -113,7 +90,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Faculty",
     icon: UserCheck,
     group: "content",
-    allowedRoles: CMS_ROLES,
     requiredModule: "faculty",
   },
   {
@@ -121,7 +97,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Campus & Info",
     icon: Compass,
     group: "content",
-    allowedRoles: CMS_ROLES,
     requiredModule: "campusLife",
   },
   {
@@ -129,7 +104,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Achievements",
     icon: Trophy,
     group: "content",
-    allowedRoles: CMS_ROLES,
     requiredModule: "achievements",
   },
   {
@@ -137,7 +111,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Disclosure",
     icon: FileCheck,
     group: "content",
-    allowedRoles: CMS_ROLES,
     requiredModule: "mandatoryDisclosure",
   },
   {
@@ -145,7 +118,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "TC Records",
     icon: Award,
     group: "content",
-    allowedRoles: CMS_ROLES,
     requiredModule: "tcVerification",
   },
   {
@@ -153,7 +125,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Settings",
     icon: Settings,
     group: "system",
-    allowedRoles: ADMIN_ONLY,
   },
 ];
 
@@ -164,7 +135,6 @@ const GROUP_LABELS: Record<NavItem["group"], string> = {
 };
 
 export default function AdminSidebar({
-  schoolName = "School Admin",
   schoolType,
   role,
   enabledModules,
@@ -188,7 +158,11 @@ export default function AdminSidebar({
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
-    if (role && role !== "super_admin" && !item.allowedRoles.includes(role)) {
+    if (
+      item.requiredPermission &&
+      role &&
+      !hasPermission(role, item.requiredPermission)
+    ) {
       return false;
     }
 
@@ -208,7 +182,6 @@ export default function AdminSidebar({
   });
 
   const groups: NavItem["group"][] = ["workspace", "content", "system"];
-  const schoolInitial = (schoolName.trim()[0] || "S").toUpperCase();
 
   const sidebarBody = (
     <div className="flex h-full flex-col px-3 pt-1 pb-4">

@@ -9,7 +9,6 @@ import {
   FiArrowRight,
   FiExternalLink,
 } from "react-icons/fi";
-import { db } from "@/prisma/db";
 import { getSession } from "@/lib/auth";
 import { ROOT_DOMAIN, PROTOCOL } from "@/lib/url-helpers";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { controlDb } from "@/lib/prisma/resolver";
 
 export const dynamic = "force-dynamic";
 
@@ -74,17 +74,31 @@ async function SuperAdminOverviewContent() {
     redirect("/login");
   }
 
-  const [schools, enquiriesRows] = await Promise.all([
-    db.orm.public.Schools.orderBy((s) => s.createdAt.desc()).all(),
-    db.orm.public.AdmissionEnquiries.select("id").all(),
+  const [schools, usersRows] = await Promise.all([
+    controlDb.orm.public.Schools.select(
+      "id",
+      "name",
+      "slug",
+      "customDomain",
+      "schoolType",
+      "provisioningStatus",
+      "isActive",
+      "createdAt",
+    )
+      .orderBy((s) => s.createdAt.desc())
+      .all(),
+    controlDb.orm.public.Users.select("id").all(),
   ]);
+
+  const pendingProvisioning = schools.filter(
+    (s) => s.provisioningStatus === "pending",
+  ).length;
 
   const totalSchools = schools.length;
   const activeSchools = schools.filter((s) => s.isActive).length;
   const customDomainCount = schools.filter((s) =>
     Boolean(s.customDomain),
   ).length;
-  const totalEnquiries = enquiriesRows.length;
 
   const k12Count = schools.filter((s) => s.schoolType === "k12").length;
   const preschoolCount = schools.filter(
@@ -114,9 +128,12 @@ async function SuperAdminOverviewContent() {
       icon: FiGlobe,
     },
     {
-      title: "Platform Enquiries",
-      value: totalEnquiries,
-      subtext: "Total leads across all tenants",
+      title: "Platform Accounts",
+      value: usersRows.length,
+      subtext:
+        pendingProvisioning > 0
+          ? `${pendingProvisioning} tenant(s) pending DB setup`
+          : "All active tenants provisioned",
       icon: FiUsers,
     },
   ];
@@ -239,15 +256,23 @@ async function SuperAdminOverviewContent() {
                       </a>
                     </TableCell>
                     <TableCell className="px-5">
-                      {school.isActive ? (
+                      {!school.isActive ||
+                      school.provisioningStatus === "suspended" ? (
+                        <Badge variant="destructive">Suspended</Badge>
+                      ) : school.provisioningStatus === "pending" ? (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        >
+                          Pending DB
+                        </Badge>
+                      ) : (
                         <Badge
                           variant="outline"
                           className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                         >
                           Active
                         </Badge>
-                      ) : (
-                        <Badge variant="destructive">Suspended</Badge>
                       )}
                     </TableCell>
                   </TableRow>

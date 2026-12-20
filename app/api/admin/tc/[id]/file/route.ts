@@ -1,4 +1,3 @@
-import { db } from "@/prisma/db";
 import { requireAdmin } from "@/lib/guards";
 import { checkDistributedRateLimit } from "@/lib/rate-limit";
 import { jsonError, jsonOk, parseUuid } from "@/lib/api-helpers";
@@ -18,16 +17,19 @@ function isSafeHttpsUrl(value: string): boolean {
 
 export async function GET(_req: Request, context: RouteContext) {
   const auth = await requireAdmin({
-    roles: ["school_admin", "cms_manager"],
+    permission: "cms.content.view",
     module: "tcVerification",
   });
   if (!auth.ok) return auth.response;
 
+  const schoolId = auth.session.schoolId;
+  if (!schoolId || !auth.tenantDb) {
+    return jsonError("School scope missing", 403);
+  }
+
   const { id } = await context.params;
   const parsedId = parseUuid(id, "TC record ID");
   if (!parsedId.ok) return parsedId.response;
-
-  const schoolId = auth.session.schoolId!;
 
   const rate = await checkDistributedRateLimit(
     `tc-file:${schoolId}:${auth.session.userId}`,
@@ -41,12 +43,12 @@ export async function GET(_req: Request, context: RouteContext) {
   }
 
   try {
-    const record = await db.orm.public.TcRecords.select(
+    const record = await auth.tenantDb.orm.public.TcRecords.select(
       "id",
       "tcNumber",
       "fileUrl",
     )
-      .where({ id: parsedId.id, schoolId })
+      .where({ id: parsedId.id })
       .first();
 
     if (!record) {
