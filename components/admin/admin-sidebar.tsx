@@ -121,6 +121,13 @@ const NAV_ITEMS: NavItem[] = [
     requiredModule: "tcVerification",
   },
   {
+    href: "/admin/users",
+    label: "Staff Users",
+    icon: Users,
+    group: "system",
+    requiredPermission: "school.users.manage",
+  },
+  {
     href: "/admin/settings",
     label: "Settings",
     icon: Settings,
