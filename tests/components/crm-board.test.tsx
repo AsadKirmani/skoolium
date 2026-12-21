@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import CrmBoard from "@/components/admin/crm/crm-board";
+import CrmBoard from "@/components/admin/admissions/admissions-board";
 
 vi.mock("sonner", () => ({
   toast: {

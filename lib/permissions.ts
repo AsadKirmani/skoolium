@@ -56,12 +56,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     "cms.content.delete",
   ]),
   crm_manager: new Set<Permission>([
-    "cms.content.view",
     "crm.enquiries.view_all",
     "crm.enquiries.create",
     "crm.enquiries.update",
     "crm.enquiries.assign",
     "crm.enquiries.export",
+    "crm.stages.manage",
   ]),
 };
 

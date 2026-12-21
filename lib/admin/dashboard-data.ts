@@ -253,7 +253,7 @@ export async function getSchoolAdminDashboardData(
     {
       key: "notices",
       label: "Notices",
-      href: "/admin/cms/notices",
+      href: "/admin/notices",
       published: notices.filter((n) => n.isPublished).length,
       draft: notices.filter((n) => !n.isPublished).length,
       total: notices.length,
@@ -261,7 +261,7 @@ export async function getSchoolAdminDashboardData(
     {
       key: "gallery",
       label: "Gallery",
-      href: "/admin/cms/gallery",
+      href: "/admin/gallery",
       published: gallery.filter((g) => g.isPublished).length,
       draft: gallery.filter((g) => !g.isPublished).length,
       total: gallery.length,
@@ -271,7 +271,7 @@ export async function getSchoolAdminDashboardData(
           {
             key: "programs",
             label: programsLabel,
-            href: "/admin/cms/programs",
+            href: "/admin/programs",
             published: programs.filter((p) => p.isPublished).length,
             draft: programs.filter((p) => !p.isPublished).length,
             total: programs.length,
@@ -283,7 +283,7 @@ export async function getSchoolAdminDashboardData(
           {
             key: "faculty",
             label: facultyLabel,
-            href: "/admin/cms/faculty",
+            href: "/admin/faculty",
             published: faculty.filter((f) => f.isPublished).length,
             draft: faculty.filter((f) => !f.isPublished).length,
             total: faculty.length,
@@ -295,7 +295,7 @@ export async function getSchoolAdminDashboardData(
           {
             key: "achievements",
             label: "Achievements",
-            href: "/admin/cms/achievements",
+            href: "/admin/achievements",
             published: achievements.filter((a) => a.isPublished).length,
             draft: achievements.filter((a) => !a.isPublished).length,
             total: achievements.length,
@@ -323,7 +323,7 @@ export async function getSchoolAdminDashboardData(
       title: n.title,
       subtitle: `Notice • ${n.isPublished ? "Published" : "Draft"}`,
       timestamp: new Date(n.createdAt).toISOString(),
-      href: "/admin/cms/notices",
+      href: "/admin/notices",
     })),
     ...gallery.slice(0, 3).map((g) => ({
       id: `gallery-${g.id}`,
@@ -331,7 +331,7 @@ export async function getSchoolAdminDashboardData(
       title: g.title,
       subtitle: `Gallery • ${g.isPublished ? "Published" : "Draft"}`,
       timestamp: new Date(g.createdAt).toISOString(),
-      href: "/admin/cms/gallery",
+      href: "/admin/gallery",
     })),
   ];
 
@@ -450,7 +450,7 @@ export async function getCmsManagerDashboardData(
     {
       key: "notices",
       label: "Notices",
-      href: "/admin/cms/notices",
+      href: "/admin/notices",
       published: publishedNotices,
       draft: draftNotices,
       total: notices.length,
@@ -458,7 +458,7 @@ export async function getCmsManagerDashboardData(
     {
       key: "gallery",
       label: "Gallery",
-      href: "/admin/cms/gallery",
+      href: "/admin/gallery",
       published: publishedGallery,
       draft: draftGallery,
       total: gallery.length,
@@ -468,7 +468,7 @@ export async function getCmsManagerDashboardData(
           {
             key: "faculty",
             label: facultyLabel,
-            href: "/admin/cms/faculty",
+            href: "/admin/faculty",
             published: publishedFaculty,
             draft: draftFaculty,
             total: faculty.length,
@@ -480,7 +480,7 @@ export async function getCmsManagerDashboardData(
           {
             key: "programs",
             label: programsLabel,
-            href: "/admin/cms/programs",
+            href: "/admin/programs",
             published: publishedPrograms,
             draft: draftPrograms,
             total: programs.length,
@@ -492,7 +492,7 @@ export async function getCmsManagerDashboardData(
           {
             key: "achievements",
             label: "Achievements",
-            href: "/admin/cms/achievements",
+            href: "/admin/achievements",
             published: publishedAchievements,
             draft: draftAchievements,
             total: achievements.length,
@@ -508,7 +508,7 @@ export async function getCmsManagerDashboardData(
       id: "draft-notices",
       label: `${draftNotices} draft ${draftNotices === 1 ? "notice" : "notices"} awaiting review`,
       detail: "Unpublished circulars are hidden from the homepage",
-      href: "/admin/cms/notices",
+      href: "/admin/notices",
       severity: "warning",
     });
   }
@@ -518,7 +518,7 @@ export async function getCmsManagerDashboardData(
       id: "draft-gallery",
       label: `${draftGallery} unpublished gallery ${draftGallery === 1 ? "photo" : "photos"}`,
       detail: "Review and publish uploaded campus photos",
-      href: "/admin/cms/gallery",
+      href: "/admin/gallery",
       severity: "warning",
     });
   }
@@ -532,7 +532,7 @@ export async function getCmsManagerDashboardData(
         id: "incomplete-faculty",
         label: `${incompleteFaculty} incomplete faculty ${incompleteFaculty === 1 ? "profile" : "profiles"}`,
         detail: "Missing portrait photo or short bio",
-        href: "/admin/cms/faculty",
+        href: "/admin/faculty",
         severity: "info",
       });
     }
@@ -543,7 +543,7 @@ export async function getCmsManagerDashboardData(
       id: "draft-programs",
       label: `${draftPrograms} draft ${programsLabel.toLowerCase()}`,
       detail: "Not yet visible on the public academics page",
-      href: "/admin/cms/programs",
+      href: "/admin/programs",
       severity: "warning",
     });
   }
@@ -553,7 +553,7 @@ export async function getCmsManagerDashboardData(
       id: "incomplete-about",
       label: "About Us section is incomplete",
       detail: "Add institution history and vision statement",
-      href: "/admin/cms/about",
+      href: "/admin/about",
       severity: "warning",
     });
   }
@@ -565,7 +565,7 @@ export async function getCmsManagerDashboardData(
         id: "unverified-tc",
         label: `${unverifiedTc} unverified TC ${unverifiedTc === 1 ? "record" : "records"}`,
         detail: "Pending verification for public lookup",
-        href: "/admin/cms/tc",
+        href: "/admin/tc",
         severity: "info",
       });
     }
@@ -592,7 +592,7 @@ export async function getCmsManagerDashboardData(
         title: n.title,
         subtitle: `Notice • ${n.category}`,
         timestamp: new Date(n.createdAt).toISOString(),
-        href: "/admin/cms/notices",
+        href: "/admin/notices",
       })),
     ...gallery
       .filter((g) => g.isPublished)
@@ -603,7 +603,7 @@ export async function getCmsManagerDashboardData(
         title: g.title,
         subtitle: `Gallery • ${g.category}`,
         timestamp: new Date(g.createdAt).toISOString(),
-        href: "/admin/cms/gallery",
+        href: "/admin/gallery",
       })),
     ...programs
       .filter((p) => p.isPublished)
@@ -614,7 +614,7 @@ export async function getCmsManagerDashboardData(
         title: p.title,
         subtitle: programsLabel,
         timestamp: new Date(p.createdAt).toISOString(),
-        href: "/admin/cms/programs",
+        href: "/admin/programs",
       })),
   ]
     .sort(

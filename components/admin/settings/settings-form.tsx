@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FormSkeleton, PageHeader } from "@/components/admin/shared";
+import { FormSkeleton, AdminPage } from "@/components/admin/shared";
 import ThemePreviewTab from "@/components/admin/preview/theme-preview-tab";
 import { SettingsOverview, type SettingsSection } from "./settings-overview";
 import { SettingsSectionSheet } from "./settings-section-sheet";
@@ -30,16 +30,15 @@ export default function SettingsForm() {
 
   if (loading || !data) {
     return (
-      <div className="space-y-6">
-        <PageHeader
+      <AdminPage
           title="School Settings"
           description="Manage public website branding, contact details, timings, and active modules."
-        />
+        >
         <div className="max-w-4xl space-y-5">
           <FormSkeleton fields={4} />
           <FormSkeleton fields={3} />
         </div>
-      </div>
+      </AdminPage>
     );
   }
 
@@ -49,8 +48,7 @@ export default function SettingsForm() {
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <AdminPage
         title="School Settings"
         description="Manage public website branding, contact details, timings, and active modules."
         actions={
@@ -77,7 +75,7 @@ export default function SettingsForm() {
             )}
           </>
         }
-      />
+      >
 
       <Tabs
         value={tab}
@@ -123,6 +121,6 @@ export default function SettingsForm() {
         saving={saving}
         onSave={(nextData) => persistSettings(nextData, "Settings updated")}
       />
-    </div>
+    </AdminPage>
   );
 }

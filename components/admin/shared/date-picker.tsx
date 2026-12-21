@@ -60,7 +60,7 @@ export function DatePicker({
   const selected = React.useMemo(() => parseYmdToLocalDate(value), [value]);
 
   return (
-    <div className={cn("relative flex items-center", className)}>
+    <div className={cn("relative flex min-w-0 items-center", className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           disabled={disabled}
@@ -78,7 +78,7 @@ export function DatePicker({
             />
           }
         >
-          <CalendarIcon className="size-3.5 text-muted-foreground" />
+          <CalendarIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">
             {selected ? format(selected, "dd MMM yyyy") : placeholder}
           </span>

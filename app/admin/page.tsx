@@ -12,8 +12,8 @@ import {
   type DashboardSchoolContext,
 } from "@/lib/admin/dashboard-data";
 import { SchoolAdminDashboard } from "@/components/admin/dashboard/school-admin-dashboard";
-import { CmsManagerDashboard } from "@/components/admin/dashboard/cms-manager-dashboard";
-import { CrmManagerDashboard } from "@/components/admin/dashboard/crm-manager-dashboard";
+import { CmsManagerDashboard } from "@/components/admin/dashboard/website-coordinator-dashboard";
+import { CrmManagerDashboard } from "@/components/admin/dashboard/admissions-officer-dashboard";
 import { DashboardSkeleton } from "@/components/admin/dashboard/dashboard-skeleton";
 import { controlDb, getTenantDb } from "@/lib/prisma/resolver";
 

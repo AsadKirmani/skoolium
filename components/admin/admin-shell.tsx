@@ -53,7 +53,7 @@ export default function AdminShell({
             onMobileClose={() => setMobileOpen(false)}
           />
 
-          <main className="relative mx-2 mb-2 flex-1 rounded-2xl border border-border/60 bg-background lg:mr-3 lg:mb-3 lg:ml-0 lg:min-h-0 lg:overflow-y-auto lg:rounded-[28px]">
+          <main className="relative mx-2 mb-2 min-w-0 flex-1 rounded-2xl border border-border/60 bg-background lg:mr-3 lg:mb-3 lg:ml-0 lg:min-h-0 lg:overflow-y-auto lg:rounded-[28px]">
             {children}
           </main>
         </div>

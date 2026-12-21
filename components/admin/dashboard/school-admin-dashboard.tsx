@@ -85,7 +85,7 @@ export function SchoolAdminDashboard({
             label="Published Notices"
             value={kpis.publishedNotices}
             subtext="Live on public notice board"
-            href="/admin/cms/notices"
+            href="/admin/notices"
           />
         )}
 
@@ -93,7 +93,7 @@ export function SchoolAdminDashboard({
           label="Published Content"
           value={kpis.publishedContent}
           subtext={`${kpis.publishedNotices} live notices across CMS`}
-          href="/admin/cms/notices"
+          href="/admin/notices"
         />
 
         <KpiCard
@@ -104,7 +104,7 @@ export function SchoolAdminDashboard({
               ? "Unpublished items awaiting review"
               : "All CMS content is published"
           }
-          href="/admin/cms/notices"
+          href="/admin/notices"
           tone={kpis.draftContent > 0 ? "warning" : "default"}
         />
       </div>
@@ -283,14 +283,14 @@ export function SchoolAdminDashboard({
                 </Link>
               )}
               <Link
-                href="/admin/cms/notices"
+                href="/admin/notices"
                 className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
                 <span>Publish New Notice</span>
                 <ArrowRight className="size-3.5 text-muted-foreground" />
               </Link>
               <Link
-                href="/admin/cms/gallery"
+                href="/admin/gallery"
                 className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
                 <span>Upload Gallery Photos</span>

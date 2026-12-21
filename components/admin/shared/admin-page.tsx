@@ -7,6 +7,7 @@ export interface AdminPageProps {
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  count?: number,
   /** Optional filter/search bar jo header ke saath sticky rahe */
   toolbar?: React.ReactNode;
   children: React.ReactNode;
@@ -18,6 +19,7 @@ export function AdminPage({
   title,
   description,
   actions,
+  count,
   toolbar,
   children,
   fullWidth = false,
@@ -61,6 +63,7 @@ export function AdminPage({
             title={title}
             description={description}
             actions={actions}
+            count={count}
           />
           {toolbar && <div className="mt-4">{toolbar}</div>}
         </div>

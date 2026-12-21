@@ -1,7 +1,7 @@
-import { db } from "@/prisma/db";
 import { jsonError, jsonOk, parseJsonBody, parseUuid } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
 import { buildCursorPage, parseCursorPageParams } from "@/lib/pagination";
+import { controlDb } from "@/lib/prisma/resolver";
 import { createEnquiryLogSchema } from "@/lib/validators";
 
 interface RouteContext {
@@ -16,7 +16,8 @@ export async function GET(req: Request, context: RouteContext) {
     });
     if (!auth.ok) return auth.response;
 
-    if (!auth.session.schoolId) {
+    const tenantDb = auth.tenantDb;
+    if (!auth.session.schoolId || !tenantDb) {
       return jsonError("School scope missing", 403);
     }
 
@@ -32,25 +33,23 @@ export async function GET(req: Request, context: RouteContext) {
       return jsonError(pageParams.error, 400);
     }
 
-    const schoolId = auth.session.schoolId;
-
-    const enquiry = await db.orm.public.AdmissionEnquiries.select("id")
-      .where({ id: parsedId.id, schoolId })
+    const enquiry = await tenantDb.orm.public.AdmissionEnquiries.select("id")
+      .where({ id: parsedId.id })
       .first();
 
     if (!enquiry) {
       return jsonError("Enquiry not found", 404);
     }
 
-    const baseLogsQuery = db.orm.public.EnquiryLogs.select(
+    const baseLogsQuery = tenantDb.orm.public.EnquiryLogs.select(
       "id",
+      "userId",
       "action",
       "remark",
       "nextFollowUpAt",
       "createdAt",
     )
-      .include("user", (u) => u.select("name"))
-      .where({ enquiryId: enquiry.id, schoolId })
+      .where({ enquiryId: enquiry.id })
       .orderBy([(l) => l.createdAt.desc(), (l) => l.id.desc()]);
 
     const rawLogs = await (
@@ -66,13 +65,38 @@ export async function GET(req: Request, context: RouteContext) {
       pageParams.limit,
     );
 
+    const userIds = Array.from(
+      new Set(
+        items
+          .map((l) => l.userId)
+          .filter(
+            (uid): uid is string => typeof uid === "string" && uid.length > 0,
+          ),
+      ),
+    );
+
+    const userRows = await Promise.all(
+      userIds.map((uid) =>
+        controlDb.orm.public.Users.select("id", "name")
+          .where({ id: uid })
+          .first(),
+      ),
+    );
+
+    const userNameMap = new Map<string, string>();
+    for (const u of userRows) {
+      if (u?.id && u.name) {
+        userNameMap.set(u.id, u.name);
+      }
+    }
+
     const logs = items.map((l) => ({
       id: l.id,
       action: l.action,
       remark: l.remark,
       nextFollowUpAt: l.nextFollowUpAt ?? null,
       createdAt: l.createdAt,
-      actorName: l.user?.name ?? "Staff",
+      actorName: (l.userId ? userNameMap.get(l.userId) : undefined) ?? "Staff",
     }));
 
     return jsonOk({ logs, nextCursor, hasMore });
@@ -90,7 +114,8 @@ export async function POST(req: Request, context: RouteContext) {
     });
     if (!auth.ok) return auth.response;
 
-    if (!auth.session.schoolId) {
+    const tenantDb = auth.tenantDb;
+    if (!auth.session.schoolId || !tenantDb) {
       return jsonError("School scope missing", 403);
     }
 
@@ -109,21 +134,19 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    const schoolId = auth.session.schoolId;
     const userId = auth.session.userId;
     const { action, remark, nextFollowUpAt } = parsed.data;
 
-    const enquiry = await db.orm.public.AdmissionEnquiries.select("id")
-      .where({ id: parsedId.id, schoolId })
+    const enquiry = await tenantDb.orm.public.AdmissionEnquiries.select("id")
+      .where({ id: parsedId.id })
       .first();
 
     if (!enquiry) {
       return jsonError("Enquiry not found", 404);
     }
 
-    const created = await db.transaction(async (tx) => {
+    const created = await tenantDb.transaction(async (tx) => {
       const log = await tx.orm.public.EnquiryLogs.create({
-        schoolId,
         enquiryId: enquiry.id,
         userId,
         action,
@@ -133,7 +156,6 @@ export async function POST(req: Request, context: RouteContext) {
 
       await tx.orm.public.AdmissionEnquiries.where({
         id: enquiry.id,
-        schoolId,
       }).update({
         updatedAt: new Date(),
         ...(nextFollowUpAt instanceof Date ? { nextFollowUpAt } : {}),
