@@ -49,7 +49,7 @@ export function AchievementsManager({
 
   return (
     <AdminPage
-      title="Achievements & Toppers"
+      title="Results & Honours"
       description="Highlight board toppers, sports winners, and student honours grouped by category and session."
       count={items.length}
       actions={

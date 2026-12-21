@@ -1,8 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPage } from "../shared";
 
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-6">
+    <AdminPage>
       <div className="flex items-end justify-between border-b border-border pb-4">
         <div className="space-y-2">
           <Skeleton className="h-7 w-52" />
@@ -30,6 +31,6 @@ export function DashboardSkeleton() {
         <Skeleton className="h-64 rounded-xl lg:col-span-2" />
         <Skeleton className="h-64 rounded-xl" />
       </div>
-    </div>
+    </AdminPage>
   );
 }

@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { PageHeader } from "./page-header";
 
 export interface AdminPageProps {
-  title: string;
+  title?: string;
   description?: string;
   actions?: React.ReactNode;
   count?: number,

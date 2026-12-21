@@ -2,7 +2,7 @@ import type * as React from "react";
 import { cn } from "cn";
 
 interface PageHeaderProps {
-  title: string;
+  title?: string;
   description?: string;
   eyebrow?: string;
   count?: number;

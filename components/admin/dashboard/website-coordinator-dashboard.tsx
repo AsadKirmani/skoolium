@@ -22,7 +22,7 @@ function formatShortIst(iso: string) {
   }).format(new Date(iso));
 }
 
-export function CmsManagerDashboard({
+export function WebsiteCoordinatorDashboard({
   data,
 }: {
   data: CmsManagerDashboardData;
@@ -32,8 +32,8 @@ export function CmsManagerDashboard({
 
   return (
     <AdminPage
-      title="Website Operations"
-      description={`${data.schoolName} — Publishing health, content completeness (${kpis.completenessPct}%), and pending drafts.`}
+      title="School Website"
+      description={`${data.schoolName} — Notice board, gallery, and website completeness (${kpis.completenessPct}%).`}
       actions={
         data.liveSiteUrl ? (
           <a
@@ -47,27 +47,27 @@ export function CmsManagerDashboard({
         ) : undefined
       }
     >
-      {/* 4 CMS KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4 Website KPIs */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <KpiCard
           label="Published Notices"
           value={kpis.publishedNotices}
           subtext={
             lastPublishedAt
-              ? `Last activity ${formatShortIst(lastPublishedAt)}`
+              ? `Last updated ${formatShortIst(lastPublishedAt)}`
               : "No notices published yet"
           }
           href="/admin/notices"
         />
 
         <KpiCard
-          label="Draft Content"
+          label="Unpublished Drafts"
           value={kpis.totalDrafts}
           subtext={
             kpis.draftNotices > 0
               ? `${kpis.draftNotices} draft notices awaiting publish`
               : kpis.totalDrafts > 0
-                ? "Unpublished items across modules"
+                ? "Draft items across website sections"
                 : "Zero pending drafts"
           }
           href="/admin/notices"
@@ -75,7 +75,7 @@ export function CmsManagerDashboard({
         />
 
         <KpiCard
-          label="Gallery Items"
+          label="Photo Gallery"
           value={kpis.galleryItems}
           subtext={`${kpis.publishedGallery} live on public gallery`}
           href="/admin/gallery"
@@ -83,7 +83,7 @@ export function CmsManagerDashboard({
 
         {data.facultyEnabled ? (
           <KpiCard
-            label="Faculty Profiles"
+            label="Teachers & Faculty"
             value={kpis.facultyProfiles}
             subtext={`${kpis.publishedFaculty} published in directory`}
             href="/admin/faculty"
@@ -100,22 +100,24 @@ export function CmsManagerDashboard({
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          {/* Content Distribution */}
-          <Card className="border-border bg-surface shadow-none">
-            <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-              <div className="space-y-0.5">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          {/* Website Sections */}
+          <Card className="min-w-0 border-border bg-surface shadow-none">
+            <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border pb-4">
+              <div className="min-w-0 space-y-0.5">
                 <CardTitle className="text-sm font-semibold text-foreground">
-                  Content Distribution
+                  Website Sections
                 </CardTitle>
                 <CardDescription className="text-xs text-muted-foreground">
-                  Published and draft entries across active website modules
+                  Published and draft entries across active website sections
                 </CardDescription>
               </div>
-              <StatusBadge
-                variant={kpis.completenessPct >= 80 ? "published" : "pending"}
-                label={`${kpis.completenessPct}% Complete`}
-              />
+              <div className="shrink-0">
+                <StatusBadge
+                  variant={kpis.completenessPct >= 80 ? "published" : "pending"}
+                  label={`${kpis.completenessPct}% Complete`}
+                />
+              </div>
             </CardHeader>
 
             <CardContent className="space-y-4 pt-5">
@@ -131,11 +133,11 @@ export function CmsManagerDashboard({
                     href={row.href}
                     className="group block space-y-1.5"
                   >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-foreground group-hover:text-primary">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate font-medium text-foreground group-hover:text-primary">
                         {row.label}
                       </span>
-                      <span className="text-muted-foreground tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
                         {row.published} published
                         {row.draft > 0 ? ` · ${row.draft} draft` : ""}
                       </span>
@@ -160,21 +162,20 @@ export function CmsManagerDashboard({
             </CardContent>
           </Card>
 
-          {/* Recent Publishing Activity */}
-          <Card className="border-border bg-surface shadow-none">
+          {/* Recently Published */}
+          <Card className="min-w-0 overflow-hidden border-border bg-surface shadow-none">
             <CardHeader className="border-b border-border pb-4">
               <CardTitle className="text-sm font-semibold text-foreground">
-                Recent Publishing Activity
+                Recently Published
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Latest live items published across notices, gallery, and
-                academics
+                Latest live updates across notice board, gallery, and academics
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
               {recentPublished.length === 0 ? (
                 <p className="px-5 py-10 text-center text-xs text-muted-foreground">
-                  No published content yet. Start by posting a notice or
+                  No published updates yet. Start by posting a notice or
                   uploading gallery photos.
                 </p>
               ) : (
@@ -183,17 +184,17 @@ export function CmsManagerDashboard({
                     <Link
                       key={item.id}
                       href={item.href}
-                      className="flex items-center justify-between gap-4 px-5 py-3 transition hover:bg-surface-muted/40"
+                      className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-surface-muted/40 sm:px-5"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-semibold text-foreground">
                           {item.title}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                           {item.subtitle}
                         </p>
                       </div>
-                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">
                         {formatShortIst(item.timestamp)}
                       </span>
                     </Link>
@@ -204,15 +205,15 @@ export function CmsManagerDashboard({
           </Card>
         </div>
 
-        {/* Right Column: Actionable Content Tasks */}
-        <div className="space-y-6">
-          <Card className="border-border bg-surface shadow-none">
+        {/* Right Column: Pending Updates & Quick Actions */}
+        <div className="min-w-0 space-y-6">
+          <Card className="min-w-0 overflow-hidden border-border bg-surface shadow-none">
             <CardHeader className="border-b border-border pb-4">
               <CardTitle className="text-sm font-semibold text-foreground">
-                Content Tasks ({tasks.length})
+                Pending Updates ({tasks.length})
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Drafts and incomplete sections that need attention
+                Drafts and incomplete website sections that need attention
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -229,13 +230,13 @@ export function CmsManagerDashboard({
                     <Link
                       key={task.id}
                       href={task.href}
-                      className="flex items-start justify-between gap-3 px-5 py-3.5 transition hover:bg-surface-muted/40"
+                      className="flex items-start justify-between gap-3 px-4 py-3.5 transition hover:bg-surface-muted/40 sm:px-5"
                     >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-semibold text-foreground">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="break-words text-xs font-semibold text-foreground">
                           {task.label}
                         </p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="break-words text-[11px] text-muted-foreground">
                           {task.detail}
                         </p>
                       </div>
@@ -247,7 +248,7 @@ export function CmsManagerDashboard({
             </CardContent>
           </Card>
 
-          <Card className="border-border bg-surface shadow-none">
+          <Card className="min-w-0 border-border bg-surface shadow-none">
             <CardHeader className="border-b border-border pb-4">
               <CardTitle className="text-sm font-semibold text-foreground">
                 Quick Actions
@@ -256,24 +257,24 @@ export function CmsManagerDashboard({
             <CardContent className="space-y-2 pt-4">
               <Link
                 href="/admin/notices"
-                className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
-                <span>Post New Notice</span>
-                <ArrowRight className="size-3.5 text-muted-foreground" />
+                <span className="min-w-0 truncate">Post New Notice</span>
+                <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
               </Link>
               <Link
                 href="/admin/gallery"
-                className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
-                <span>Upload Gallery Photo</span>
-                <ArrowRight className="size-3.5 text-muted-foreground" />
+                <span className="min-w-0 truncate">Upload Gallery Photos</span>
+                <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
               </Link>
               <Link
                 href="/admin/about"
-                className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
-                <span>Update About Us</span>
-                <ArrowRight className="size-3.5 text-muted-foreground" />
+                <span className="min-w-0 truncate">Update About School</span>
+                <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
               </Link>
             </CardContent>
           </Card>
@@ -282,3 +283,6 @@ export function CmsManagerDashboard({
     </AdminPage>
   );
 }
+
+// Temporary alias until app/admin/page.tsx import is updated
+export { WebsiteCoordinatorDashboard as CmsManagerDashboard };

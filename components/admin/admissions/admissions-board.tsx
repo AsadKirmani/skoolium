@@ -19,10 +19,10 @@ import {
 import { EnquiryTimeline } from "./enquiry-timeline";
 import { AddEnquiryModal } from "./add-enquiry-modal";
 import { CrmToolbar } from "./admissions-toolbar";
-import { LeadMetadataBadges, LeadsTable } from "./enquries-table";
+import { LeadMetadataBadges, LeadsTable } from "./enquiries-table";
 import { useCrmLeads } from "./use-enquiries";
 
-export default function CrmBoard() {
+export default function AdmissionsBoard() {
   const {
     leads,
     filteredLeads,
@@ -47,7 +47,9 @@ export default function CrmBoard() {
   } = useCrmLeads();
 
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(
+    null,
+  );
 
   const canAssign =
     currentUser?.role === "school_admin" || currentUser?.role === "crm_manager";
@@ -76,38 +78,37 @@ export default function CrmBoard() {
     [staff],
   );
 
-  const activeLead = leads.find((l) => l.id === selectedLeadId) ?? null;
-  const activeDialPhone = activeLead?.phone.replace(/[^0-9+]/g, "") ?? "";
-  const activeWaPhone = activeLead?.phone.replace(/\D/g, "").slice(-10) ?? "";
+  const activeEnquiry = leads.find((l) => l.id === selectedEnquiryId) ?? null;
+  const activeDialPhone = activeEnquiry?.phone.replace(/[^0-9+]/g, "") ?? "";
+  const activeWaPhone = activeEnquiry?.phone.replace(/\D/g, "").slice(-10) ?? "";
 
   const hasActiveFilters =
     search.trim() !== "" || stageFilter !== "all" || quickFilter !== "all";
 
   return (
     <AdminPage
-        title="Admission CRM"
-        description="Track enquiries, manage pipeline stages, assign owners, and log parent follow-ups."
-        count={!loading ? leads.length : undefined}
-        actions={
-          <>
-            {canExport && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  window.location.href = "/api/admin/enquiries/export";
-                }}
-              >
-                Export CSV
-              </Button>
-            )}
-            <Button type="button" onClick={() => setAddModalOpen(true)}>
-              Add Enquiry
+      title="Admission Enquiries"
+      description="Track student enquiries, update admission stages, assign counsellors, and log parent follow-ups."
+      count={!loading ? leads.length : undefined}
+      actions={
+        <>
+          {canExport && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                window.location.href = "/api/admin/enquiries/export";
+              }}
+            >
+              Export CSV
             </Button>
-          </>
-        }
-      >
-
+          )}
+          <Button type="button" onClick={() => setAddModalOpen(true)}>
+            Add Enquiry
+          </Button>
+        </>
+      }
+    >
       {!loading && (leads.length > 0 || hasActiveFilters) && (
         <CrmToolbar
           counts={counts}
@@ -128,7 +129,7 @@ export default function CrmBoard() {
         <EmptyState
           icon={<Users />}
           title="No admission enquiries yet"
-          description="Walk-in, call, and public website enquiries will appear here for stage tracking and follow-ups."
+          description="Walk-in, phone, and website enquiries will appear here for stage tracking and parent follow-ups."
           action={
             <Button type="button" onClick={() => setAddModalOpen(true)}>
               Add First Enquiry
@@ -139,7 +140,7 @@ export default function CrmBoard() {
         <EmptyState
           icon={<Search />}
           title="No matching enquiries"
-          description="Try clearing your search query, stage filter, or follow-up filter."
+          description="Try clearing your search query, admission stage, or follow-up filter."
           action={
             hasActiveFilters ? (
               <Button
@@ -157,7 +158,7 @@ export default function CrmBoard() {
           }
         />
       ) : (
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <LeadsTable
             leads={filteredLeads}
             patchingId={patchingId}
@@ -167,7 +168,7 @@ export default function CrmBoard() {
             staffOptions={staffOptions}
             staffMap={staffMap}
             onPatchLead={patchLead}
-            onSelectLead={setSelectedLeadId}
+            onSelectLead={setSelectedEnquiryId}
           />
 
           {hasMore && (
@@ -197,24 +198,24 @@ export default function CrmBoard() {
       />
 
       <Sheet
-        open={Boolean(activeLead)}
+        open={Boolean(activeEnquiry)}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen) setSelectedLeadId(null);
+          if (!nextOpen) setSelectedEnquiryId(null);
         }}
       >
         <SheetContent side="right" className="flex w-full flex-col sm:max-w-lg">
           <SheetHeader className="border-b border-border pb-4">
             <SheetTitle>
-              {activeLead ? activeLead.studentName : "Lead Activity"}
+              {activeEnquiry ? activeEnquiry.studentName : "Enquiry Activity"}
             </SheetTitle>
-            {activeLead && (
+            {activeEnquiry && (
               <SheetDescription>
-                Parent: {activeLead.parentName} • {activeLead.phone}
+                Parent: {activeEnquiry.parentName} • {activeEnquiry.phone}
               </SheetDescription>
             )}
           </SheetHeader>
 
-          {activeLead && (
+          {activeEnquiry && (
             <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
               <div className="space-y-3 rounded-xl border border-border bg-surface-muted/40 p-3.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -222,34 +223,35 @@ export default function CrmBoard() {
                     variant="secondary"
                     className="rounded-full text-[11px] font-medium"
                   >
-                    {activeLead.classApplyingFor}
+                    {activeEnquiry.classApplyingFor}
                   </Badge>
-                  {activeLead.stageId && stageMap.get(activeLead.stageId) && (
-                    <Badge
-                      variant="outline"
-                      className="rounded-full text-[11px] font-medium"
-                    >
-                      {stageMap.get(activeLead.stageId)}
-                    </Badge>
-                  )}
+                  {activeEnquiry.stageId &&
+                    stageMap.get(activeEnquiry.stageId) && (
+                      <Badge
+                        variant="outline"
+                        className="rounded-full text-[11px] font-medium"
+                      >
+                        {stageMap.get(activeEnquiry.stageId)}
+                      </Badge>
+                    )}
                   <Badge
                     variant="outline"
                     className="rounded-full text-[11px] capitalize"
                   >
-                    {activeLead.source.replace(/_/g, " ")}
+                    {activeEnquiry.source.replace(/_/g, " ")}
                   </Badge>
                 </div>
 
-                <LeadMetadataBadges metadata={activeLead.metadata} />
+                <LeadMetadataBadges metadata={activeEnquiry.metadata} />
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {activeDialPhone && (
                     <a
                       href={`tel:${activeDialPhone}`}
-                      className={buttonVariants({
+                      className={`${buttonVariants({
                         variant: "outline",
                         size: "sm",
-                      })}
+                      })} flex-1 sm:flex-initial`}
                     >
                       Call Parent
                     </a>
@@ -259,7 +261,7 @@ export default function CrmBoard() {
                       href={`https://wa.me/91${activeWaPhone}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-7 items-center justify-center rounded-md border border-success-border bg-success-subtle px-2.5 text-xs font-semibold text-success transition hover:brightness-95"
+                      className="inline-flex h-7 flex-1 items-center justify-center rounded-md border border-success-border bg-success-subtle px-2.5 text-xs font-semibold text-success transition hover:brightness-95 sm:flex-initial"
                     >
                       WhatsApp Parent
                     </a>
@@ -268,8 +270,8 @@ export default function CrmBoard() {
               </div>
 
               <EnquiryTimeline
-                key={activeLead.id}
-                enquiryId={activeLead.id}
+                key={activeEnquiry.id}
+                enquiryId={activeEnquiry.id}
                 refreshKey={timelineKey}
               />
             </div>
