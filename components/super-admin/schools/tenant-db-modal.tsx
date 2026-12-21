@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { FiEye, FiEyeOff, FiLoader } from "react-icons/fi";
+import { useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { FiLoader } from "react-icons/fi";
 import type { ProvisioningStatus, SchoolRow } from "./types";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,15 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { FormPasswordInput, FormSelect } from "@/components/admin/shared";
 
 interface TenantDbModalProps {
   school: SchoolRow;
@@ -34,35 +29,63 @@ interface TenantDbModalProps {
   ) => Promise<{ ok: boolean; error?: string; school?: SchoolRow }>;
 }
 
+const STATUS_OPTIONS = [
+  { value: "active", label: "Active (Live & Accessible)" },
+  { value: "pending", label: "Pending (Setup Incomplete)" },
+  { value: "suspended", label: "Suspended (Blocked)" },
+] as const;
+
+function buildTenantDbSchema(isPending: boolean) {
+  return z.object({
+    tenantDatabaseUrl: z
+      .string()
+      .trim()
+      .refine(
+        (val) => !isPending || val.length > 0,
+        "Tenant Database URL is required to activate a pending school",
+      )
+      .refine(
+        (val) => val === "" || /^postgres(ql)?:\/\/.+/i.test(val),
+        "Enter a valid PostgreSQL connection URL (postgresql://...)",
+      ),
+    provisioningStatus: z.enum(["active", "pending", "suspended"]),
+  });
+}
+
+type TenantDbFormValues = z.infer<ReturnType<typeof buildTenantDbSchema>>;
+
 export function TenantDbModal({
   school,
   onClose,
   onSaveDatabase,
 }: TenantDbModalProps) {
-  const [dbUrl, setDbUrl] = useState("");
-  const [showUrl, setShowUrl] = useState(false);
-  const [status, setStatus] = useState<ProvisioningStatus>(
-    school.provisioningStatus === "pending" ? "active" : school.provisioningStatus,
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const isPending = school.provisioningStatus === "pending";
+  const schema = useMemo(() => buildTenantDbSchema(isPending), [isPending]);
+  const [serverError, setServerError] = useState<string | null>(null);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
+  const {
+    control,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm<TenantDbFormValues>({
+    resolver: zodResolver(schema),
+    mode: "onTouched",
+    defaultValues: {
+      tenantDatabaseUrl: "",
+      provisioningStatus: isPending ? "active" : school.provisioningStatus,
+    },
+  });
 
-    setSaving(true);
-    setError(null);
+  async function onSubmit(values: TenantDbFormValues) {
+    setServerError(null);
 
     const res = await onSaveDatabase(school.id, {
-      tenantDatabaseUrl: dbUrl.trim() || undefined,
-      provisioningStatus: status,
+      tenantDatabaseUrl: values.tenantDatabaseUrl || undefined,
+      provisioningStatus: values.provisioningStatus,
     });
 
-    setSaving(false);
-
     if (!res.ok) {
-      setError(res.error || "Failed to update tenant database");
+      setServerError(res.error || "Failed to update tenant database");
       return;
     }
 
@@ -70,7 +93,7 @@ export function TenantDbModal({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Tenant Database — {school.name}</DialogTitle>
@@ -82,88 +105,61 @@ export function TenantDbModal({
 
         <form
           id="tenant-db-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="space-y-4 py-1"
         >
-          {error && (
+          {serverError && (
             <p
               role="alert"
               className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
             >
-              {error}
+              {serverError}
             </p>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="tenant-db-url">
-              Tenant Database URL{" "}
-              {school.provisioningStatus === "pending" ? "*" : "(Optional)"}
-            </Label>
-            <div className="relative">
-              <Input
-                id="tenant-db-url"
-                type={showUrl ? "text" : "password"}
-                autoComplete="off"
-                required={school.provisioningStatus === "pending"}
-                value={dbUrl}
-                onChange={(e) => setDbUrl(e.target.value)}
-                placeholder="postgresql://user:pass@host:5432/school_db"
-                className="pr-9 font-mono text-xs"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowUrl((prev) => !prev)}
-                aria-label={showUrl ? "Hide URL" : "Show URL"}
-                className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
-              >
-                {showUrl ? (
-                  <FiEyeOff className="h-4 w-4" />
-                ) : (
-                  <FiEye className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              {school.provisioningStatus === "pending"
-                ? "Paste a Prisma-initialized Postgres URL. Default CRM stages will be seeded automatically."
-                : "Leave blank to keep the existing encrypted DB connection and only change status."}
-            </p>
-          </div>
+          <FormPasswordInput
+            control={control}
+            name="tenantDatabaseUrl"
+            label={
+              isPending
+                ? "Tenant Database URL"
+                : "Tenant Database URL (Optional)"
+            }
+            required={isPending}
+            autoComplete="off"
+            placeholder="postgresql://user:pass@host:5432/school_db"
+            className="font-mono text-xs"
+            disabled={isSubmitting}
+            hint={
+              isPending
+                ? "Paste a Prisma-initialized Postgres URL. Default admission stages will be seeded automatically."
+                : "Leave blank to keep the existing encrypted DB connection and only change status."
+            }
+          />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="tenant-provisioning-status">
-              Provisioning Status
-            </Label>
-            <Select
-              value={status}
-              onValueChange={(val) => setStatus(val as ProvisioningStatus)}
-            >
-              <SelectTrigger id="tenant-provisioning-status" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="active">Active (Live &amp; Accessible)</SelectItem>
-                <SelectItem value="pending">Pending (Setup Incomplete)</SelectItem>
-                <SelectItem value="suspended">Suspended (Blocked)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <FormSelect
+            control={control}
+            name="provisioningStatus"
+            label="Provisioning Status"
+            options={STATUS_OPTIONS}
+            required
+            disabled={isSubmitting}
+          />
         </form>
 
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            disabled={saving}
+            disabled={isSubmitting}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button type="submit" form="tenant-db-form" disabled={saving}>
-            {saving && <FiLoader className="size-3.5 animate-spin" />}
-            {saving ? "Saving..." : "Save Database Config"}
+          <Button type="submit" form="tenant-db-form" disabled={isSubmitting}>
+            {isSubmitting && <FiLoader className="size-3.5 animate-spin" />}
+            {isSubmitting ? "Saving..." : "Save Database Config"}
           </Button>
         </DialogFooter>
       </DialogContent>

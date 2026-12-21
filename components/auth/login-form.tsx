@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   FiAlertCircle,
   FiArrowRight,
@@ -48,35 +51,48 @@ const HIGHLIGHTS = [
   },
   {
     icon: FiUsers,
-    title: "Admission CRM Pipeline",
+    title: "Admissions Desk",
     description:
-      "Capture student enquiries, schedule campus visits, and track conversions across stages.",
+      "Capture student enquiries, schedule campus visits, and track admissions across stages.",
   },
   {
     icon: FiShield,
     title: "Isolated Tenant Security",
     description:
-      "Strict role-based access control for School Admins, CMS Editors, and Admission Counselors.",
+      "Strict role-based access control for School Admins, Website Coordinators, and Admissions Officers.",
   },
 ];
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid work email address"),
+  password: z.string().min(1, "Enter your password"),
+});
+
+type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginForm() {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState("");
+
+  const {
+    control,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    mode: "onTouched",
+    defaultValues: {
+      email: "",
+      password: "",
+    },
+  });
 
   const isDark = resolvedTheme === "dark";
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (loading) return;
-
-    setError("");
-    setLoading(true);
+  async function onSubmit(values: LoginFormValues) {
+    setServerError("");
 
     try {
       const res = await fetch("/api/auth/login", {
@@ -84,24 +100,24 @@ export function LoginForm() {
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password,
+          email: values.email.toLowerCase(),
+          password: values.password,
         }),
       });
 
       const data = await res.json().catch(() => null);
 
       if (!res.ok) {
-        setError(data?.error || "Login failed. Please check your credentials.");
+        setServerError(
+          data?.error || "Login failed. Please check your credentials.",
+        );
         return;
       }
 
       router.push(getSafeRedirectPath(data?.redirectTo));
       router.refresh();
     } catch {
-      setError("Network error while signing in. Please try again.");
-    } finally {
-      setLoading(false);
+      setServerError("Network error while signing in. Please try again.");
     }
   }
 
@@ -172,7 +188,8 @@ export function LoginForm() {
 
             <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
               Built for K–12 schools, preschools, and colleges to publish
-              verified campus updates and convert admission leads effortlessly.
+              verified campus updates and manage student admissions
+              effortlessly.
             </p>
           </div>
 
@@ -223,79 +240,107 @@ export function LoginForm() {
             </CardHeader>
 
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {error && (
+              <form
+                onSubmit={handleSubmit(onSubmit)}
+                noValidate
+                className="space-y-4"
+              >
+                {serverError && (
                   <div
                     role="alert"
                     className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
                   >
                     <FiAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>{error}</span>
+                    <span>{serverError}</span>
                   </div>
                 )}
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-email">Work Email</Label>
-                  <div className="relative">
-                    <FiMail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="login-email"
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      required
-                      disabled={loading}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="admin@greenvalley.in"
-                      className="h-10 pl-9"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="login-password">Password</Label>
-                  <div className="relative">
-                    <FiLock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="login-password"
-                      name="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
-                      required
-                      disabled={loading}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="h-10 pl-9 pr-10"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={loading}
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                      className="absolute inset-y-0 right-0 h-full w-10 text-muted-foreground hover:text-foreground"
-                    >
-                      {showPassword ? (
-                        <FiEyeOff className="h-4 w-4" />
-                      ) : (
-                        <FiEye className="h-4 w-4" />
+                <Controller
+                  control={control}
+                  name="email"
+                  render={({ field, fieldState }) => (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="login-email">Work Email</Label>
+                      <div className="relative">
+                        <FiMail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          id="login-email"
+                          type="email"
+                          autoComplete="email"
+                          disabled={isSubmitting}
+                          placeholder="admin@greenvalley.in"
+                          className="h-10 pl-9"
+                          aria-invalid={fieldState.invalid}
+                          {...field}
+                        />
+                      </div>
+                      {fieldState.error?.message && (
+                        <p
+                          role="alert"
+                          className="text-[11px] font-medium text-destructive"
+                        >
+                          {fieldState.error.message}
+                        </p>
                       )}
-                    </Button>
-                  </div>
-                </div>
+                    </div>
+                  )}
+                />
+
+                <Controller
+                  control={control}
+                  name="password"
+                  render={({ field, fieldState }) => (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="login-password">Password</Label>
+                      <div className="relative">
+                        <FiLock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          id="login-password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          disabled={isSubmitting}
+                          placeholder="Enter your password"
+                          className="h-10 pl-9 pr-10"
+                          aria-invalid={fieldState.invalid}
+                          {...field}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={isSubmitting}
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={
+                            showPassword ? "Hide password" : "Show password"
+                          }
+                          className="absolute inset-y-0 right-0 h-full w-10 text-muted-foreground hover:text-foreground"
+                        >
+                          {showPassword ? (
+                            <FiEyeOff className="h-4 w-4" />
+                          ) : (
+                            <FiEye className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                      {fieldState.error?.message && (
+                        <p
+                          role="alert"
+                          className="text-[11px] font-medium text-destructive"
+                        >
+                          {fieldState.error.message}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                />
 
                 <Button
                   type="submit"
                   size="lg"
-                  disabled={loading}
+                  disabled={isSubmitting}
                   className="mt-2 h-10 w-full gap-2 font-semibold"
                 >
-                  {loading ? (
+                  {isSubmitting ? (
                     <>
                       <FiLoader className="h-4 w-4 animate-spin" />
                       <span>Signing in...</span>

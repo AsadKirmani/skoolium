@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { FiAlertCircle, FiCheckCircle, FiSearch } from "react-icons/fi";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormInput } from "@/components/admin/shared";
 
 interface TcVerificationFormProps {
   schoolName: string;
@@ -17,20 +19,43 @@ interface VerifiedTcRecord {
   isVerified: boolean;
 }
 
+const tcVerifySchema = z.object({
+  tcNumber: z
+    .string()
+    .trim()
+    .min(2, "Enter TC number (e.g. TC/2026/014)")
+    .max(50, "TC number is too long"),
+  admissionNo: z
+    .string()
+    .trim()
+    .min(1, "Enter admission number")
+    .max(50, "Admission number is too long"),
+});
+
+type TcVerifyValues = z.infer<typeof tcVerifySchema>;
+
 export default function TcVerificationForm({
   schoolName,
 }: TcVerificationFormProps) {
-  const [tcNumber, setTcNumber] = useState("");
-  const [admissionNo, setAdmissionNo] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [serverError, setServerError] = useState("");
   const [notFoundMsg, setNotFoundMsg] = useState("");
   const [record, setRecord] = useState<VerifiedTcRecord | null>(null);
 
-  async function handleVerify(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
+  const {
+    control,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm<TcVerifyValues>({
+    resolver: zodResolver(tcVerifySchema),
+    mode: "onTouched",
+    defaultValues: {
+      tcNumber: "",
+      admissionNo: "",
+    },
+  });
+
+  async function onSubmit(values: TcVerifyValues) {
+    setServerError("");
     setNotFoundMsg("");
     setRecord(null);
 
@@ -38,10 +63,7 @@ export default function TcVerificationForm({
       const res = await fetch("/api/public/tc-verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tcNumber: tcNumber.trim(),
-          admissionNo: admissionNo.trim(),
-        }),
+        body: JSON.stringify(values),
       });
       const data = await res.json().catch(() => null);
 
@@ -54,7 +76,7 @@ export default function TcVerificationForm({
       }
 
       if (!res.ok) {
-        setError(
+        setServerError(
           data?.error || "Unable to verify TC right now. Please try again.",
         );
         return;
@@ -62,55 +84,46 @@ export default function TcVerificationForm({
 
       setRecord(data?.record ?? null);
     } catch {
-      setError("Network error while checking TC record.");
-    } finally {
-      setLoading(false);
+      setServerError("Network error while checking TC record.");
     }
   }
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleVerify} className="space-y-4">
-        {error && (
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {serverError && (
           <div
+            role="alert"
             style={{ borderRadius: "var(--radius, 0.375rem)" }}
             className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
           >
-            {error}
+            {serverError}
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="tc-verify-number">
-              TC Number <span className="text-red-600">*</span>
-            </Label>
-            <Input
-              id="tc-verify-number"
-              required
-              value={tcNumber}
-              onChange={(e) => setTcNumber(e.target.value)}
-              placeholder="e.g. TC/2026/014"
-            />
-          </div>
+          <FormInput
+            control={control}
+            name="tcNumber"
+            label="TC Number"
+            placeholder="e.g. TC/2026/014"
+            required
+            disabled={isSubmitting}
+          />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="tc-verify-admission">
-              Admission Number <span className="text-red-600">*</span>
-            </Label>
-            <Input
-              id="tc-verify-admission"
-              required
-              value={admissionNo}
-              onChange={(e) => setAdmissionNo(e.target.value)}
-              placeholder="e.g. ADM-1024"
-            />
-          </div>
+          <FormInput
+            control={control}
+            name="admissionNo"
+            label="Admission Number"
+            placeholder="e.g. ADM-1024"
+            required
+            disabled={isSubmitting}
+          />
         </div>
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={isSubmitting}
           style={{
             backgroundColor: "var(--primary, #112b4f)",
             color: "var(--primary-foreground, #ffffff)",
@@ -120,7 +133,9 @@ export default function TcVerificationForm({
         >
           <FiSearch className="h-4 w-4" />
           <span>
-            {loading ? "Verifying Record..." : "Verify Transfer Certificate"}
+            {isSubmitting
+              ? "Verifying Record..."
+              : "Verify Transfer Certificate"}
           </span>
         </button>
       </form>

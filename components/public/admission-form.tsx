@@ -1,12 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { FiCheckCircle } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import {
+  FormDatePicker,
+  FormInput,
+  FormTextarea,
+} from "@/components/admin/shared";
 import type { SchoolType } from "@/types/school";
 
 interface AdmissionFormProps {
@@ -58,14 +64,62 @@ const FORM_COPY: Record<
   },
 };
 
-const INITIAL_FORM = {
+function buildAdmissionSchema(schoolType: SchoolType) {
+  return z.object({
+    studentName: z
+      .string()
+      .trim()
+      .min(2, "Enter full name (at least 2 characters)")
+      .max(100, "Name is too long"),
+    parentName: z
+      .string()
+      .trim()
+      .min(2, "Enter parent or guardian name")
+      .max(100, "Name is too long"),
+    phone: z
+      .string()
+      .trim()
+      .refine((val) => {
+        const digits = val.replace(/\D/g, "");
+        return digits.length >= 10 && digits.length <= 13;
+      }, "Enter a valid 10-digit phone number"),
+    classApplyingFor: z
+      .string()
+      .trim()
+      .min(1, "Enter the class or course applying for")
+      .max(80, "Value is too long"),
+    notes: z.string().trim().max(1000, "Notes are too long"),
+    website: z.string(),
+    childDob:
+      schoolType === "preschool"
+        ? z
+            .string()
+            .trim()
+            .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick child's date of birth")
+        : z.string(),
+    trialClassRequested: z.boolean(),
+    previousSchool: z.string().trim().max(120, "School name is too long"),
+    lastQualification:
+      schoolType === "college"
+        ? z
+            .string()
+            .trim()
+            .min(2, "Enter last qualification and percentage")
+            .max(120, "Qualification is too long")
+        : z.string().trim().max(120),
+    entranceScore: z.string().trim().max(100, "Entrance score is too long"),
+  });
+}
+
+type AdmissionFormValues = z.infer<ReturnType<typeof buildAdmissionSchema>>;
+
+const INITIAL_FORM: AdmissionFormValues = {
   studentName: "",
   parentName: "",
   phone: "",
   classApplyingFor: "",
   notes: "",
-  website: "", // honeypot
-  // Category-specific
+  website: "",
   childDob: "",
   trialClassRequested: false,
   previousSchool: "",
@@ -78,68 +132,82 @@ export default function AdmissionForm({
   schoolType = "k12",
 }: AdmissionFormProps) {
   const copy = FORM_COPY[schoolType];
+  const schema = useMemo(() => buildAdmissionSchema(schoolType), [schoolType]);
 
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState("");
+  const [serverError, setServerError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setError("");
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<AdmissionFormValues>({
+    resolver: zodResolver(schema),
+    mode: "onTouched",
+    defaultValues: INITIAL_FORM,
+  });
+
+  async function onSubmit(values: AdmissionFormValues) {
+    setServerError("");
 
     const details =
       schoolType === "preschool"
         ? {
-            childDob: form.childDob || undefined,
-            trialClassRequested: form.trialClassRequested,
+            childDob: values.childDob || undefined,
+            trialClassRequested: values.trialClassRequested,
           }
         : schoolType === "college"
           ? {
-              lastQualification: form.lastQualification.trim() || undefined,
-              entranceScore: form.entranceScore.trim() || undefined,
+              lastQualification: values.lastQualification || undefined,
+              entranceScore: values.entranceScore || undefined,
             }
           : {
-              previousSchool: form.previousSchool.trim() || undefined,
+              previousSchool: values.previousSchool || undefined,
             };
 
-    const res = await fetch("/api/public/enquiries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        studentName: form.studentName,
-        parentName: form.parentName,
-        phone: form.phone,
-        classApplyingFor: form.classApplyingFor,
-        notes: form.notes,
-        website: form.website,
-        details,
-      }),
-    });
+    try {
+      const res = await fetch("/api/public/enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentName: values.studentName,
+          parentName: values.parentName,
+          phone: values.phone,
+          classApplyingFor: values.classApplyingFor,
+          notes: values.notes,
+          website: values.website,
+          details,
+        }),
+      });
 
-    const data = await res.json();
-    setSubmitting(false);
+      const data = await res.json().catch(() => null);
 
-    if (!res.ok) {
-      setError(
-        data.error || "Could not submit your enquiry. Please try again.",
+      if (!res.ok) {
+        setServerError(
+          data?.error || "Could not submit your enquiry. Please try again.",
+        );
+        return;
+      }
+
+      setSubmitted(true);
+    } catch {
+      setServerError(
+        "Network error while submitting enquiry. Please try again.",
       );
-      return;
     }
-
-    setSubmitted(true);
   }
 
   if (submitted) {
     return (
       <div
         style={{ borderRadius: "var(--radius, 0.375rem)" }}
-        className="border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-3"
+        className="space-y-3 border border-emerald-200 bg-emerald-50/70 p-6 text-center"
       >
         <FiCheckCircle
           style={{ color: "var(--primary, #112b4f)" }}
-          className="w-8 h-8 mx-auto"
+          className="mx-auto h-8 w-8"
         />
         <h2
           style={{
@@ -150,7 +218,7 @@ export default function AdmissionForm({
         >
           Enquiry Submitted
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+        <p className="mx-auto max-w-md text-xs text-slate-600 sm:text-sm">
           Thank you for contacting{" "}
           <strong className="text-slate-900">{schoolName}</strong>. Our
           admissions desk will reach out shortly.
@@ -161,7 +229,7 @@ export default function AdmissionForm({
           size="sm"
           onClick={() => {
             setSubmitted(false);
-            setForm(INITIAL_FORM);
+            reset(INITIAL_FORM);
           }}
           className="mt-2"
         >
@@ -172,190 +240,156 @@ export default function AdmissionForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+      {serverError && (
         <div
+          role="alert"
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
-          className="text-xs text-red-700 bg-red-50 border border-red-200 px-4 py-3"
+          className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
         >
-          {error}
+          {serverError}
         </div>
       )}
 
       {/* Honeypot field */}
       <input
         type="text"
-        name="website"
         tabIndex={-1}
         autoComplete="off"
-        value={form.website}
-        onChange={(e) => setForm({ ...form, website: e.target.value })}
         className="hidden"
         aria-hidden="true"
+        {...register("website")}
       />
 
-      <div className="grid sm:grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="admission-student">
-            {copy.studentLabel} <span className="text-red-600">*</span>
-          </Label>
-          <Input
-            id="admission-student"
-            required
-            value={form.studentName}
-            onChange={(e) => setForm({ ...form, studentName: e.target.value })}
-            placeholder={copy.studentPlaceholder}
-          />
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormInput
+          control={control}
+          name="studentName"
+          label={copy.studentLabel}
+          placeholder={copy.studentPlaceholder}
+          required
+          disabled={isSubmitting}
+        />
 
-        <div className="space-y-1.5">
-          <Label htmlFor="admission-parent">
-            {copy.parentLabel} <span className="text-red-600">*</span>
-          </Label>
-          <Input
-            id="admission-parent"
-            required
-            value={form.parentName}
-            onChange={(e) => setForm({ ...form, parentName: e.target.value })}
-            placeholder={copy.parentPlaceholder}
-          />
-        </div>
+        <FormInput
+          control={control}
+          name="parentName"
+          label={copy.parentLabel}
+          placeholder={copy.parentPlaceholder}
+          required
+          disabled={isSubmitting}
+        />
 
-        <div className="space-y-1.5">
-          <Label htmlFor="admission-phone">
-            Phone / WhatsApp Number <span className="text-red-600">*</span>
-          </Label>
-          <Input
-            id="admission-phone"
-            required
-            type="tel"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            placeholder="9876543210"
-          />
-        </div>
+        <FormInput
+          control={control}
+          name="phone"
+          label="Phone / WhatsApp Number"
+          type="tel"
+          placeholder="9876543210"
+          required
+          disabled={isSubmitting}
+        />
 
-        <div className="space-y-1.5">
-          <Label htmlFor="admission-program">
-            {copy.programLabel} <span className="text-red-600">*</span>
-          </Label>
-          <Input
-            id="admission-program"
-            required
-            value={form.classApplyingFor}
-            onChange={(e) =>
-              setForm({ ...form, classApplyingFor: e.target.value })
-            }
-            placeholder={copy.programPlaceholder}
-          />
-        </div>
+        <FormInput
+          control={control}
+          name="classApplyingFor"
+          label={copy.programLabel}
+          placeholder={copy.programPlaceholder}
+          required
+          disabled={isSubmitting}
+        />
 
         {/* Preschool-specific fields */}
         {schoolType === "preschool" && (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="admission-dob">
-                Child&apos;s Date of Birth{" "}
-                <span className="text-red-600">*</span>
-              </Label>
-              <Input
-                id="admission-dob"
-                required
-                type="date"
-                value={form.childDob}
-                onChange={(e) => setForm({ ...form, childDob: e.target.value })}
-              />
-            </div>
+            <FormDatePicker
+              control={control}
+              name="childDob"
+              label="Child's Date of Birth"
+              placeholder="Pick date of birth"
+              toYear={new Date().getFullYear()}
+              required
+              disabled={isSubmitting}
+            />
+
             <div className="flex items-end pb-1">
-              <div className="flex items-start gap-2.5">
-                <Checkbox
-                  id="admission-trial"
-                  checked={form.trialClassRequested}
-                  onCheckedChange={(checked) =>
-                    setForm({ ...form, trialClassRequested: checked === true })
-                  }
-                />
-                <div className="space-y-0.5 leading-none">
-                  <Label
-                    htmlFor="admission-trial"
-                    className="cursor-pointer font-medium"
-                  >
-                    Request a Trial Class / Campus Tour
-                  </Label>
-                  <p className="text-xs text-slate-500">
-                    Our team will schedule a parent-child visit
-                  </p>
-                </div>
-              </div>
+              <Controller
+                control={control}
+                name="trialClassRequested"
+                render={({ field }) => (
+                  <div className="flex items-start gap-2.5">
+                    <Checkbox
+                      id="admission-trial"
+                      checked={field.value}
+                      disabled={isSubmitting}
+                      onCheckedChange={(checked) =>
+                        field.onChange(checked === true)
+                      }
+                    />
+                    <div className="space-y-0.5 leading-none">
+                      <Label
+                        htmlFor="admission-trial"
+                        className="cursor-pointer font-medium"
+                      >
+                        Request a Trial Class / Campus Tour
+                      </Label>
+                      <p className="text-xs text-slate-500">
+                        Our team will schedule a parent-child visit
+                      </p>
+                    </div>
+                  </div>
+                )}
+              />
             </div>
           </>
         )}
 
         {/* K-12-specific field */}
         {schoolType === "k12" && (
-          <div className="sm:col-span-2 space-y-1.5">
-            <Label htmlFor="admission-prev-school">
-              Previous School (Optional)
-            </Label>
-            <Input
-              id="admission-prev-school"
-              value={form.previousSchool}
-              onChange={(e) =>
-                setForm({ ...form, previousSchool: e.target.value })
-              }
-              placeholder="Current or last attended school"
-            />
-          </div>
+          <FormInput
+            control={control}
+            name="previousSchool"
+            label="Previous School (Optional)"
+            placeholder="Current or last attended school"
+            disabled={isSubmitting}
+            fieldClassName="sm:col-span-2"
+          />
         )}
 
         {/* College-specific fields */}
         {schoolType === "college" && (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="admission-qualification">
-                Last Qualification &amp; Percentage{" "}
-                <span className="text-red-600">*</span>
-              </Label>
-              <Input
-                id="admission-qualification"
-                required
-                value={form.lastQualification}
-                onChange={(e) =>
-                  setForm({ ...form, lastQualification: e.target.value })
-                }
-                placeholder="e.g. 10+2 PCM — 84% / BCA — 76%"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="admission-score">
-                Entrance Exam &amp; Score (Optional)
-              </Label>
-              <Input
-                id="admission-score"
-                value={form.entranceScore}
-                onChange={(e) =>
-                  setForm({ ...form, entranceScore: e.target.value })
-                }
-                placeholder="e.g. JEE Main 88%ile, CUET, CAT..."
-              />
-            </div>
+            <FormInput
+              control={control}
+              name="lastQualification"
+              label="Last Qualification & Percentage"
+              placeholder="e.g. 10+2 PCM — 84% / BCA — 76%"
+              required
+              disabled={isSubmitting}
+            />
+
+            <FormInput
+              control={control}
+              name="entranceScore"
+              label="Entrance Exam & Score (Optional)"
+              placeholder="e.g. JEE Main 88%ile, CUET, CAT..."
+              disabled={isSubmitting}
+            />
           </>
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="admission-notes">Additional Notes (Optional)</Label>
-        <Textarea
-          id="admission-notes"
-          rows={3}
-          value={form.notes}
-          onChange={(e) => setForm({ ...form, notes: e.target.value })}
-          placeholder={copy.notesPlaceholder}
-        />
-      </div>
+      <FormTextarea
+        control={control}
+        name="notes"
+        label="Additional Notes (Optional)"
+        rows={3}
+        placeholder={copy.notesPlaceholder}
+        disabled={isSubmitting}
+      />
 
-      <Button type="submit" disabled={submitting} className="w-full">
-        {submitting ? "Submitting Enquiry..." : "Submit Admission Enquiry"}
+      <Button type="submit" disabled={isSubmitting} className="w-full">
+        {isSubmitting ? "Submitting Enquiry..." : "Submit Admission Enquiry"}
       </Button>
     </form>
   );

@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { FiEye, FiEyeOff, FiLoader } from "react-icons/fi";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { FiLoader } from "react-icons/fi";
 import type {
   DomainSyncResult,
   InstitutionType,
   OnboardSchoolInput,
 } from "./types";
+import { normalizeDomainHost } from "@/lib/url-helpers";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,21 +21,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  FormField,
+  FormInput,
+  FormPasswordInput,
+  FormSelect,
+} from "@/components/admin/shared";
 
 interface OnboardSchoolFormProps {
   onSubmit: (input: OnboardSchoolInput) => Promise<{
     ok: boolean;
     error?: string;
     domainSync?: DomainSyncResult | null;
-    provisioningWarning?: string | null,
+    provisioningWarning?: string | null;
   }>;
   open: boolean;
   onSuccess: (
@@ -42,7 +44,57 @@ interface OnboardSchoolFormProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const INITIAL_FORM: OnboardSchoolInput = {
+const INSTITUTION_TYPE_OPTIONS = [
+  { value: "k12", label: "K–12 School" },
+  { value: "preschool", label: "Preschool / Playschool" },
+  { value: "college", label: "College / Higher Education" },
+] as const;
+
+const onboardSchoolSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "School name must be at least 2 characters")
+    .max(120, "School name is too long"),
+  slug: z
+    .string()
+    .trim()
+    .min(2, "Subdomain slug must be at least 2 characters")
+    .max(50, "Subdomain slug is too long")
+    .regex(
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+      "Use lowercase letters, numbers, and hyphens only",
+    ),
+  schoolType: z.enum(["k12", "preschool", "college"]),
+  customDomain: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || Boolean(normalizeDomainHost(val)),
+      "Enter a valid domain (e.g. stxaviers.in)",
+    ),
+  adminName: z
+    .string()
+    .trim()
+    .min(2, "Admin name must be at least 2 characters")
+    .max(100, "Admin name is too long"),
+  adminEmail: z.string().trim().email("Enter a valid admin email address"),
+  adminPassword: z
+    .string()
+    .min(10, "Initial password must be at least 10 characters")
+    .max(128, "Password is too long"),
+  tenantDatabaseUrl: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^postgres(ql)?:\/\/.+/i.test(val),
+      "Enter a valid PostgreSQL URL (postgresql://...)",
+    ),
+});
+
+type OnboardFormValues = z.infer<typeof onboardSchoolSchema>;
+
+const INITIAL_FORM: OnboardFormValues = {
   name: "",
   slug: "",
   customDomain: "",
@@ -53,34 +105,46 @@ const INITIAL_FORM: OnboardSchoolInput = {
   tenantDatabaseUrl: "",
 };
 
-export function OnboardSchoolForm({
+export function OnboardSchoolForm(props: OnboardSchoolFormProps) {
+  return props.open ? <OnboardSchoolFormContent {...props} /> : null;
+}
+
+function OnboardSchoolFormContent({
   onSubmit,
   onSuccess,
   onOpenChange,
   open,
 }: OnboardSchoolFormProps) {
-  const [form, setForm] = useState<OnboardSchoolInput>(INITIAL_FORM);
-  const [showPassword, setShowPassword] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [showDbUrl, setShowDbUrl] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<OnboardFormValues>({
+    resolver: zodResolver(onboardSchoolSchema),
+    mode: "onTouched",
+    defaultValues: INITIAL_FORM,
+  });
 
-    setSaving(true);
+  async function handleFormSubmit(values: OnboardFormValues) {
     setFormError(null);
 
-    const result = await onSubmit(form);
-    setSaving(false);
+    const result = await onSubmit({
+      ...values,
+      schoolType: values.schoolType as InstitutionType,
+      customDomain: values.customDomain
+        ? (normalizeDomainHost(values.customDomain) ?? values.customDomain)
+        : "",
+    });
 
     if (!result.ok) {
       setFormError(result.error || "Failed to onboard school");
       return;
     }
 
-    setForm(INITIAL_FORM);
+    reset(INITIAL_FORM);
     onOpenChange(false);
     onSuccess(result.domainSync, result.provisioningWarning);
   }
@@ -89,21 +153,22 @@ export function OnboardSchoolForm({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!saving) onOpenChange(next);
+        if (!isSubmitting) onOpenChange(next);
       }}
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Onboard New Institution</DialogTitle>
           <DialogDescription>
-            Creates the tenant workspace, default CRM pipeline stages, and
-            primary school admin account.
+            Creates the tenant workspace, default admission stages, and primary
+            school admin account.
           </DialogDescription>
         </DialogHeader>
 
         <form
           id="onboard-school-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="space-y-4 py-1"
         >
           {formError && (
@@ -116,211 +181,127 @@ export function OnboardSchoolForm({
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-school-name">School Name *</Label>
-              <Input
-                id="onboard-school-name"
-                required
-                minLength={2}
-                maxLength={120}
-                value={form.name}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, name: e.target.value }))
-                }
-                placeholder="e.g. St. Xavier's Academy"
-              />
-            </div>
+            <FormInput
+              control={control}
+              name="name"
+              label="School Name"
+              placeholder="e.g. St. Xavier's Academy"
+              required
+              disabled={isSubmitting}
+            />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-school-slug">Subdomain Slug *</Label>
-              <Input
-                id="onboard-school-slug"
-                required
-                minLength={2}
-                maxLength={50}
-                value={form.slug}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    slug: e.target.value
-                      .toLowerCase()
-                      .replace(/[^a-z0-9-]/g, ""),
-                  }))
-                }
-                placeholder="e.g. stxaviers"
-                className="font-mono"
-              />
-            </div>
+            <Controller
+              control={control}
+              name="slug"
+              render={({ field, fieldState }) => (
+                <FormField
+                  label="Subdomain Slug"
+                  htmlFor="onboard-school-slug"
+                  required
+                  error={fieldState.error?.message}
+                >
+                  <Input
+                    id="onboard-school-slug"
+                    name={field.name}
+                    ref={field.ref}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    onChange={(e) =>
+                      field.onChange(
+                        e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
+                      )
+                    }
+                    placeholder="e.g. stxaviers"
+                    className="font-mono"
+                    disabled={isSubmitting}
+                    aria-invalid={fieldState.invalid}
+                  />
+                </FormField>
+              )}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-school-type">Institution Type *</Label>
-              <Select
-                value={form.schoolType}
-                onValueChange={(value) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    schoolType: value as InstitutionType,
-                  }))
-                }
-              >
-                <SelectTrigger id="onboard-school-type" className="w-full">
-                  <SelectValue placeholder="Select institution type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="k12">K–12 School</SelectItem>
-                  <SelectItem value="preschool">
-                    Preschool / Playschool
-                  </SelectItem>
-                  <SelectItem value="college">
-                    College / Higher Education
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <FormSelect
+              control={control}
+              name="schoolType"
+              label="Institution Type"
+              options={INSTITUTION_TYPE_OPTIONS}
+              placeholder="Select institution type"
+              required
+              disabled={isSubmitting}
+            />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-custom-domain">
-                Custom Domain (Optional)
-              </Label>
-              <Input
-                id="onboard-custom-domain"
-                value={form.customDomain}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customDomain: e.target.value,
-                  }))
-                }
-                placeholder="e.g. stxavierslucknow.in"
-                className="font-mono"
-              />
-            </div>
+            <FormInput
+              control={control}
+              name="customDomain"
+              label="Custom Domain (Optional)"
+              placeholder="e.g. stxavierslucknow.in"
+              className="font-mono"
+              disabled={isSubmitting}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-admin-name">School Admin Name *</Label>
-              <Input
-                id="onboard-admin-name"
-                required
-                minLength={2}
-                maxLength={100}
-                value={form.adminName}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, adminName: e.target.value }))
-                }
-                placeholder="e.g. Rajesh Verma"
-              />
-            </div>
+            <FormInput
+              control={control}
+              name="adminName"
+              label="School Admin Name"
+              placeholder="e.g. Rajesh Verma"
+              required
+              disabled={isSubmitting}
+            />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="onboard-admin-email">School Admin Email *</Label>
-              <Input
-                id="onboard-admin-email"
-                type="email"
-                required
-                value={form.adminEmail}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, adminEmail: e.target.value }))
-                }
-                placeholder="admin@stxaviers.in"
-              />
-            </div>
+            <FormInput
+              control={control}
+              name="adminEmail"
+              label="School Admin Email"
+              type="email"
+              placeholder="admin@stxaviers.in"
+              required
+              disabled={isSubmitting}
+            />
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="onboard-admin-password">Initial Password *</Label>
-            <div className="relative">
-              <Input
-                id="onboard-admin-password"
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={10}
-                maxLength={128}
-                autoComplete="new-password"
-                value={form.adminPassword}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    adminPassword: e.target.value,
-                  }))
-                }
-                placeholder="Min 10 characters"
-                className="pr-9"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
-              >
-                {showPassword ? (
-                  <FiEyeOff className="h-4 w-4" />
-                ) : (
-                  <FiEye className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="onboard-tenant-db">
-              Tenant Database URL (Optional)
-            </Label>
-            <div className="relative">
-              <Input
-                id="onboard-tenant-db"
-                type={showDbUrl ? "text" : "password"}
-                autoComplete="off"
-                value={form.tenantDatabaseUrl}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    tenantDatabaseUrl: e.target.value,
-                  }))
-                }
-                placeholder="postgresql://user:pass@host:5432/school_db"
-                className="pr-9 font-mono text-xs"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowDbUrl((prev) => !prev)}
-                aria-label={
-                  showDbUrl ? "Hide database URL" : "Show database URL"
-                }
-                className="absolute inset-y-0 right-0 h-full w-9 text-muted-foreground hover:text-foreground"
-              >
-                {showDbUrl ? (
-                  <FiEyeOff className="h-4 w-4" />
-                ) : (
-                  <FiEye className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Leave blank to create in Pending state. Paste a Prisma-initialized
-              Postgres URL to seed CRM stages and activate immediately.
-            </p>
-          </div>
+          <FormPasswordInput
+            control={control}
+            name="adminPassword"
+            label="Initial Password"
+            hint="Minimum 10 characters"
+            autoComplete="new-password"
+            placeholder="Min 10 characters"
+            required
+            disabled={isSubmitting}
+          />
+
+          <FormPasswordInput
+            control={control}
+            name="tenantDatabaseUrl"
+            label="Tenant Database URL (Optional)"
+            autoComplete="off"
+            placeholder="postgresql://user:pass@host:5432/school_db"
+            className="font-mono text-xs"
+            disabled={isSubmitting}
+            hint="Leave blank to create in Pending state. Paste a Prisma-initialized Postgres URL to seed stages and activate immediately."
+          />
         </form>
 
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            disabled={saving}
+            disabled={isSubmitting}
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
-          <Button type="submit" form="onboard-school-form" disabled={saving}>
-            {saving && <FiLoader className="size-3.5 animate-spin" />}
-            {saving ? "Creating Tenant..." : "Create School & Admin"}
+          <Button
+            type="submit"
+            form="onboard-school-form"
+            disabled={isSubmitting}
+          >
+            {isSubmitting && <FiLoader className="size-3.5 animate-spin" />}
+            {isSubmitting ? "Creating Tenant..." : "Create School & Admin"}
           </Button>
         </DialogFooter>
       </DialogContent>

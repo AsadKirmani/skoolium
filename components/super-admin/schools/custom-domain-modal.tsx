@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { FiGlobe, FiRefreshCw, FiTrash2 } from "react-icons/fi";
 import type { SchoolRow } from "./types";
 import type { VercelDomainStatus } from "@/lib/vercel-domains";
@@ -13,8 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormInput } from "@/components/admin/shared";
 import { DomainInstructionsCard } from "./domain-instructions-card";
 
 interface CustomDomainModalProps {
@@ -36,51 +38,69 @@ interface CustomDomainModalProps {
   }>;
 }
 
+const customDomainSchema = z.object({
+  domainInput: z
+    .string()
+    .trim()
+    .min(1, "Enter a custom domain (e.g. stxaviers.in)")
+    .refine(
+      (val) => Boolean(normalizeDomainHost(val)),
+      "Enter a valid custom domain without https:// (e.g. stxaviers.in)",
+    ),
+});
+
+type CustomDomainValues = z.infer<typeof customDomainSchema>;
+
 export function CustomDomainModal({
   school,
   onClose,
   onSaveDomain,
   onVerifyDomain,
 }: CustomDomainModalProps) {
-  const [domainInput, setDomainInput] = useState(school.customDomain ?? "");
   const [activeDomain, setActiveDomain] = useState<string | null>(
     school.customDomain,
   );
   const [domainStatus, setDomainStatus] = useState<VercelDomainStatus | null>(
     null,
   );
-  const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const busy = saving || verifying || removing;
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<CustomDomainValues>({
+    resolver: zodResolver(customDomainSchema),
+    mode: "onTouched",
+    defaultValues: {
+      domainInput: school.customDomain ?? "",
+    },
+  });
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
+  const busy = isSubmitting || verifying || removing;
 
-    const normalized = normalizeDomainHost(domainInput);
-    if (!normalized) {
-      setError("Enter a valid custom domain (e.g. stxaviers.in)");
-      return;
-    }
+  async function onSubmit(values: CustomDomainValues) {
+    if (verifying || removing) return;
 
-    setSaving(true);
-    setError(null);
+    const normalized = normalizeDomainHost(values.domainInput);
+    if (!normalized) return;
+
+    setServerError(null);
     setNotice(null);
 
     const res = await onSaveDomain(school.id, normalized);
-    setSaving(false);
 
     if (!res.ok) {
-      setError(res.error || "Failed to save custom domain");
+      setServerError(res.error || "Failed to save custom domain");
       return;
     }
 
     setActiveDomain(normalized);
-    setDomainInput(normalized);
+    reset({ domainInput: normalized });
     setDomainStatus(res.domainStatus ?? null);
     setNotice("Domain synced with Vercel.");
   }
@@ -89,14 +109,14 @@ export function CustomDomainModal({
     if (busy || !activeDomain) return;
 
     setVerifying(true);
-    setError(null);
+    setServerError(null);
     setNotice(null);
 
     const res = await onVerifyDomain(school.id);
     setVerifying(false);
 
     if (!res.ok) {
-      setError(res.error || "DNS verification check failed");
+      setServerError(res.error || "DNS verification check failed");
       return;
     }
 
@@ -114,25 +134,25 @@ export function CustomDomainModal({
     if (busy || !activeDomain) return;
 
     setRemoving(true);
-    setError(null);
+    setServerError(null);
     setNotice(null);
 
     const res = await onSaveDomain(school.id, null);
     setRemoving(false);
 
     if (!res.ok) {
-      setError(res.error || "Failed to remove custom domain");
+      setServerError(res.error || "Failed to remove custom domain");
       return;
     }
 
     setActiveDomain(null);
-    setDomainInput("");
+    reset({ domainInput: "" });
     setDomainStatus(null);
     setNotice("Custom domain removed from database and Vercel.");
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
@@ -142,12 +162,12 @@ export function CustomDomainModal({
           <DialogDescription>{school.name}</DialogDescription>
         </DialogHeader>
 
-        {error && (
+        {serverError && (
           <p
             role="alert"
             className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
           >
-            {error}
+            {serverError}
           </p>
         )}
 
@@ -157,22 +177,21 @@ export function CustomDomainModal({
           </p>
         )}
 
-        <form onSubmit={handleSave} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="school-custom-domain">Domain Name</Label>
-            <Input
-              id="school-custom-domain"
-              value={domainInput}
-              onChange={(e) => setDomainInput(e.target.value)}
-              placeholder="e.g. stxavierslucknow.in"
-              className="font-mono"
-              disabled={busy}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Enter apex domain (<code>school.in</code>) or subdomain (
-              <code>campus.school.in</code>) without <code>https://</code>.
-            </p>
-          </div>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormInput
+            control={control}
+            name="domainInput"
+            label="Domain Name"
+            placeholder="e.g. stxavierslucknow.in"
+            hint="Enter apex domain (school.in) or subdomain (campus.school.in) without https://"
+            className="font-mono"
+            required
+            disabled={busy}
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -208,7 +227,7 @@ export function CustomDomainModal({
             </div>
 
             <Button type="submit" size="sm" disabled={busy}>
-              {saving ? "Syncing..." : "Save & Sync Vercel"}
+              {isSubmitting ? "Syncing..." : "Save & Sync Vercel"}
             </Button>
           </div>
         </form>
