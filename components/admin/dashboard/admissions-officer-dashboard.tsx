@@ -15,7 +15,7 @@ import {
 import { EmptyState, AdminPage, StatusBadge } from "@/components/admin/shared";
 import { KpiCard } from "./kpi-card";
 
-export function CrmManagerDashboard({
+export function AdmissionsOfficerDashboard({
   data,
 }: {
   data: CrmManagerDashboardData;
@@ -23,13 +23,13 @@ export function CrmManagerDashboard({
   if (!data.crmEnabled) {
     return (
       <AdminPage
-        title="Admission Operations"
-        description={`${data.schoolName} — Admissions pipeline and follow-up queue.`}
+        title="Admissions Desk"
+        description={`${data.schoolName} — Admission enquiries and parent follow-up schedule.`}
       >
         <EmptyState
           icon={<Users />}
-          title="Admission CRM is disabled"
-          description="Ask your school administrator to enable the Admission CRM module in School Settings."
+          title="Admissions Desk is disabled"
+          description="Ask your school admin to enable the Admissions Desk module in School Settings."
         />
       </AdminPage>
     );
@@ -37,37 +37,37 @@ export function CrmManagerDashboard({
 
   const { kpis, pipeline, workload, priorityLeads } = data;
   const maxStageCount = Math.max(1, ...pipeline.map((s) => s.count));
-  const hasDueLeads = workload.overdue + workload.dueToday > 0;
+  const hasDueEnquiries = workload.overdue + workload.dueToday > 0;
 
   return (
     <AdminPage
-      title="Admission Operations"
-      description={`${data.schoolName} — Daily follow-up queue, pipeline stages, and admission conversions.`}
+      title="Admissions Desk"
+      description={`${data.schoolName} — Daily parent follow-ups, admission stages, and confirmed admissions.`}
       actions={
         <Link
-          href="/admin/crm"
+          href="/admin/admissions"
           className={buttonVariants({ variant: "default" })}
         >
-          Open CRM Pipeline
+          Open Enquiries
         </Link>
       }
     >
-      {/* 5 Operational CRM KPIs */}
+      {/* 5 Admissions KPIs */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
         <KpiCard
-          label="Total Leads"
+          label="Total Enquiries"
           value={kpis.totalLeads}
           subtext={`+${kpis.newThisWeek} in last 7 days`}
-          href="/admin/crm"
+          href="/admin/admissions"
         />
         <KpiCard
-          label="New Leads"
+          label="New Enquiries"
           value={kpis.newLeads}
-          subtext="Awaiting initial outreach"
-          href="/admin/crm"
+          subtext="Awaiting first call"
+          href="/admin/admissions"
         />
         <KpiCard
-          label="Follow-ups Due"
+          label="Parent Follow-ups"
           value={kpis.followUpsDue}
           subtext={
             kpis.overdueFollowUps > 0
@@ -76,7 +76,7 @@ export function CrmManagerDashboard({
                 ? "Scheduled for today"
                 : "No callbacks due today"
           }
-          href="/admin/crm"
+          href="/admin/admissions"
           tone={
             kpis.overdueFollowUps > 0
               ? "error"
@@ -88,41 +88,49 @@ export function CrmManagerDashboard({
         <KpiCard
           label="Unassigned"
           value={kpis.unassignedLeads}
-          subtext="Active leads without owner"
-          href="/admin/crm"
+          subtext="Enquiries without a counsellor"
+          href="/admin/admissions"
           tone={kpis.unassignedLeads > 0 ? "warning" : "default"}
         />
         <KpiCard
           label="Admitted"
           value={kpis.admittedLeads}
-          subtext={`${kpis.conversionRatePct}% conversion rate`}
-          href="/admin/crm"
+          subtext={`${kpis.conversionRatePct}% admission rate`}
+          href="/admin/admissions"
           tone={kpis.admittedLeads > 0 ? "success" : "default"}
         />
       </div>
 
-      {/* Pipeline + Follow-up Workload */}
+      {/* Admission Stages + Callback Schedule */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="min-w-0 border-border bg-surface shadow-none lg:col-span-2">
           <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border pb-4">
             <div className="min-w-0 space-y-0.5">
               <CardTitle className="text-sm font-semibold text-foreground">
-                Lead Pipeline
+                Admission Stages
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Current lead distribution across your CRM stages
+                Current enquiries across each step of your admission process
               </CardDescription>
             </div>
             <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-muted-foreground tabular-nums">
-              {kpis.lostLeads} lost
+              {kpis.lostLeads} closed
             </span>
           </CardHeader>
 
           <CardContent className="space-y-3.5 pt-5">
             {pipeline.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
-                No CRM stages configured yet.
-              </p>
+              <div className="space-y-2 py-6 text-center">
+                <p className="text-xs text-muted-foreground">
+                  No admission stages configured yet.
+                </p>
+                <Link
+                  href="/admin/admission-stages"
+                  className="inline-block text-xs font-semibold text-primary hover:underline"
+                >
+                  Configure Stages
+                </Link>
+              </div>
             ) : (
               pipeline.map((stage) => {
                 const widthPct =
@@ -156,15 +164,15 @@ export function CrmManagerDashboard({
           </CardContent>
         </Card>
 
-        {/* Workload + Quick Actions */}
+        {/* Callback Schedule + Quick Actions */}
         <div className="min-w-0 space-y-6">
           <Card className="min-w-0 border-border bg-surface shadow-none">
             <CardHeader className="border-b border-border pb-4">
               <CardTitle className="text-sm font-semibold text-foreground">
-                Follow-up Workload
+                Callback Schedule
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Active leads grouped by IST schedule
+                Active enquiries grouped by IST date
               </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-3 pt-4">
@@ -211,14 +219,14 @@ export function CrmManagerDashboard({
             </CardHeader>
             <CardContent className="space-y-2 pt-4">
               <Link
-                href="/admin/crm"
+                href="/admin/admissions"
                 className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
                 <span className="min-w-0 truncate">Add Walk-in Enquiry</span>
                 <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
               </Link>
               <Link
-                href="/admin/crm"
+                href="/admin/admissions"
                 className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
                 <span className="min-w-0 truncate">
@@ -227,11 +235,11 @@ export function CrmManagerDashboard({
                 <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
               </Link>
               <Link
-                href="/admin/crm"
+                href="/admin/admission-stages"
                 className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 px-3.5 py-2.5 text-xs font-medium text-foreground transition hover:border-border-strong hover:bg-accent"
               >
                 <span className="min-w-0 truncate">
-                  Assign Unassigned Leads
+                  Manage Admission Stages
                 </span>
                 <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
               </Link>
@@ -240,21 +248,21 @@ export function CrmManagerDashboard({
         </div>
       </div>
 
-      {/* Priority / Recent Leads */}
+      {/* Priority / Recent Enquiries */}
       <Card className="min-w-0 overflow-hidden border-border bg-surface shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border pb-4">
           <div className="min-w-0 space-y-0.5">
             <CardTitle className="text-sm font-semibold text-foreground">
-              {hasDueLeads ? "Due & Overdue Follow-ups" : "Recent Enquiries"}
+              {hasDueEnquiries ? "Due & Overdue Follow-ups" : "Recent Enquiries"}
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              {hasDueLeads
+              {hasDueEnquiries
                 ? "Parents scheduled for a callback today or earlier"
-                : "Latest admission enquiries across all channels"}
+                : "Latest admission enquiries from website, WhatsApp, and walk-ins"}
             </CardDescription>
           </div>
           <Link
-            href="/admin/crm"
+            href="/admin/admissions"
             className="shrink-0 whitespace-nowrap text-xs font-semibold text-primary hover:underline"
           >
             View All
@@ -268,46 +276,46 @@ export function CrmManagerDashboard({
             </p>
           ) : (
             <div className="divide-y divide-border">
-              {priorityLeads.map((lead) => {
-                const dialPhone = lead.phone.replace(/[^0-9+]/g, "");
-                const cleanPhone = lead.phone.replace(/\D/g, "").slice(-10);
+              {priorityLeads.map((enquiry) => {
+                const dialPhone = enquiry.phone.replace(/[^0-9+]/g, "");
+                const cleanPhone = enquiry.phone.replace(/\D/g, "").slice(-10);
 
                 return (
                   <div
-                    key={lead.id}
+                    key={enquiry.id}
                     className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-surface-muted/40 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <p className="break-words text-sm font-semibold text-foreground">
-                          {lead.studentName}
+                          {enquiry.studentName}
                         </p>
                         <Badge
                           variant="secondary"
                           className="max-w-full truncate rounded-full text-[10px] font-medium"
                         >
-                          {lead.classApplyingFor}
+                          {enquiry.classApplyingFor}
                         </Badge>
                         <Badge
                           variant="outline"
                           className="max-w-full truncate rounded-full text-[10px] font-medium"
                         >
-                          {lead.stageName}
+                          {enquiry.stageName}
                         </Badge>
-                        {lead.isOverdue && (
+                        {enquiry.isOverdue && (
                           <StatusBadge variant="error" label="Overdue" />
                         )}
-                        {lead.isDueToday && !lead.isOverdue && (
+                        {enquiry.isDueToday && !enquiry.isOverdue && (
                           <StatusBadge variant="pending" label="Due Today" />
                         )}
-                        {lead.isUnassigned && (
+                        {enquiry.isUnassigned && (
                           <StatusBadge variant="draft" label="Unassigned" />
                         )}
                       </div>
                       <p className="break-words text-xs text-muted-foreground">
-                        {lead.parentName} • {lead.phone} •{" "}
+                        {enquiry.parentName} • {enquiry.phone} •{" "}
                         <span className="capitalize">
-                          {lead.source.replace(/_/g, " ")}
+                          {enquiry.source.replace(/_/g, " ")}
                         </span>
                       </p>
                     </div>
@@ -345,3 +353,6 @@ export function CrmManagerDashboard({
     </AdminPage>
   );
 }
+
+// Temporary alias until app/admin/page.tsx import is updated
+export { AdmissionsOfficerDashboard as CrmManagerDashboard };

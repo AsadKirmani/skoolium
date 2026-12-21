@@ -39,7 +39,7 @@ import {
 } from "@/components/admin/shared";
 import type { AdmissionStageItem } from "./types";
 
-const STAGES_API = "/api/admin/crm/stages";
+const STAGES_API = "/api/admin/enquiries";
 
 interface StageFormState {
   name: string;

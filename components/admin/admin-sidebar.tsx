@@ -6,9 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Award,
   BookOpen,
-  CalendarClock,
   ChevronDown,
-  ClipboardList,
   Compass,
   FileCheck,
   FileText,
@@ -109,20 +107,11 @@ const NAV_ITEMS: NavItem[] = [
     exact: true,
   },
 
-  // --- Admissions Desk ---
+  // --- Admissions Desk (Zero Duplication) ---
   {
     href: "/admin/admissions",
     label: "Admission Enquiries",
     icon: Inbox,
-    group: "admissions",
-    exact: true,
-    requiredModule: "admissionCrm",
-    requiredPermission: "crm.enquiries.view_all",
-  },
-  {
-    href: "/admin/follow-ups",
-    label: "Parent Follow-ups",
-    icon: CalendarClock,
     group: "admissions",
     requiredModule: "admissionCrm",
     requiredPermission: "crm.enquiries.view_all",
@@ -134,14 +123,6 @@ const NAV_ITEMS: NavItem[] = [
     group: "admissions",
     requiredModule: "admissionCrm",
     requiredPermission: "crm.stages.manage",
-  },
-  {
-    href: "/admin/enquiry-register",
-    label: "Enquiry Register",
-    icon: ClipboardList,
-    group: "admissions",
-    requiredModule: "admissionCrm",
-    requiredPermission: "crm.enquiries.export",
   },
 
   // --- School Website ---
@@ -217,7 +198,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // --- School Office ---
   {
-    href: "/admin/staff",
+    href: "/admin/users",
     label: "Staff Access",
     icon: Users,
     group: "office",
@@ -279,7 +260,9 @@ export default function AdminSidebar({
   useEffect(() => {
     const active = getActiveDropdownGroup(pathname);
     if (!active) return;
-    setOpenGroups((prev) => (prev[active] ? prev : { ...prev, [active]: true }));
+    setOpenGroups((prev) =>
+      prev[active] ? prev : { ...prev, [active]: true },
+    );
   }, [pathname]);
 
   useEffect(() => {
