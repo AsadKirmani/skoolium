@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { FiMapPin, FiPhone, FiMail, FiClock } from "react-icons/fi";
+import { MapPin, Phone, Mail, Clock } from "lucide-react";
 import { requireTenantPage } from "@/lib/tenant";
 
 interface PageProps {
@@ -44,7 +44,7 @@ async function ContactContent({ params }: PageProps) {
               style={{ borderRadius: "var(--radius)" }}
               className="border border-slate-200 p-5 flex items-start gap-3.5"
             >
-              <FiMapPin className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
+              <MapPin className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Campus Address
@@ -60,7 +60,7 @@ async function ContactContent({ params }: PageProps) {
                 style={{ borderRadius: "var(--radius)" }}
                 className="border border-slate-200 p-5 flex items-start gap-3"
               >
-                <FiPhone className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
+                <Phone className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Phone
@@ -80,7 +80,7 @@ async function ContactContent({ params }: PageProps) {
                 style={{ borderRadius: "var(--radius)" }}
                 className="border border-slate-200 p-5 flex items-start gap-3"
               >
-                <FiMail className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
+                <Mail className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Email
@@ -101,7 +101,7 @@ async function ContactContent({ params }: PageProps) {
               style={{ borderRadius: "var(--radius)" }}
               className="border border-slate-200 p-5 flex items-start gap-3.5"
             >
-              <FiClock className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
+              <Clock className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
               <div className="text-sm text-slate-800 space-y-1">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Office &amp; School Timings

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { FiExternalLink, FiFileText } from "react-icons/fi";
+import { ExternalLink, FileText } from "lucide-react";
 import { safeAssetUrlSchema } from "@/lib/api-helpers";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import type { EnabledModules, MandatoryDisclosureInfo } from "@/types/school";
@@ -187,7 +187,7 @@ export default async function DisclosurePage({ params }: PageProps) {
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         <span className="inline-flex items-center gap-2">
-                          <FiFileText className="h-4 w-4 shrink-0 text-slate-400" />
+                          <FileText className="h-4 w-4 shrink-0 text-slate-400" />
                           <span>{doc.title}</span>
                         </span>
                       </td>
@@ -206,7 +206,7 @@ export default async function DisclosurePage({ params }: PageProps) {
                                 ? ` (${doc.fileSizeLabel})`
                                 : ""}
                             </span>
-                            <FiExternalLink className="h-3.5 w-3.5" />
+                            <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         ) : (
                           <span className="text-xs text-slate-400">
@@ -330,7 +330,7 @@ export default async function DisclosurePage({ params }: PageProps) {
               className="inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
             >
               <span>Watch School Inspection Video</span>
-              <FiExternalLink className="h-4 w-4" />
+              <ExternalLink className="h-4 w-4" />
             </a>
           </div>
         )}

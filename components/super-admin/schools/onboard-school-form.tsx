@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FiLoader } from "react-icons/fi";
+import { Loader } from "lucide-react";
 import type {
   DomainSyncResult,
   InstitutionType,
@@ -300,7 +300,7 @@ function OnboardSchoolFormContent({
             form="onboard-school-form"
             disabled={isSubmitting}
           >
-            {isSubmitting && <FiLoader className="size-3.5 animate-spin" />}
+            {isSubmitting && <Loader className="size-3.5 animate-spin" />}
             {isSubmitting ? "Creating Tenant..." : "Create School & Admin"}
           </Button>
         </DialogFooter>

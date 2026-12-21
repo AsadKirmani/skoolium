@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FiCheckCircle } from "react-icons/fi";
+import { CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -205,7 +205,7 @@ export default function AdmissionForm({
         style={{ borderRadius: "var(--radius, 0.375rem)" }}
         className="space-y-3 border border-emerald-200 bg-emerald-50/70 p-6 text-center"
       >
-        <FiCheckCircle
+        <CheckCircle
           style={{ color: "var(--primary, #112b4f)" }}
           className="mx-auto h-8 w-8"
         />

@@ -7,20 +7,20 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  FiAlertCircle,
-  FiArrowRight,
-  FiEye,
-  FiEyeOff,
-  FiGlobe,
-  FiLayers,
-  FiLoader,
-  FiLock,
-  FiMail,
-  FiMoon,
-  FiShield,
-  FiSun,
-  FiUsers,
-} from "react-icons/fi";
+  AlertCircle,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Globe,
+  Layers,
+  Loader,
+  Lock,
+  Mail,
+  Moon,
+  Shield,
+  Sun,
+  Users,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,19 +44,19 @@ function getSafeRedirectPath(raw: unknown): string {
 
 const HIGHLIGHTS = [
   {
-    icon: FiGlobe,
+    icon: Globe,
     title: "Dynamic Institution Website",
     description:
       "Manage notices, faculty, gallery, mandatory disclosures, and TC verification in real time.",
   },
   {
-    icon: FiUsers,
+    icon: Users,
     title: "Admissions Desk",
     description:
       "Capture student enquiries, schedule campus visits, and track admissions across stages.",
   },
   {
-    icon: FiShield,
+    icon: Shield,
     title: "Isolated Tenant Security",
     description:
       "Strict role-based access control for School Admins, Website Coordinators, and Admissions Officers.",
@@ -137,7 +137,7 @@ export function LoginForm() {
       <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-4 pt-5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2.5 lg:invisible">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <FiLayers className="h-4 w-4" />
+            <Layers className="h-4 w-4" />
           </div>
           <span className="text-sm font-bold tracking-tight">Skoolium</span>
         </div>
@@ -150,8 +150,8 @@ export function LoginForm() {
           onClick={() => setTheme(isDark ? "light" : "dark")}
           className="h-8 w-8 rounded-full bg-card/80 backdrop-blur"
         >
-          <FiSun className="hidden h-4 w-4 dark:block" />
-          <FiMoon className="block h-4 w-4 dark:hidden" />
+          <Sun className="hidden h-4 w-4 dark:block" />
+          <Moon className="block h-4 w-4 dark:hidden" />
         </Button>
       </div>
 
@@ -162,7 +162,7 @@ export function LoginForm() {
           <div className="space-y-5">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <FiLayers className="h-5 w-5" />
+                <Layers className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -250,7 +250,7 @@ export function LoginForm() {
                     role="alert"
                     className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
                   >
-                    <FiAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{serverError}</span>
                   </div>
                 )}
@@ -262,7 +262,7 @@ export function LoginForm() {
                     <div className="space-y-1.5">
                       <Label htmlFor="login-email">Work Email</Label>
                       <div className="relative">
-                        <FiMail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           id="login-email"
                           type="email"
@@ -293,7 +293,7 @@ export function LoginForm() {
                     <div className="space-y-1.5">
                       <Label htmlFor="login-password">Password</Label>
                       <div className="relative">
-                        <FiLock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           id="login-password"
                           type={showPassword ? "text" : "password"}
@@ -316,9 +316,9 @@ export function LoginForm() {
                           className="absolute inset-y-0 right-0 h-full w-10 text-muted-foreground hover:text-foreground"
                         >
                           {showPassword ? (
-                            <FiEyeOff className="h-4 w-4" />
+                            <EyeOff className="h-4 w-4" />
                           ) : (
-                            <FiEye className="h-4 w-4" />
+                            <Eye className="h-4 w-4" />
                           )}
                         </Button>
                       </div>
@@ -342,13 +342,13 @@ export function LoginForm() {
                 >
                   {isSubmitting ? (
                     <>
-                      <FiLoader className="h-4 w-4 animate-spin" />
+                      <Loader className="h-4 w-4 animate-spin" />
                       <span>Signing in...</span>
                     </>
                   ) : (
                     <>
                       <span>Sign In to Workspace</span>
-                      <FiArrowRight className="h-4 w-4" />
+                      <ArrowRight className="h-4 w-4" />
                     </>
                   )}
                 </Button>
@@ -359,7 +359,7 @@ export function LoginForm() {
 
             <CardFooter className="flex items-center justify-between py-3.5 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <FiShield className="h-3.5 w-3.5 text-primary" />
+                <Shield className="h-3.5 w-3.5 text-primary" />
                 Encrypted session
               </span>
               <span>Contact your school admin for access</span>

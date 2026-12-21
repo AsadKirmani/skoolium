@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { FiAward } from "react-icons/fi";
+import { Award } from "lucide-react";
 
 export interface PublicAchievement {
   id: string;
@@ -50,7 +50,7 @@ export function AchievementsSection({ items }: { items: PublicAchievement[] }) {
           <div key={groupLabel} className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
               <h3 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
-                <FiAward
+                <Award
                   style={{ color: "var(--primary, #112b4f)" }}
                   className="h-4 w-4 shrink-0"
                 />

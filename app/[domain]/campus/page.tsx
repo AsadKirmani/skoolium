@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { FiExternalLink, FiFileText, FiShield } from "react-icons/fi";
+import { ExternalLink, FileText, Shield } from "lucide-react";
 import { requireTenantPage } from "@/lib/tenant";
 import { AgeCalculator } from "@/components/public/age-calculator";
 
@@ -86,7 +86,7 @@ async function CampusContent({ params }: PageProps) {
               className="bg-white border border-slate-200 p-6 space-y-2"
             >
               <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
-                <FiShield
+                <Shield
                   style={{ color: "var(--primary)" }}
                   className="w-4 h-4"
                 />
@@ -122,9 +122,9 @@ async function CampusContent({ params }: PageProps) {
               style={{ borderRadius: "var(--radius)" }}
               className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition"
             >
-              <FiFileText className="w-4 h-4 text-slate-600" />
+              <FileText className="w-4 h-4 text-slate-600" />
               <span>View Holiday Calendar</span>
-              <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
             </a>
           </div>
         )}
@@ -223,9 +223,9 @@ async function CampusContent({ params }: PageProps) {
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold hover:opacity-90 transition"
               >
-                <FiFileText className="w-4 h-4" />
+                <FileText className="w-4 h-4" />
                 <span>Download Prospectus</span>
-                <FiExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
             {col.academicCalendarUrl && (
@@ -236,9 +236,9 @@ async function CampusContent({ params }: PageProps) {
                 style={{ borderRadius: "var(--radius)" }}
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition"
               >
-                <FiFileText className="w-4 h-4 text-slate-600" />
+                <FileText className="w-4 h-4 text-slate-600" />
                 <span>Academic Calendar</span>
-                <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
               </a>
             )}
           </div>
@@ -421,9 +421,9 @@ async function CampusContent({ params }: PageProps) {
                     style={{ borderRadius: "var(--radius)" }}
                     className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition shrink-0"
                   >
-                    <FiFileText className="w-3.5 h-3.5 text-slate-600" />
+                    <FileText className="w-3.5 h-3.5 text-slate-600" />
                     <span>View PDF</span>
-                    <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                   </a>
                 </div>
               ))}
@@ -478,7 +478,9 @@ async function CampusContent({ params }: PageProps) {
       </div>
 
       {/* Curriculum & Assessment Overview */}
-      {(k12.curriculumOverview || k12.reportCardNote || docLinks.length > 0) && (
+      {(k12.curriculumOverview ||
+        k12.reportCardNote ||
+        docLinks.length > 0) && (
         <div
           style={{ borderRadius: "var(--radius)" }}
           className="bg-white border border-slate-200 p-6 space-y-4"
@@ -516,9 +518,9 @@ async function CampusContent({ params }: PageProps) {
                   style={{ borderRadius: "var(--radius)" }}
                   className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 transition"
                 >
-                  <FiFileText className="w-3.5 h-3.5 text-slate-600" />
+                  <FileText className="w-3.5 h-3.5 text-slate-600" />
                   <span>{doc.label}</span>
-                  <FiExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                 </a>
               ))}
             </div>

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Sign In — Skoolium",
-  description: "Sign in to manage your institution's CMS and Admission CRM.",
+  description: "Sign in to manage your institution's website and admissions.",
   robots: {
     index: false,
     follow: false,

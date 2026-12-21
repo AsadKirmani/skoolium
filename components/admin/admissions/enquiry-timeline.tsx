@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   Activity,
   Calendar,
@@ -12,12 +15,13 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
+import { FormDatePicker, FormTextarea } from "@/components/admin/shared";
 
 interface EnquiryLogItem {
   id: string;
   action: string;
   remark: string | null;
+  nextFollowUpAt?: string | null;
   createdAt: string;
   actorName: string | null;
 }
@@ -34,6 +38,30 @@ const ACTION_META: Record<
   note: { label: "Note", icon: FileText },
 };
 
+const enquiryLogSchema = z.object({
+  action: z.enum(["call", "whatsapp", "visit", "note"]),
+  remark: z
+    .string()
+    .trim()
+    .min(2, "Enter a brief follow-up summary (at least 2 characters)")
+    .max(1000, "Follow-up summary is too long"),
+  nextFollowUpDate: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^\d{4}-\d{2}-\d{2}$/.test(val),
+      "Pick a valid follow-up date",
+    ),
+});
+
+type EnquiryLogFormValues = z.infer<typeof enquiryLogSchema>;
+
+const INITIAL_LOG_FORM: EnquiryLogFormValues = {
+  action: "call",
+  remark: "",
+  nextFollowUpDate: "",
+};
+
 function formatDateTimeIst(iso: string) {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -44,32 +72,59 @@ function formatDateTimeIst(iso: string) {
   }).format(new Date(iso));
 }
 
+function formatDateOnlyIst(iso: string) {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(iso));
+}
+
 export function EnquiryTimeline({
   enquiryId,
   refreshKey = 0,
+  onActivityLogged,
 }: {
   enquiryId: string;
   refreshKey?: number;
+  onActivityLogged?: () => void;
 }) {
   const [logs, setLogs] = useState<EnquiryLogItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [action, setAction] = useState<LogAction>("call");
-  const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
 
   const requestSeqRef = useRef(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const seq = ++requestSeqRef.current;
-
+  const [prevEnquiryId, setPrevEnquiryId] = useState(enquiryId);
+  if (prevEnquiryId !== enquiryId) {
+    setPrevEnquiryId(enquiryId);
     setLoading(true);
     setLoadingMore(false);
     setNextCursor(null);
     setHasMore(false);
+  }
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<EnquiryLogFormValues>({
+    resolver: zodResolver(enquiryLogSchema),
+    mode: "onTouched",
+    defaultValues: INITIAL_LOG_FORM,
+  });
+
+  useEffect(() => {
+    reset(INITIAL_LOG_FORM);
+  }, [enquiryId, reset]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const seq = ++requestSeqRef.current;
 
     fetch(`/api/admin/enquiries/${encodeURIComponent(enquiryId)}/logs`, {
       credentials: "same-origin",
@@ -135,19 +190,24 @@ export function EnquiryTimeline({
     }
   }, [enquiryId, loading, loadingMore, nextCursor]);
 
-  async function handleAddLog(e: React.FormEvent) {
-    e.preventDefault();
-    if (!note.trim()) return;
-    setSaving(true);
-
+  async function onSubmit(values: EnquiryLogFormValues) {
     try {
+      const payload: Record<string, unknown> = {
+        action: values.action,
+        remark: values.remark,
+      };
+
+      if (values.nextFollowUpDate) {
+        payload.nextFollowUpAt = `${values.nextFollowUpDate}T09:00:00+05:30`;
+      }
+
       const res = await fetch(
         `/api/admin/enquiries/${encodeURIComponent(enquiryId)}/logs`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
-          body: JSON.stringify({ action, remark: note.trim() }),
+          body: JSON.stringify(payload),
         },
       );
       const data = await res.json().catch(() => null);
@@ -159,14 +219,18 @@ export function EnquiryTimeline({
           return [data.log, ...prev];
         });
       }
-      setNote("");
+
+      reset({
+        action: values.action,
+        remark: "",
+        nextFollowUpDate: "",
+      });
+      onActivityLogged?.();
       toast.success("Activity logged");
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Could not save activity",
       );
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -174,36 +238,63 @@ export function EnquiryTimeline({
     <div className="space-y-5">
       {/* Quick-add follow-up log */}
       <form
-        onSubmit={handleAddLog}
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
         className="space-y-3 rounded-xl border border-border bg-surface-muted/50 p-3.5"
       >
-        <div className="flex flex-wrap gap-1.5">
-          {(["call", "whatsapp", "visit", "note"] as const).map((type) => (
-            <Button
-              key={type}
-              type="button"
-              size="xs"
-              variant={action === type ? "default" : "outline"}
-              onClick={() => setAction(type)}
-            >
-              {ACTION_META[type].label}
-            </Button>
-          ))}
-        </div>
+        <Controller
+          control={control}
+          name="action"
+          render={({ field }) => (
+            <div className="flex flex-wrap gap-1.5">
+              {(["call", "whatsapp", "visit", "note"] as const).map((type) => (
+                <Button
+                  key={type}
+                  type="button"
+                  size="xs"
+                  disabled={isSubmitting}
+                  variant={field.value === type ? "default" : "outline"}
+                  onClick={() => field.onChange(type)}
+                >
+                  {ACTION_META[type].label}
+                </Button>
+              ))}
+            </div>
+          )}
+        />
 
-        <Textarea
+        <FormTextarea
+          control={control}
+          name="remark"
+          label="Follow-up Summary"
           rows={2}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Add follow-up summary (e.g. Parent asked for fee structure, will visit Saturday)..."
           required
+          disabled={isSubmitting}
+          placeholder="Add follow-up summary (e.g. Parent asked for fee structure, will visit Saturday)..."
           className="bg-surface text-xs"
         />
 
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={saving || !note.trim()}>
-            {saving && <Loader2 className="size-3.5 animate-spin" />}
-            {saving ? "Saving..." : "Log Activity"}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <FormDatePicker
+            control={control}
+            name="nextFollowUpDate"
+            label="Next Follow-up (Optional)"
+            placeholder="Schedule callback"
+            allowClear
+            fromYear={new Date().getFullYear()}
+            toYear={new Date().getFullYear() + 2}
+            disabled={isSubmitting}
+            fieldClassName="flex-1"
+          />
+
+          <Button
+            type="submit"
+            size="sm"
+            disabled={isSubmitting}
+            className="w-full sm:w-auto"
+          >
+            {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
+            {isSubmitting ? "Saving..." : "Log Activity"}
           </Button>
         </div>
       </form>
@@ -226,7 +317,7 @@ export function EnquiryTimeline({
         </div>
       ) : logs.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border-strong bg-surface-muted/30 py-6 text-center text-xs text-muted-foreground">
-          No activity recorded for this lead yet.
+          No activity recorded for this enquiry yet.
         </p>
       ) : (
         <div className="space-y-4">
@@ -258,9 +349,15 @@ export function EnquiryTimeline({
                       </p>
                     )}
 
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
-                      By {item.actorName || "System"}
-                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span>By {item.actorName || "System"}</span>
+                      {item.nextFollowUpAt && (
+                        <span className="font-medium text-primary tabular-nums">
+                          Next callback:{" "}
+                          {formatDateOnlyIst(item.nextFollowUpAt)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </li>
               );

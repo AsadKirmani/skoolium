@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FiPlus, FiX } from "react-icons/fi";
+import { Plus, X } from "lucide-react";
 import type { DomainSyncResult, SchoolRow } from "./types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,7 +49,7 @@ export default function SchoolsManager() {
           onClick={toggleOnboardingForm}
           className="gap-1.5"
         >
-          <FiPlus className="h-3.5 w-3.5" />
+          <Plus className="h-3.5 w-3.5" />
           <span>Onboard New School</span>
         </Button>
       </div>
@@ -77,7 +77,7 @@ export default function SchoolsManager() {
             aria-label="Dismiss provisioning warning"
             className="h-5 w-5 shrink-0 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
           >
-            <FiX className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" />
           </Button>
         </div>
       )}
@@ -96,7 +96,7 @@ export default function SchoolsManager() {
               aria-label="Dismiss DNS instructions"
               className="h-7 w-7 text-muted-foreground hover:text-foreground"
             >
-              <FiX className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent>

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { FiBookOpen, FiExternalLink } from "react-icons/fi";
+import { BookOpen, ExternalLink } from "lucide-react";
 import { requirePublicPage } from "@/lib/guards";
 
 interface PageProps {
@@ -80,7 +80,7 @@ async function AcademicsContent({ params }: PageProps) {
           {Array.from(grouped.entries()).map(([category, items]) => (
             <div key={category} className="space-y-4">
               <h2 className="inline-flex items-center gap-2 text-lg font-bold text-slate-900 border-b border-slate-200 pb-2 w-full">
-                <FiBookOpen
+                <BookOpen
                   style={{ color: "var(--primary)" }}
                   className="w-4 h-4 shrink-0"
                 />
@@ -144,7 +144,7 @@ async function AcademicsContent({ params }: PageProps) {
                         style={{ color: "var(--primary)" }}
                       >
                         <span>View Syllabus / Fee PDF</span>
-                        <FiExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     )}
                   </article>

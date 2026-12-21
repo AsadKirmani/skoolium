@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FiGlobe, FiRefreshCw, FiTrash2 } from "react-icons/fi";
+import { Globe, RefreshCw, Trash2 } from "lucide-react";
 import type { SchoolRow } from "./types";
 import type { VercelDomainStatus } from "@/lib/vercel-domains";
 import { normalizeDomainHost } from "@/lib/url-helpers";
@@ -156,7 +156,7 @@ export function CustomDomainModal({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <FiGlobe className="h-4 w-4 text-primary" />
+            <Globe className="h-4 w-4 text-primary" />
             <span>Custom Domain Settings</span>
           </DialogTitle>
           <DialogDescription>{school.name}</DialogDescription>
@@ -205,7 +205,7 @@ export function CustomDomainModal({
                     onClick={handleVerify}
                     className="gap-1.5"
                   >
-                    <FiRefreshCw
+                    <RefreshCw
                       className={`h-3.5 w-3.5 ${verifying ? "animate-spin" : ""}`}
                     />
                     <span>{verifying ? "Checking..." : "Verify DNS"}</span>
@@ -219,7 +219,7 @@ export function CustomDomainModal({
                     onClick={handleRemove}
                     className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
-                    <FiTrash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" />
                     <span>{removing ? "Removing..." : "Remove"}</span>
                   </Button>
                 </>

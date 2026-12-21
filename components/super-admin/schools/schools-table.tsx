@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FiExternalLink, FiGlobe, FiPower, FiDatabase } from "react-icons/fi";
+import { ExternalLink, Globe, Power, Database } from "lucide-react";
 import type { SchoolRow } from "./types";
 import { buildLiveSiteUrl } from "@/lib/url-helpers";
 import {
@@ -122,7 +122,7 @@ export function SchoolsTable({
                         className="inline-flex items-center gap-1.5 font-mono text-xs text-primary hover:underline"
                       >
                         <span>{live?.label}</span>
-                        <FiExternalLink className="h-3 w-3 shrink-0" />
+                        <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                     </TableCell>
                     <TableCell className="px-4">
@@ -154,7 +154,7 @@ export function SchoolsTable({
                           onClick={() => onManageDomain(school)}
                           className="h-8 gap-1.5 text-xs"
                         >
-                          <FiGlobe className="h-3.5 w-3.5" />
+                          <Globe className="h-3.5 w-3.5" />
                           <span>
                             {school.customDomain ? "Domain" : "Add Domain"}
                           </span>
@@ -166,7 +166,7 @@ export function SchoolsTable({
                           onClick={() => onManageDatabase(school)}
                           className="h-8 gap-1.5 text-xs"
                         >
-                          <FiDatabase className="h-3.5 w-3.5" />
+                          <Database className="h-3.5 w-3.5" />
                           <span>
                             {school.provisioningStatus === "pending"
                               ? "Attach DB"
@@ -188,7 +188,7 @@ export function SchoolsTable({
                           }}
                           className="h-8 gap-1.5 text-xs"
                         >
-                          <FiPower className="h-3.5 w-3.5" />
+                          <Power className="h-3.5 w-3.5" />
                           <span>
                             {isToggling
                               ? "Updating..."

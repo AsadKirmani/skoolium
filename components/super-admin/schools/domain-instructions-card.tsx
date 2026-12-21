@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FiCheck, FiCheckCircle, FiAlertCircle, FiCopy } from "react-icons/fi";
+import { Check, CheckCircle, AlertCircle, Copy } from "lucide-react";
 import type { VercelDomainStatus } from "@/lib/vercel-domains";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ export function DomainInstructionsCard({
             variant="outline"
             className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
           >
-            <FiCheckCircle className="h-3 w-3" />
+            <CheckCircle className="h-3 w-3" />
             <span>Live &amp; SSL Active</span>
           </Badge>
         ) : (
@@ -53,7 +53,7 @@ export function DomainInstructionsCard({
             variant="outline"
             className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
           >
-            <FiAlertCircle className="h-3 w-3" />
+            <AlertCircle className="h-3 w-3" />
             <span>
               {status.misconfigured
                 ? "DNS Configuration Pending"
@@ -102,9 +102,9 @@ export function DomainInstructionsCard({
                 >
                   <span>{status.recommendedDns.name}</span>
                   {copiedKey === "dns-name" ? (
-                    <FiCheck className="h-3 w-3 text-emerald-600" />
+                    <Check className="h-3 w-3 text-emerald-600" />
                   ) : (
-                    <FiCopy className="h-3 w-3 text-muted-foreground" />
+                    <Copy className="h-3 w-3 text-muted-foreground" />
                   )}
                 </Button>
               </TableCell>
@@ -121,9 +121,9 @@ export function DomainInstructionsCard({
                 >
                   <span>{status.recommendedDns.value}</span>
                   {copiedKey === "dns-val" ? (
-                    <FiCheck className="h-3 w-3 text-emerald-600" />
+                    <Check className="h-3 w-3 text-emerald-600" />
                   ) : (
-                    <FiCopy className="h-3 w-3 text-muted-foreground" />
+                    <Copy className="h-3 w-3 text-muted-foreground" />
                   )}
                 </Button>
               </TableCell>
@@ -145,9 +145,9 @@ export function DomainInstructionsCard({
                   >
                     <span>{status.txtChallenge.domain}</span>
                     {copiedKey === "txt-name" ? (
-                      <FiCheck className="h-3 w-3 text-emerald-600" />
+                      <Check className="h-3 w-3 text-emerald-600" />
                     ) : (
-                      <FiCopy className="h-3 w-3 text-muted-foreground" />
+                      <Copy className="h-3 w-3 text-muted-foreground" />
                     )}
                   </Button>
                 </TableCell>
@@ -164,9 +164,9 @@ export function DomainInstructionsCard({
                   >
                     <span>{status.txtChallenge.value}</span>
                     {copiedKey === "txt-val" ? (
-                      <FiCheck className="h-3 w-3 shrink-0 text-emerald-600" />
+                      <Check className="h-3 w-3 shrink-0 text-emerald-600" />
                     ) : (
-                      <FiCopy className="h-3 w-3 shrink-0 text-muted-foreground" />
+                      <Copy className="h-3 w-3 shrink-0 text-muted-foreground" />
                     )}
                   </Button>
                 </TableCell>

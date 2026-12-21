@@ -2,13 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  FiGrid,
-  FiGlobe,
-  FiUsers,
-  FiLayers,
-  FiArrowRight,
-  FiExternalLink,
-} from "react-icons/fi";
+  Grid,
+  Globe,
+  Users,
+  Layers,
+  ArrowRight,
+  ExternalLink,
+} from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { ROOT_DOMAIN, PROTOCOL } from "@/lib/url-helpers";
 import { Badge } from "@/components/ui/badge";
@@ -113,19 +113,19 @@ async function SuperAdminOverviewContent() {
       title: "Total Institutions",
       value: totalSchools,
       subtext: `${activeSchools} active • ${totalSchools - activeSchools} suspended`,
-      icon: FiGrid,
+      icon: Grid,
     },
     {
       title: "Institution Split",
       value: `${k12Count} / ${preschoolCount} / ${collegeCount}`,
       subtext: "K–12 / Preschool / College",
-      icon: FiLayers,
+      icon: Layers,
     },
     {
       title: "Custom Domains",
       value: customDomainCount,
       subtext: `${totalSchools - customDomainCount} on demo path`,
-      icon: FiGlobe,
+      icon: Globe,
     },
     {
       title: "Platform Accounts",
@@ -134,7 +134,7 @@ async function SuperAdminOverviewContent() {
         pendingProvisioning > 0
           ? `${pendingProvisioning} tenant(s) pending DB setup`
           : "All active tenants provisioned",
-      icon: FiUsers,
+      icon: Users,
     },
   ];
 
@@ -159,7 +159,7 @@ async function SuperAdminOverviewContent() {
           className={buttonVariants({ size: "sm", className: "w-fit gap-2" })}
         >
           <span>Manage All Schools</span>
-          <FiArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>
 
@@ -203,7 +203,7 @@ async function SuperAdminOverviewContent() {
             })}
           >
             <span>View All</span>
-            <FiArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </CardHeader>
 
@@ -252,7 +252,7 @@ async function SuperAdminOverviewContent() {
                         className="inline-flex items-center gap-1.5 font-mono text-xs text-primary hover:underline"
                       >
                         <span>{displayUrl}</span>
-                        <FiExternalLink className="h-3 w-3 shrink-0" />
+                        <ExternalLink className="h-3 w-3 shrink-0" />
                       </a>
                     </TableCell>
                     <TableCell className="px-5">

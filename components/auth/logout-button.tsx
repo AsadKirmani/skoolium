@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FiLoader, FiLogOut } from "react-icons/fi";
+import { Loader, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -39,9 +39,9 @@ export function LogoutButton({ className }: { className?: string }) {
       )}
     >
       {loading ? (
-        <FiLoader className="h-3.5 w-3.5 animate-spin" />
+        <Loader className="h-3.5 w-3.5 animate-spin" />
       ) : (
-        <FiLogOut className="h-3.5 w-3.5" />
+        <LogOut className="h-3.5 w-3.5" />
       )}
       <span>{loading ? "Logging out..." : "Logout"}</span>
     </Button>

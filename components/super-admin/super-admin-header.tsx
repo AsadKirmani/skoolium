@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { FiGrid, FiLayers, FiMoon, FiSun } from "react-icons/fi";
+import { Grid, Layers, Moon, Sun } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { LogoutButton } from "@/components/auth/logout-button";
 
 const NAV_ITEMS = [
-  { href: "/super-admin", label: "Dashboard", icon: FiGrid },
-  { href: "/super-admin/schools", label: "Schools", icon: FiLayers },
+  { href: "/super-admin", label: "Dashboard", icon: Grid },
+  { href: "/super-admin/schools", label: "Schools", icon: Layers },
 ];
 
 export function SuperAdminHeader() {
@@ -73,8 +73,8 @@ export function SuperAdminHeader() {
             onClick={() => setTheme(isDark ? "light" : "dark")}
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
           >
-            <FiSun className="hidden h-4 w-4 dark:block" />
-            <FiMoon className="block h-4 w-4 dark:hidden" />
+            <Sun className="hidden h-4 w-4 dark:block" />
+            <Moon className="block h-4 w-4 dark:hidden" />
           </Button>
 
           <LogoutButton />

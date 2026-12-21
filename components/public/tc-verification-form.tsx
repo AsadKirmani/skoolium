@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FiAlertCircle, FiCheckCircle, FiSearch } from "react-icons/fi";
+import { AlertCircle, CheckCircle, Search } from "lucide-react";
 import { FormInput } from "@/components/admin/shared";
 
 interface TcVerificationFormProps {
@@ -131,7 +131,7 @@ export default function TcVerificationForm({
           }}
           className="inline-flex w-full cursor-pointer items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
         >
-          <FiSearch className="h-4 w-4" />
+          <Search className="h-4 w-4" />
           <span>
             {isSubmitting
               ? "Verifying Record..."
@@ -145,7 +145,7 @@ export default function TcVerificationForm({
           style={{ borderRadius: "var(--radius, 0.375rem)" }}
           className="flex items-start gap-3 border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900 sm:text-sm"
         >
-          <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <p>{notFoundMsg}</p>
         </div>
       )}
@@ -157,7 +157,7 @@ export default function TcVerificationForm({
         >
           <div className="flex items-center justify-between gap-2 border-b border-emerald-200/80 pb-3">
             <div className="flex items-center gap-2">
-              <FiCheckCircle className="h-5 w-5 shrink-0 text-emerald-700" />
+              <CheckCircle className="h-5 w-5 shrink-0 text-emerald-700" />
               <div>
                 <p className="text-sm font-bold text-slate-900">
                   {record.isVerified

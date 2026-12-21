@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { FiMenu, FiX } from "react-icons/fi";
+import { Menu, X } from "lucide-react";
 
 export interface PublicNavLink {
   href: string;
@@ -23,7 +23,7 @@ export function PublicMobileNav({ links }: { links: PublicNavLink[] }) {
         style={{ borderRadius: "var(--radius)" }}
         className="p-2 border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
       >
-        {open ? <FiX className="w-5 h-5" /> : <FiMenu className="w-5 h-5" />}
+        {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
       </button>
 
       {open && (

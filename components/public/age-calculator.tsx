@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FiCalendar, FiCheckCircle, FiInfo } from "react-icons/fi";
+import { Calendar, CheckCircle, Info } from "lucide-react";
 import { calculateAgeMonthsIst, formatDateInputIst } from "@/lib/date-utils";
 
 export interface AgeRule {
@@ -42,7 +42,7 @@ export function AgeCalculator({ rules }: { rules: AgeRule[] }) {
       className="space-y-4 border border-slate-200 bg-white p-6"
     >
       <div className="flex items-center gap-2">
-        <FiCalendar
+        <Calendar
           style={{ color: "var(--primary)" }}
           className="h-4 w-4 shrink-0"
         />
@@ -72,7 +72,7 @@ export function AgeCalculator({ rules }: { rules: AgeRule[] }) {
               aria-label="Open calendar"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-slate-500 hover:text-slate-900"
             >
-              <FiCalendar className="h-4 w-4" />
+              <Calendar className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -94,7 +94,7 @@ export function AgeCalculator({ rules }: { rules: AgeRule[] }) {
             style={{ borderRadius: "var(--radius)" }}
             className="flex items-start gap-3 border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-950"
           >
-            <FiCheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+            <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
             <div>
               <p className="font-semibold">
                 Eligible for: {matched.map((m) => m.programName).join(" / ")}
@@ -109,7 +109,7 @@ export function AgeCalculator({ rules }: { rules: AgeRule[] }) {
             style={{ borderRadius: "var(--radius)" }}
             className="flex items-start gap-3 border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900 sm:text-sm"
           >
-            <FiInfo className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <p>
               No exact age bracket matched. Please contact the admissions desk
               for guidance.

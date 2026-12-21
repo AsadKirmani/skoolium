@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FiLoader } from "react-icons/fi";
+import { Loader } from "lucide-react";
 import type { ProvisioningStatus, SchoolRow } from "./types";
 import { Button } from "@/components/ui/button";
 import {
@@ -158,7 +158,7 @@ export function TenantDbModal({
             Cancel
           </Button>
           <Button type="submit" form="tenant-db-form" disabled={isSubmitting}>
-            {isSubmitting && <FiLoader className="size-3.5 animate-spin" />}
+            {isSubmitting && <Loader className="size-3.5 animate-spin" />}
             {isSubmitting ? "Saving..." : "Save Database Config"}
           </Button>
         </DialogFooter>
