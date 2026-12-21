@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,15 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { DatePicker, FormField } from "@/components/admin/shared";
+  FormDatePicker,
+  FormInput,
+  FormSelect,
+} from "@/components/admin/shared";
 import type { CreateLeadInput } from "./types";
 
 interface AddEnquiryModalProps {
@@ -38,11 +37,41 @@ const SOURCE_OPTIONS = [
   { label: "Referral", value: "referral" },
 ] as const;
 
-const SOURCE_LABEL_MAP: Record<string, string> = Object.fromEntries(
-  SOURCE_OPTIONS.map((opt) => [opt.value, opt.label]),
-);
+const addEnquirySchema = z.object({
+  studentName: z
+    .string()
+    .trim()
+    .min(2, "Enter student name (at least 2 characters)")
+    .max(100, "Student name is too long"),
+  parentName: z
+    .string()
+    .trim()
+    .min(2, "Enter parent or guardian name")
+    .max(100, "Parent name is too long"),
+  phone: z
+    .string()
+    .trim()
+    .refine((val) => {
+      const digits = val.replace(/\D/g, "");
+      return digits.length >= 10 && digits.length <= 13;
+    }, "Enter a valid 10-digit phone number"),
+  classApplyingFor: z
+    .string()
+    .trim()
+    .min(1, "Enter class or programme applying for")
+    .max(60, "Class name is too long"),
+  source: z.enum(["walk_in", "call", "whatsapp", "website", "referral"]),
+  nextFollowUpAt: z
+    .string()
+    .refine(
+      (val) => val === "" || /^\d{4}-\d{2}-\d{2}$/.test(val),
+      "Pick a valid date",
+    ),
+});
 
-const EMPTY_FORM = {
+type AddEnquiryValues = z.infer<typeof addEnquirySchema>;
+
+const EMPTY_FORM: AddEnquiryValues = {
   studentName: "",
   parentName: "",
   phone: "",
@@ -56,34 +85,33 @@ export function AddEnquiryModal({
   onClose,
   onSubmitLead,
 }: AddEnquiryModalProps) {
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [submitting, setSubmitting] = useState(false);
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<AddEnquiryValues>({
+    resolver: zodResolver(addEnquirySchema),
+    mode: "onTouched",
+    defaultValues: EMPTY_FORM,
+  });
 
   useEffect(() => {
     if (open) {
-      setForm(EMPTY_FORM);
+      reset(EMPTY_FORM);
     }
-  }, [open]);
+  }, [open, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (submitting) return;
-
-    setSubmitting(true);
+  async function onSubmit(values: AddEnquiryValues) {
     const result = await onSubmitLead({
-      ...form,
-      studentName: form.studentName.trim(),
-      parentName: form.parentName.trim(),
-      phone: form.phone.trim(),
-      classApplyingFor: form.classApplyingFor.trim(),
-      nextFollowUpAt: form.nextFollowUpAt
-        ? `${form.nextFollowUpAt}T09:00:00+05:30`
+      ...values,
+      nextFollowUpAt: values.nextFollowUpAt
+        ? `${values.nextFollowUpAt}T09:00:00+05:30`
         : null,
     });
-    setSubmitting(false);
 
     if (result.ok) {
-      setForm(EMPTY_FORM);
+      reset(EMPTY_FORM);
       onClose();
     }
   }
@@ -92,112 +120,96 @@ export function AddEnquiryModal({
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!submitting && !nextOpen) onClose();
+        if (!isSubmitting && !nextOpen) onClose();
       }}
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add Walk-in or Call Enquiry</DialogTitle>
           <DialogDescription>
-            Create a new admission lead directly inside your school CRM.
+            Record a new student enquiry at the school admission desk.
           </DialogDescription>
         </DialogHeader>
 
         <form
           id="add-enquiry-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="grid gap-4 py-1 sm:grid-cols-2"
         >
-          <FormField label="Student Name" htmlFor="crm-student" required>
-            <Input
-              id="crm-student"
-              required
-              value={form.studentName}
-              onChange={(e) =>
-                setForm({ ...form, studentName: e.target.value })
-              }
-              placeholder="Aarav Sharma"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="studentName"
+            label="Student Name"
+            placeholder="Aarav Sharma"
+            required
+            disabled={isSubmitting}
+          />
 
-          <FormField label="Parent Name" htmlFor="crm-parent" required>
-            <Input
-              id="crm-parent"
-              required
-              value={form.parentName}
-              onChange={(e) => setForm({ ...form, parentName: e.target.value })}
-              placeholder="Rajesh Sharma"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="parentName"
+            label="Parent Name"
+            placeholder="Rajesh Sharma"
+            required
+            disabled={isSubmitting}
+          />
 
-          <FormField label="Phone Number" htmlFor="crm-phone" required>
-            <Input
-              id="crm-phone"
-              required
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              placeholder="9876543210"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="phone"
+            label="Phone Number"
+            type="tel"
+            placeholder="9876543210"
+            required
+            disabled={isSubmitting}
+          />
 
-          <FormField label="Class Applying For" htmlFor="crm-class" required>
-            <Input
-              id="crm-class"
-              required
-              value={form.classApplyingFor}
-              onChange={(e) =>
-                setForm({ ...form, classApplyingFor: e.target.value })
-              }
-              placeholder="Nursery / Class VI"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="classApplyingFor"
+            label="Class Applying For"
+            placeholder="Nursery / Class VI"
+            required
+            disabled={isSubmitting}
+          />
 
-          <FormField label="Enquiry Source" required>
-            <Select
-              value={form.source}
-              onValueChange={(val) => {
-                if (val) setForm({ ...form, source: val });
-              }}
-            >
-              <SelectTrigger className="h-9 w-full">
-                <SelectValue>
-                  {SOURCE_LABEL_MAP[form.source] ?? "Select source"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {SOURCE_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
+          <FormSelect
+            control={control}
+            name="source"
+            label="Enquiry Source"
+            options={SOURCE_OPTIONS}
+            placeholder="Select source"
+            required
+            disabled={isSubmitting}
+            triggerClassName="h-9"
+          />
 
-          <FormField label="Next Follow-up Date" htmlFor="crm-followup">
-            <DatePicker
-              id="crm-followup"
-              allowClear
-              placeholder="Optional date"
-              value={form.nextFollowUpAt}
-              onChange={(nextFollowUpAt) =>
-                setForm({ ...form, nextFollowUpAt })
-              }
-            />
-          </FormField>
+          <FormDatePicker
+            control={control}
+            name="nextFollowUpAt"
+            label="Next Follow-up Date"
+            placeholder="Optional date"
+            allowClear
+            disabled={isSubmitting}
+          />
         </form>
 
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            disabled={submitting}
+            disabled={isSubmitting}
             onClick={onClose}
           >
             Cancel
           </Button>
-          <Button type="submit" form="add-enquiry-form" disabled={submitting}>
-            {submitting && <Loader2 className="size-3.5 animate-spin" />}
+          <Button
+            type="submit"
+            form="add-enquiry-form"
+            disabled={isSubmitting}
+          >
+            {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
             Save Enquiry
           </Button>
         </DialogFooter>

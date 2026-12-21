@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   ArrowDown,
   ArrowUp,
@@ -11,7 +14,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -33,21 +35,28 @@ import {
   AdminPage,
   ConfirmDialog,
   EmptyState,
-  FormField,
+  FormInput,
   StatusBadge,
   TableSkeleton,
 } from "@/components/admin/shared";
 import type { AdmissionStageItem } from "./types";
 
-const STAGES_API = "/api/admin/enquiries";
+// Dedicated stages API route lagana (enquiries route stage POST/PATCH/DELETE handle nahi karta)
+const STAGES_API = "/api/admin/enquiries/stages";
 
-interface StageFormState {
-  name: string;
-  isAdmitted: boolean;
-  isTerminal: boolean;
-}
+const stageFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Stage name must be at least 2 characters")
+    .max(60, "Stage name is too long"),
+  isAdmitted: z.boolean(),
+  isTerminal: z.boolean(),
+});
 
-const EMPTY_FORM: StageFormState = {
+type StageFormValues = z.infer<typeof stageFormSchema>;
+
+const EMPTY_FORM: StageFormValues = {
   name: "",
   isAdmitted: false,
   isTerminal: false,
@@ -56,34 +65,46 @@ const EMPTY_FORM: StageFormState = {
 export function StagesManager() {
   const [stages, setStages] = useState<AdmissionStageItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<AdmissionStageItem | null>(null);
-  const [form, setForm] = useState<StageFormState>(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdmissionStageItem | null>(
     null,
   );
 
-  const loadStages = useCallback(async () => {
-    try {
-      const res = await fetch(STAGES_API, { credentials: "same-origin" });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to load admission stages");
-      }
-      const list = ((data?.stages as AdmissionStageItem[]) ?? []).sort(
-        (a, b) => a.sortOrder - b.sortOrder,
-      );
-      setStages(list);
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to load admission stages",
-      );
-    } finally {
-      setLoading(false);
-    }
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setValue,
+    formState: { isSubmitting },
+  } = useForm<StageFormValues>({
+    resolver: zodResolver(stageFormSchema),
+    mode: "onTouched",
+    defaultValues: EMPTY_FORM,
+  });
+
+  const isAdmitted = useWatch({ control, name: "isAdmitted" });
+
+  const loadStages = useCallback(() => {
+    return fetch(STAGES_API, { credentials: "same-origin" })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || "Failed to load admission stages");
+        }
+        return ((data?.stages as AdmissionStageItem[]) ?? []).sort(
+          (a, b) => a.sortOrder - b.sortOrder,
+        );
+      })
+      .then((list) => setStages(list))
+      .catch((err) => {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load admission stages",
+        );
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
@@ -92,13 +113,13 @@ export function StagesManager() {
 
   function openCreate() {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    reset(EMPTY_FORM);
     setSheetOpen(true);
   }
 
   function openEdit(stage: AdmissionStageItem) {
     setEditing(stage);
-    setForm({
+    reset({
       name: stage.name,
       isAdmitted: Boolean(stage.isAdmitted),
       isTerminal: Boolean(stage.isTerminal),
@@ -106,9 +127,7 @@ export function StagesManager() {
     setSheetOpen(true);
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  async function onSubmit(values: StageFormValues) {
     try {
       const isEdit = Boolean(editing);
       const res = await fetch(STAGES_API, {
@@ -119,15 +138,15 @@ export function StagesManager() {
           isEdit
             ? {
                 id: editing!.id,
-                name: form.name.trim(),
-                isAdmitted: form.isAdmitted,
-                isTerminal: form.isTerminal || form.isAdmitted,
+                name: values.name,
+                isAdmitted: values.isAdmitted,
+                isTerminal: values.isTerminal || values.isAdmitted,
               }
             : {
-                name: form.name.trim(),
+                name: values.name,
                 sortOrder: stages.length + 1,
-                isAdmitted: form.isAdmitted,
-                isTerminal: form.isTerminal || form.isAdmitted,
+                isAdmitted: values.isAdmitted,
+                isTerminal: values.isTerminal || values.isAdmitted,
               },
         ),
       });
@@ -143,8 +162,6 @@ export function StagesManager() {
       toast.error(
         err instanceof Error ? err.message : "Failed to save admission stage",
       );
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -409,7 +426,7 @@ export function StagesManager() {
       <Sheet
         open={sheetOpen}
         onOpenChange={(next) => {
-          if (!saving) setSheetOpen(next);
+          if (!isSubmitting) setSheetOpen(next);
         }}
       >
         <SheetContent side="right" className="flex w-full flex-col sm:max-w-md">
@@ -425,71 +442,83 @@ export function StagesManager() {
 
           <form
             id="stage-sheet-form"
-            onSubmit={handleSave}
+            onSubmit={handleSubmit(onSubmit)}
+            noValidate
             className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
           >
-            <FormField label="Stage Name" htmlFor="stage-name" required>
-              <Input
-                id="stage-name"
-                required
-                minLength={2}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Campus Visit Scheduled"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="name"
+              label="Stage Name"
+              placeholder="e.g. Campus Visit Scheduled"
+              required
+              disabled={isSubmitting}
+            />
 
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">
-                  Counts as Admitted
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Enquiries in this stage count toward confirmed admissions
-                </p>
-              </div>
-              <Switch
-                checked={form.isAdmitted}
-                onCheckedChange={(checked) =>
-                  setForm({
-                    ...form,
-                    isAdmitted: checked,
-                    isTerminal: checked ? true : form.isTerminal,
-                  })
-                }
-              />
-            </div>
+            <Controller
+              control={control}
+              name="isAdmitted"
+              render={({ field }) => (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-foreground">
+                      Counts as Admitted
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Enquiries in this stage count toward confirmed admissions
+                    </p>
+                  </div>
+                  <Switch
+                    checked={field.value}
+                    disabled={isSubmitting}
+                    onCheckedChange={(checked) => {
+                      field.onChange(checked);
+                      if (checked) setValue("isTerminal", true);
+                    }}
+                  />
+                </div>
+              )}
+            />
 
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium text-foreground">
-                  Closed / Final Stage
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Stop showing follow-up reminders once an enquiry reaches here
-                </p>
-              </div>
-              <Switch
-                checked={form.isTerminal || form.isAdmitted}
-                disabled={form.isAdmitted}
-                onCheckedChange={(checked) =>
-                  setForm({ ...form, isTerminal: checked })
-                }
-              />
-            </div>
+            <Controller
+              control={control}
+              name="isTerminal"
+              render={({ field }) => (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-foreground">
+                      Closed / Final Stage
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Stop showing follow-up reminders once an enquiry reaches
+                      here
+                    </p>
+                  </div>
+                  <Switch
+                    checked={field.value || isAdmitted}
+                    disabled={isAdmitted || isSubmitting}
+                    onCheckedChange={field.onChange}
+                  />
+                </div>
+              )}
+            />
           </form>
 
           <SheetFooter className="border-t border-border bg-surface-muted/50 px-4 py-3">
             <Button
               type="button"
               variant="outline"
-              disabled={saving}
+              disabled={isSubmitting}
               onClick={() => setSheetOpen(false)}
             >
               Cancel
             </Button>
-            <Button type="submit" form="stage-sheet-form" disabled={saving}>
-              {saving && <Loader2 className="size-3.5 animate-spin" />}
+            <Button
+              type="submit"
+              form="stage-sheet-form"
+              disabled={isSubmitting}
+            >
+              {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
               {editing ? "Update Stage" : "Save Stage"}
             </Button>
           </SheetFooter>

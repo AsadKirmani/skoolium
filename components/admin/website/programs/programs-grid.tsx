@@ -22,7 +22,6 @@ import type { ProgramItem } from "./types";
 
 interface ProgramsGridProps {
   items: ProgramItem[];
-  canManage: boolean;
   togglingId: string | null;
   onEdit: (item: ProgramItem) => void;
   onTogglePublish: (item: ProgramItem, nextState: boolean) => void;
@@ -31,7 +30,6 @@ interface ProgramsGridProps {
 
 export function ProgramsGrid({
   items,
-  canManage,
   togglingId,
   onEdit,
   onTogglePublish,
@@ -117,7 +115,6 @@ export function ProgramsGrid({
 
           <CardFooter className="flex items-center justify-between gap-2 border-t border-border bg-surface-muted/40 px-4 py-2.5">
             <div className="flex items-center gap-2">
-              {canManage && (
                 <Switch
                   size="sm"
                   checked={item.isPublished}
@@ -125,13 +122,11 @@ export function ProgramsGrid({
                   onCheckedChange={(checked) => onTogglePublish(item, checked)}
                   aria-label={`Toggle publish for ${item.title}`}
                 />
-              )}
               <StatusBadge
                 variant={item.isPublished ? "published" : "draft"}
               />
             </div>
 
-            {canManage && (
               <div className="flex items-center gap-1">
                 <Button
                   type="button"
@@ -153,7 +148,6 @@ export function ProgramsGrid({
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>
-            )}
           </CardFooter>
         </Card>
       ))}

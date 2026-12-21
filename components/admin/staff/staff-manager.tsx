@@ -68,7 +68,7 @@ export function UsersManager({
 
   return (
     <AdminPage
-      title="Staff Users"
+      title="Staff Access"
       description="Manage school admins, website coordinators, and admissions officers."
       count={users.length}
       actions={<Button onClick={() => setSheetOpen(true)}>Add Staff</Button>}

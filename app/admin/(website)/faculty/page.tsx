@@ -66,7 +66,6 @@ export default async function FacultyPage() {
   return (
     <FacultyManager
       initialItems={items}
-      canManage={session.role === "school_admin"}
     />
   );
 }

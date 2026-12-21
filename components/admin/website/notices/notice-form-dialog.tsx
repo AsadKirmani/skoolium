@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,22 +14,48 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { DatePicker, FormField } from "@/components/admin/shared";
+import {
+  FormDatePicker,
+  FormInput,
+  FormSelect,
+} from "@/components/admin/shared";
 import {
   createEmptyNoticeForm,
   NOTICE_CATEGORIES,
   type NoticeFormValues,
   type NoticeItem,
 } from "./types";
+
+const NOTICE_CATEGORY_OPTIONS = NOTICE_CATEGORIES.map((category) => ({
+  value: category,
+  label: category,
+}));
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid URL starting with https:// or /",
+  );
+
+const noticeFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(3, "Enter a notice title (at least 3 characters)")
+    .max(200, "Notice title is too long"),
+  category: z.string().trim().min(1, "Select a category"),
+  noticeDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid notice date"),
+  attachmentUrl: optionalUrl,
+  isPublished: z.boolean(),
+});
+
+type NoticeSchemaValues = z.infer<typeof noticeFormSchema>;
 
 interface NoticeFormDialogProps {
   open: boolean;
@@ -43,12 +72,18 @@ export function NoticeFormDialog({
   saving,
   onSubmit,
 }: NoticeFormDialogProps) {
-  const [form, setForm] = useState<NoticeFormValues>(createEmptyNoticeForm);
+  const { control, handleSubmit, reset } = useForm<NoticeSchemaValues>({
+    resolver: zodResolver(noticeFormSchema),
+    mode: "onTouched",
+    defaultValues: createEmptyNoticeForm(),
+  });
+
+  const isPublished = useWatch({ control, name: "isPublished" });
 
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setForm({
+      reset({
         title: editing.title,
         category: editing.category,
         noticeDate: editing.noticeDate,
@@ -56,13 +91,12 @@ export function NoticeFormDialog({
         isPublished: editing.isPublished,
       });
     } else {
-      setForm(createEmptyNoticeForm());
+      reset(createEmptyNoticeForm());
     }
-  }, [open, editing]);
+  }, [open, editing, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form, editing?.id);
+  async function handleFormSubmit(values: NoticeSchemaValues) {
+    const ok = await onSubmit(values, editing?.id);
     if (ok) onOpenChange(false);
   }
 
@@ -86,80 +120,71 @@ export function NoticeFormDialog({
 
         <form
           id="notice-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="space-y-4 py-1"
         >
-          <FormField label="Notice Title" htmlFor="notice-title" required>
-            <Input
-              id="notice-title"
-              required
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="Half-Yearly Examination Schedule 2026"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="title"
+            label="Notice Title"
+            placeholder="Half-Yearly Examination Schedule 2026"
+            required
+            disabled={saving}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Category" required>
-              <Select
-                value={form.category}
-                onValueChange={(val) => {
-                  if (val) setForm({ ...form, category: val });
-                }}
-              >
-                <SelectTrigger className="h-9 w-full">
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {NOTICE_CATEGORIES.map((category) => (
-                    <SelectItem key={category} value={category}>
-                      {category}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
+            <FormSelect
+              control={control}
+              name="category"
+              label="Category"
+              options={NOTICE_CATEGORY_OPTIONS}
+              placeholder="Select category"
+              required
+              disabled={saving}
+              triggerClassName="h-9"
+            />
 
-            <FormField label="Notice Date" htmlFor="notice-date" required>
-              <DatePicker
-                id="notice-date"
-                value={form.noticeDate}
-                onChange={(noticeDate) => setForm({ ...form, noticeDate })}
-              />
-            </FormField>
+            <FormDatePicker
+              control={control}
+              name="noticeDate"
+              label="Notice Date"
+              placeholder="Pick notice date"
+              required
+              disabled={saving}
+            />
           </div>
 
-          <FormField
+          <FormInput
+            control={control}
+            name="attachmentUrl"
             label="Attachment Link"
-            htmlFor="notice-attachment"
             hint="Optional PDF or external circular URL"
-          >
-            <Input
-              id="notice-attachment"
-              value={form.attachmentUrl}
-              onChange={(e) =>
-                setForm({ ...form, attachmentUrl: e.target.value })
-              }
-              placeholder="https://... or /docs/circular.pdf"
-            />
-          </FormField>
+            placeholder="https://... or /docs/circular.pdf"
+            disabled={saving}
+          />
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
-            <div className="space-y-0.5">
-              <p className="text-xs font-medium text-foreground">
-                Publish immediately
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Visible on your public homepage notice board right away
-              </p>
-            </div>
-            <Switch
-              checked={form.isPublished}
-              onCheckedChange={(checked) =>
-                setForm({ ...form, isPublished: checked })
-              }
-            />
-          </div>
+          <Controller
+            control={control}
+            name="isPublished"
+            render={({ field }) => (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Publish immediately
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Visible on your public homepage notice board right away
+                  </p>
+                </div>
+                <Switch
+                  checked={field.value}
+                  disabled={saving}
+                  onCheckedChange={field.onChange}
+                />
+              </div>
+            )}
+          />
         </form>
 
         <DialogFooter>
@@ -175,7 +200,7 @@ export function NoticeFormDialog({
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             {editing
               ? "Save Changes"
-              : form.isPublished
+              : isPublished
                 ? "Publish Notice"
                 : "Save Draft"}
           </Button>

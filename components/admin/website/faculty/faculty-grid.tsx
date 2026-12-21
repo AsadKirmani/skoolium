@@ -7,10 +7,10 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/admin/shared";
 import type { FacultyItem } from "./types";
+import Image from "next/image";
 
 interface FacultyGridProps {
   items: FacultyItem[];
-  canManage: boolean;
   togglingId: string | null;
   onEdit: (item: FacultyItem) => void;
   onTogglePublish: (item: FacultyItem, nextState: boolean) => void;
@@ -19,7 +19,6 @@ interface FacultyGridProps {
 
 export function FacultyGrid({
   items,
-  canManage,
   togglingId,
   onEdit,
   onTogglePublish,
@@ -40,9 +39,11 @@ export function FacultyGrid({
             <CardContent className="space-y-3 p-4">
               <div className="flex items-start gap-3">
                 {item.photoUrl ? (
-                  <img
+                  <Image
                     src={item.photoUrl}
                     alt={item.name}
+                    width={40}
+                    height={40}
                     className="size-12 shrink-0 rounded-full border border-border object-cover"
                   />
                 ) : (
@@ -87,7 +88,6 @@ export function FacultyGrid({
 
             <CardFooter className="flex items-center justify-between gap-2 border-t border-border bg-surface-muted/40 px-4 py-2.5">
               <div className="flex items-center gap-2">
-                {canManage && (
                   <Switch
                     size="sm"
                     checked={item.isPublished}
@@ -97,13 +97,11 @@ export function FacultyGrid({
                     }
                     aria-label={`Toggle publish for ${item.name}`}
                   />
-                )}
                 <StatusBadge
                   variant={item.isPublished ? "published" : "draft"}
                 />
               </div>
 
-              {canManage && (
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
@@ -125,7 +123,6 @@ export function FacultyGrid({
                     <Trash2 className="size-3.5" />
                   </Button>
                 </div>
-              )}
             </CardFooter>
           </Card>
         );

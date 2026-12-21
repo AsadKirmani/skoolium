@@ -69,7 +69,6 @@ export default async function ProgramsPage() {
     <ProgramsManager
       schoolType={schoolType}
       initialItems={items}
-      canManage={session.role === "school_admin"}
     />
   );
 }

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -12,8 +14,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FormField } from "@/components/admin/shared";
+import { FormPasswordInput } from "@/components/admin/shared";
 import type { StaffUserItem } from "./types";
+
+const resetPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(10, "Password must be at least 10 characters")
+    .max(128, "Password is too long"),
+});
+
+type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
 interface ResetPasswordSheetProps {
   user: StaffUserItem | null;
@@ -28,34 +39,42 @@ export function ResetPasswordSheet({
   saving,
   onSubmit,
 }: ResetPasswordSheetProps) {
-  const [password, setPassword] = useState("");
-  const [unlocked, setUnlocked] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [unlockedUserId, setUnlockedUserId] = useState<string | null>(null);
+  const unlocked = unlockedUserId === user?.id;
+
+  const { control, handleSubmit, reset } = useForm<ResetPasswordValues>({
+    resolver: zodResolver(resetPasswordSchema),
+    mode: "onTouched",
+    defaultValues: { password: "" },
+  });
 
   useEffect(() => {
-    if (user) {
-      setPassword("");
-      setUnlocked(false);
-      setShowPassword(false);
-    }
-  }, [user]);
+    if (user) reset({ password: "" });
+  }, [user, reset]);
 
   function unlockField() {
-    if (!unlocked) setUnlocked(true);
+    if (user && !unlocked) setUnlockedUserId(user.id);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function closeSheet() {
+    setUnlockedUserId(null);
+    onOpenChange(false);
+  }
+
+  async function handleFormSubmit(values: ResetPasswordValues) {
     if (!user) return;
-    const ok = await onSubmit(user.id, password);
-    if (ok) onOpenChange(false);
+    const ok = await onSubmit(user.id, values.password);
+    if (ok) closeSheet();
   }
 
   return (
     <Sheet
       open={Boolean(user)}
       onOpenChange={(next) => {
-        if (!saving) onOpenChange(next);
+        if (!saving) {
+          if (next) onOpenChange(true);
+          else closeSheet();
+        }
       }}
     >
       <SheetContent side="right" className="flex w-full flex-col sm:max-w-md">
@@ -70,51 +89,26 @@ export function ResetPasswordSheet({
         <form
           id="reset-password-sheet-form"
           autoComplete="off"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
-          <FormField
+          <FormPasswordInput
+            control={control}
+            name="password"
             label="New Password"
-            htmlFor="staff-reset-passcode"
             hint="Minimum 10 characters"
+            autoComplete="new-password"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
+            readOnly={!unlocked}
+            onPointerDown={unlockField}
+            onFocus={unlockField}
+            placeholder="Enter new password"
             required
-          >
-            <div className="relative">
-              <Input
-                id="staff-reset-passcode"
-                name="staff_reset_passcode"
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={10}
-                autoComplete="new-password"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-form-type="other"
-                readOnly={!unlocked}
-                onPointerDown={unlockField}
-                onFocus={unlockField}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter new password"
-                className="pr-9"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                tabIndex={-1}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-              >
-                {showPassword ? (
-                  <EyeOff className="size-3.5" />
-                ) : (
-                  <Eye className="size-3.5" />
-                )}
-              </Button>
-            </div>
-          </FormField>
+            disabled={saving}
+          />
         </form>
 
         <SheetFooter className="border-t border-border bg-surface-muted/50 px-4 py-3">

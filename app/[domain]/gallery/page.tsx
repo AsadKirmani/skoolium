@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { requireTenantPage } from "@/lib/tenant";
+import Image from "next/image";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -53,11 +54,13 @@ async function PublicGalleryContent({ params }: PageProps) {
               style={{ borderRadius: "var(--radius)" }}
               className="bg-white border border-slate-200 overflow-hidden"
             >
-              <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
-                <img
+              <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                <Image
                   src={item.imageUrl}
                   alt={item.title}
-                  className="w-full h-full object-cover"
+                  fill
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                  className="object-cover"
                 />
               </div>
               <div className="p-4">

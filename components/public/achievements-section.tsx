@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { FiAward } from "react-icons/fi";
 
 export interface PublicAchievement {
@@ -19,11 +20,7 @@ function getInitials(name: string) {
     .join("");
 }
 
-export function AchievementsSection({
-  items,
-}: {
-  items: PublicAchievement[];
-}) {
+export function AchievementsSection({ items }: { items: PublicAchievement[] }) {
   if (items.length === 0) return null;
 
   // Preserve DB displayOrder while grouping by groupLabel
@@ -71,12 +68,14 @@ export function AchievementsSection({
                   style={{ borderRadius: "var(--radius, 0.5rem)" }}
                   className="overflow-hidden border border-slate-200 bg-white flex flex-col"
                 >
-                  <div className="relative h-44 bg-slate-100 flex items-center justify-center">
+                  <div className="relative h-44 overflow-hidden bg-slate-100 flex items-center justify-center">
                     {item.imageUrl ? (
-                      <img
+                      <Image
                         src={item.imageUrl}
                         alt={item.studentName}
-                        className="h-full w-full object-cover"
+                        fill
+                        sizes="(max-width: 640px) 100vw, 33vw"
+                        className="object-cover object-top"
                       />
                     ) : (
                       <span

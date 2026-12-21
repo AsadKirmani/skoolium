@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -15,8 +14,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormMediaUpload,
+  FormTextarea,
+} from "@/components/admin/shared";
 import type { SettingsSection } from "./settings-overview";
 import type { SchoolSettings } from "./types";
 
@@ -98,15 +100,6 @@ function toFormValues(data: SchoolSettings): SettingsFormValues {
   };
 }
 
-function FieldError({ message }: { message?: string }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="text-[11px] font-medium text-destructive">
-      {message}
-    </p>
-  );
-}
-
 export function SettingsSectionSheet({
   section,
   onOpenChange,
@@ -114,14 +107,9 @@ export function SettingsSectionSheet({
   saving,
   onSave,
 }: SettingsSectionSheetProps) {
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<SettingsFormValues>({
+  const { control, handleSubmit, reset } = useForm<SettingsFormValues>({
     resolver: zodResolver(settingsFormSchema),
+    mode: "onTouched",
     defaultValues: toFormValues(data),
   });
 
@@ -167,133 +155,104 @@ export function SettingsSectionSheet({
         >
           {section === "contact" && (
             <>
-              <FormField
+              <FormMediaUpload
+                control={control}
+                name="logoUrl"
                 label="School Logo"
                 hint="Square PNG or WebP recommended (shown in admin header, favicon & public website)"
-              >
-                <Controller
-                  name="logoUrl"
-                  control={control}
-                  render={({ field }) => (
-                    <MediaUpload
-                      purpose="logo"
-                      kind="image"
-                      value={field.value}
-                      onChange={field.onChange}
-                      disabled={saving}
-                    />
-                  )}
-                />
-                <FieldError message={errors.logoUrl?.message} />
-              </FormField>
+                purpose="logo"
+                kind="image"
+                disabled={saving}
+              />
 
-              <FormField label="School Name" htmlFor="set-name" required>
-                <Input
-                  id="set-name"
-                  aria-invalid={Boolean(errors.name)}
-                  {...register("name")}
-                />
-                <FieldError message={errors.name?.message} />
-              </FormField>
+              <FormInput
+                control={control}
+                name="name"
+                label="School Name"
+                required
+                disabled={saving}
+              />
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Phone Number" htmlFor="set-phone">
-                  <Input
-                    id="set-phone"
-                    placeholder="+91 98765 43210"
-                    {...register("phone")}
-                  />
-                  <FieldError message={errors.phone?.message} />
-                </FormField>
-
-                <FormField label="WhatsApp Number" htmlFor="set-whatsapp">
-                  <Input
-                    id="set-whatsapp"
-                    placeholder="919876543210"
-                    {...register("whatsapp")}
-                  />
-                  <FieldError message={errors.whatsapp?.message} />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="phone"
+                  label="Phone Number"
+                  placeholder="+91 98765 43210"
+                  disabled={saving}
+                />
+                <FormInput
+                  control={control}
+                  name="whatsapp"
+                  label="WhatsApp Number"
+                  placeholder="919876543210"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField label="Email Address" htmlFor="set-email">
-                <Input
-                  id="set-email"
-                  type="email"
-                  placeholder="office@school.edu.in"
-                  aria-invalid={Boolean(errors.email)}
-                  {...register("email")}
-                />
-                <FieldError message={errors.email?.message} />
-              </FormField>
+              <FormInput
+                control={control}
+                name="email"
+                label="Email Address"
+                type="email"
+                placeholder="office@school.edu.in"
+                disabled={saving}
+              />
 
-              <FormField label="School Address" htmlFor="set-address">
-                <Textarea
-                  id="set-address"
-                  rows={2}
-                  placeholder="Area, City, State"
-                  {...register("address")}
-                />
-                <FieldError message={errors.address?.message} />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="address"
+                label="School Address"
+                rows={2}
+                placeholder="Area, City, State"
+                disabled={saving}
+              />
 
-              <FormField
+              <FormInput
+                control={control}
+                name="mapEmbedUrl"
                 label="Google Maps Embed / Share Link"
-                htmlFor="set-map"
-                hint="Open Google Maps → Share → Embed a map or Share link and paste here"
-              >
-                <Input
-                  id="set-map"
-                  placeholder="https://www.google.com/maps/embed?..."
-                  aria-invalid={Boolean(errors.mapEmbedUrl)}
-                  {...register("mapEmbedUrl")}
-                />
-                <FieldError message={errors.mapEmbedUrl?.message} />
-              </FormField>
+                hint="Open Google Maps - Share - Embed a map or Share link and paste here"
+                placeholder="https://www.google.com/maps/embed?..."
+                disabled={saving}
+              />
             </>
           )}
 
           {section === "timings" && (
             <>
-              <FormField
+              <FormInput
+                control={control}
+                name="announcementText"
                 label="Announcement Bar"
-                htmlFor="set-announce"
                 hint="Leave blank to hide the announcement bar on your public website"
-              >
-                <Input
-                  id="set-announce"
-                  placeholder="Admissions Open for New Session"
-                  {...register("announcementText")}
-                />
-                <FieldError message={errors.announcementText?.message} />
-              </FormField>
+                placeholder="Admissions Open for New Session"
+                disabled={saving}
+              />
 
-              <FormField label="Summer Timing" htmlFor="set-summer">
-                <Input
-                  id="set-summer"
-                  placeholder="7:30 AM – 1:30 PM"
-                  {...register("timings.summer")}
-                />
-                <FieldError message={errors.timings?.summer?.message} />
-              </FormField>
+              <FormInput
+                control={control}
+                name="timings.summer"
+                label="Summer Timing"
+                placeholder="7:30 AM – 1:30 PM"
+                disabled={saving}
+              />
 
-              <FormField label="Winter Timing" htmlFor="set-winter">
-                <Input
-                  id="set-winter"
-                  placeholder="8:30 AM – 2:30 PM"
-                  {...register("timings.winter")}
-                />
-                <FieldError message={errors.timings?.winter?.message} />
-              </FormField>
+              <FormInput
+                control={control}
+                name="timings.winter"
+                label="Winter Timing"
+                placeholder="8:30 AM – 2:30 PM"
+                disabled={saving}
+              />
 
-              <FormField label="Office Timing" htmlFor="set-office">
-                <Input
-                  id="set-office"
-                  placeholder="9:00 AM – 4:00 PM"
-                  {...register("timings.office")}
-                />
-                <FieldError message={errors.timings?.office?.message} />
-              </FormField>
+              <FormInput
+                control={control}
+                name="timings.office"
+                label="Office Timing"
+                placeholder="9:00 AM – 4:00 PM"
+                disabled={saving}
+              />
             </>
           )}
         </form>

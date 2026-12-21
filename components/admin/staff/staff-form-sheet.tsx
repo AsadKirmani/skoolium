@@ -1,16 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -19,13 +14,35 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FormField } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormPasswordInput,
+  FormSelect,
+} from "@/components/admin/shared";
 import {
   createEmptyUserForm,
   ROLE_OPTIONS,
   type CreateStaffValues,
   type StaffRole,
 } from "./types";
+
+const createStaffSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Full name must be at least 2 characters")
+    .max(100, "Full name is too long"),
+  email: z.string().trim().email("Enter a valid email address"),
+  password: z
+    .string()
+    .min(10, "Password must be at least 10 characters")
+    .max(128, "Password is too long"),
+  role: z.enum(["school_admin", "cms_manager", "crm_manager"], {
+    message: "Select a staff role",
+  }),
+});
+
+type CreateStaffSchemaValues = z.infer<typeof createStaffSchema>;
 
 interface UserFormSheetProps {
   open: boolean;
@@ -40,33 +57,42 @@ export function UserFormSheet({
   saving,
   onSubmit,
 }: UserFormSheetProps) {
-  const [form, setForm] = useState<CreateStaffValues>(createEmptyUserForm);
   const [fieldsUnlocked, setFieldsUnlocked] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+
+  const { control, handleSubmit, reset } = useForm<CreateStaffSchemaValues>({
+    resolver: zodResolver(createStaffSchema),
+    mode: "onTouched",
+    defaultValues: createEmptyUserForm() as CreateStaffSchemaValues,
+  });
 
   useEffect(() => {
     if (open) {
-      setForm(createEmptyUserForm());
-      setFieldsUnlocked(false);
-      setShowPassword(false);
+      reset(createEmptyUserForm() as CreateStaffSchemaValues);
     }
-  }, [open]);
+  }, [open, reset]);
+
+  function changeOpen(next: boolean) {
+    setFieldsUnlocked(false);
+    onOpenChange(next);
+  }
 
   function unlockFields() {
     if (!fieldsUnlocked) setFieldsUnlocked(true);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form);
-    if (ok) onOpenChange(false);
+  async function handleFormSubmit(values: CreateStaffSchemaValues) {
+    const ok = await onSubmit({
+      ...values,
+      role: values.role as StaffRole,
+    });
+    if (ok) changeOpen(false);
   }
 
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => {
-        if (!saving) onOpenChange(next);
+        if (!saving) changeOpen(next);
       }}
     >
       <SheetContent side="right" className="flex w-full flex-col sm:max-w-lg">
@@ -81,110 +107,65 @@ export function UserFormSheet({
         <form
           id="user-sheet-form"
           autoComplete="off"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
-          <FormField label="Full Name" htmlFor="staff-full-name" required>
-            <Input
-              id="staff-full-name"
-              name="staff_member_full_name"
-              autoComplete="off"
-              required
-              minLength={2}
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Priya Sharma"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="name"
+            label="Full Name"
+            autoComplete="off"
+            placeholder="e.g. Priya Sharma"
+            required
+            disabled={saving}
+          />
 
-          <FormField
+          <FormInput
+            control={control}
+            name="email"
             label="Email Address"
-            htmlFor="staff-contact-addr"
+            type="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
+            readOnly={!fieldsUnlocked}
+            onPointerDown={unlockFields}
+            onFocus={unlockFields}
+            placeholder="staff@school.edu.in"
             required
-          >
-            <Input
-              id="staff-contact-addr"
-              name="staff_new_email"
-              type="email"
-              required
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              data-lpignore="true"
-              data-1p-ignore="true"
-              data-form-type="other"
-              readOnly={!fieldsUnlocked}
-              onPointerDown={unlockFields}
-              onFocus={unlockFields}
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="staff@school.edu.in"
-            />
-          </FormField>
+            disabled={saving}
+          />
 
-          <FormField
+          <FormPasswordInput
+            control={control}
+            name="password"
             label="Temporary Password"
-            htmlFor="staff-temp-passcode"
             hint="Minimum 10 characters"
+            autoComplete="new-password"
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
+            readOnly={!fieldsUnlocked}
+            onPointerDown={unlockFields}
+            onFocus={unlockFields}
+            placeholder="Enter temporary password"
             required
-          >
-            <div className="relative">
-              <Input
-                id="staff-temp-passcode"
-                name="staff_new_passcode"
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={10}
-                autoComplete="new-password"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-form-type="other"
-                readOnly={!fieldsUnlocked}
-                onPointerDown={unlockFields}
-                onFocus={unlockFields}
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="Enter temporary password"
-                className="pr-9"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                tabIndex={-1}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-              >
-                {showPassword ? (
-                  <EyeOff className="size-3.5" />
-                ) : (
-                  <Eye className="size-3.5" />
-                )}
-              </Button>
-            </div>
-          </FormField>
+            disabled={saving}
+          />
 
-          <FormField label="Role" htmlFor="staff-role" required>
-            <Select
-              value={form.role}
-              onValueChange={(value) => {
-                if (value) setForm({ ...form, role: value as StaffRole });
-              }}
-              items={ROLE_OPTIONS}
-            >
-              <SelectTrigger id="staff-role" className="w-full">
-                <SelectValue placeholder="Select role" />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLE_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
+          <FormSelect
+            control={control}
+            name="role"
+            label="Role"
+            options={ROLE_OPTIONS}
+            placeholder="Select role"
+            required
+            disabled={saving}
+          />
         </form>
 
         <SheetFooter className="border-t border-border bg-surface-muted/50 px-4 py-3">
@@ -192,7 +173,7 @@ export function UserFormSheet({
             type="button"
             variant="outline"
             disabled={saving}
-            onClick={() => onOpenChange(false)}
+            onClick={() => changeOpen(false)}
           >
             Cancel
           </Button>

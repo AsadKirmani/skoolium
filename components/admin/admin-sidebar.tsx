@@ -27,8 +27,9 @@ import type { UserRole } from "@/lib/auth";
 import type { SchoolType } from "@/lib/theme-tokens";
 import type { EnabledModules } from "@/types/school";
 import {
-  isModuleAllowedForType,
+  isSchoolModuleActive,
   MODULE_LABELS,
+  SIDEBAR_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 import { hasPermission, type Permission } from "@/lib/permissions";
@@ -55,48 +56,6 @@ interface NavItem {
   requiredModule?: SchoolModuleKey;
 }
 
-interface SidebarLabels {
-  desk: string;
-  sections: string;
-  admissions: string;
-  website: string;
-  office: string;
-}
-
-const DEFAULT_SIDEBAR_LABELS: SidebarLabels = {
-  desk: "School Desk",
-  sections: "Campus & Admissions",
-  admissions: "Admissions Desk",
-  website: "School Website",
-  office: "School Office",
-};
-
-const SCHOOL_SIDEBAR_LABELS: Record<string, SidebarLabels> = {
-  k12: DEFAULT_SIDEBAR_LABELS,
-  school: DEFAULT_SIDEBAR_LABELS,
-  preschool: {
-    desk: "Centre Desk",
-    sections: "Campus & Admissions",
-    admissions: "Admissions Desk",
-    website: "Preschool Website",
-    office: "Centre Office",
-  },
-  coaching: {
-    desk: "Institute Desk",
-    sections: "Admissions & Website",
-    admissions: "Counselling Desk",
-    website: "Institute Website",
-    office: "Institute Office",
-  },
-  college: {
-    desk: "Campus Desk",
-    sections: "Admissions & Portal",
-    admissions: "Admissions Cell",
-    website: "College Portal",
-    office: "Administration",
-  },
-};
-
 const NAV_ITEMS: NavItem[] = [
   // --- School Desk ---
   {
@@ -107,7 +66,7 @@ const NAV_ITEMS: NavItem[] = [
     exact: true,
   },
 
-  // --- Admissions Desk (Zero Duplication) ---
+  // --- Admissions Desk ---
   {
     href: "/admin/admissions",
     label: "Admission Enquiries",
@@ -198,7 +157,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // --- School Office ---
   {
-    href: "/admin/users",
+    href: "/admin/staff",
     label: "Staff Access",
     icon: Users,
     group: "office",
@@ -244,26 +203,27 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   const pathname = usePathname();
   const isMultiDomainAdmin = role === "school_admin" || role === "super_admin";
-  const labels =
-    SCHOOL_SIDEBAR_LABELS[schoolType ?? ""] ?? DEFAULT_SIDEBAR_LABELS;
+  const resolvedSchoolType: SchoolType = schoolType ?? "k12";
+  const labels = SIDEBAR_LABELS[resolvedSchoolType];
 
-  const [openGroups, setOpenGroups] = useState<Record<DropdownGroup, boolean>>(
-    () => {
-      const active = getActiveDropdownGroup(pathname);
-      return {
+  const [{ previousPathname, openGroups }, setGroupState] = useState(() => {
+    const active = getActiveDropdownGroup(pathname);
+    return {
+      previousPathname: pathname,
+      openGroups: {
         admissions: active === "admissions" || pathname === "/admin",
         website: active === "website",
-      };
-    },
-  );
+      },
+    };
+  });
 
-  useEffect(() => {
+  if (previousPathname !== pathname) {
     const active = getActiveDropdownGroup(pathname);
-    if (!active) return;
-    setOpenGroups((prev) =>
-      prev[active] ? prev : { ...prev, [active]: true },
-    );
-  }, [pathname]);
+    setGroupState({
+      previousPathname: pathname,
+      openGroups: active ? { ...openGroups, [active]: true } : openGroups,
+    });
+  }
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -282,16 +242,15 @@ export default function AdminSidebar({
       return false;
     }
 
-    if (item.requiredModule) {
-      if (
-        schoolType &&
-        !isModuleAllowedForType(schoolType, item.requiredModule)
-      ) {
-        return false;
-      }
-      if (enabledModules && enabledModules[item.requiredModule] === false) {
-        return false;
-      }
+    if (
+      item.requiredModule &&
+      !isSchoolModuleActive(
+        resolvedSchoolType,
+        enabledModules,
+        item.requiredModule,
+      )
+    ) {
+      return false;
     }
 
     return true;
@@ -299,12 +258,11 @@ export default function AdminSidebar({
 
   function resolveLabel(item: NavItem) {
     if (
-      schoolType &&
-      (item.requiredModule === "programs" ||
-        item.requiredModule === "faculty" ||
-        item.requiredModule === "campusLife")
+      item.requiredModule === "programs" ||
+      item.requiredModule === "faculty" ||
+      item.requiredModule === "campusLife"
     ) {
-      return MODULE_LABELS[schoolType][item.requiredModule];
+      return MODULE_LABELS[resolvedSchoolType][item.requiredModule];
     }
     return item.label;
   }
@@ -347,7 +305,13 @@ export default function AdminSidebar({
           type="button"
           aria-expanded={isOpen}
           onClick={() =>
-            setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }))
+            setGroupState((prev) => ({
+              ...prev,
+              openGroups: {
+                ...prev.openGroups,
+                [group]: !prev.openGroups[group],
+              },
+            }))
           }
           className={cn(
             "flex w-full items-center justify-between gap-2 rounded-full px-3.5 py-2.5 text-xs font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",

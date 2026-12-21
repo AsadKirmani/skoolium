@@ -7,7 +7,6 @@ import {
   AdminPage,
   ConfirmDialog,
   EmptyState,
-  PageHeader,
 } from "@/components/admin/shared";
 import { FacultyFormSheet } from "./faculty-form-sheet";
 import { FacultyGrid } from "./faculty-grid";
@@ -16,12 +15,10 @@ import type { FacultyItem } from "./types";
 
 interface FacultyManagerProps {
   initialItems: FacultyItem[];
-  canManage: boolean;
 }
 
 export function FacultyManager({
   initialItems,
-  canManage,
 }: FacultyManagerProps) {
   const {
     items,
@@ -79,7 +76,6 @@ export function FacultyManager({
       ) : (
         <FacultyGrid
           items={items}
-          canManage={canManage}
           togglingId={togglingId}
           onEdit={openEdit}
           onTogglePublish={togglePublish}

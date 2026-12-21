@@ -20,6 +20,7 @@ import {
   OPTIONAL_MODULES_LIST,
 } from "./settings-helpers";
 import type { OptionalModuleKey, SchoolSettings } from "./types";
+import Image from "next/image";
 
 export type SettingsSection = "contact" | "timings";
 
@@ -93,10 +94,12 @@ export function SettingsOverview({
         <CardContent className="space-y-5 pt-5">
           <div className="flex items-center gap-3.5 rounded-lg border border-border bg-surface-muted/30 p-3">
             {data.logoUrl ? (
-              <img
+              <Image
                 src={data.logoUrl}
                 alt={data.name}
                 className="size-12 shrink-0 rounded-xl border border-border bg-background object-contain p-1"
+                width={48}
+                height={48}
               />
             ) : (
               <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-primary-from to-primary-to text-sm font-bold text-primary-foreground">

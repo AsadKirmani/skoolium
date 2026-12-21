@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -13,15 +15,76 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormMediaUpload,
+  FormTextarea,
+} from "@/components/admin/shared";
 
 export type PreschoolContent = NonNullable<InstitutionContent["preschool"]>;
 export type PreschoolSection =
-  | "curriculum"
-  | "safety"
-  | "ageCriteria"
-  | "testimonials";
+  "curriculum" | "safety" | "ageCriteria" | "testimonials";
+
+const ageRuleSchema = z
+  .object({
+    programName: z.string().trim().min(1, "Enter programme name").max(80),
+    minMonths: z
+      .string()
+      .trim()
+      .refine((v) => {
+        const n = Number(v);
+        return v !== "" && Number.isInteger(n) && n >= 6 && n <= 120;
+      }, "Enter months between 6 and 120"),
+    maxMonths: z
+      .string()
+      .trim()
+      .refine((v) => {
+        const n = Number(v);
+        return v !== "" && Number.isInteger(n) && n >= 6 && n <= 120;
+      }, "Enter months between 6 and 120"),
+  })
+  .refine((row) => Number(row.maxMonths) >= Number(row.minMonths), {
+    path: ["maxMonths"],
+    message: "Max months must be greater than or equal to min months",
+  });
+
+const looseAgeRuleSchema = z.object({
+  programName: z.string(),
+  minMonths: z.string(),
+  maxMonths: z.string(),
+});
+
+const testimonialSchema = z.object({
+  parentName: z.string().trim().min(2, "Enter parent name").max(80),
+  childProgram: z.string().trim().max(60),
+  quote: z.string().trim().min(5, "Enter parent feedback").max(500),
+});
+
+const looseTestimonialSchema = z.object({
+  parentName: z.string(),
+  childProgram: z.string(),
+  quote: z.string(),
+});
+
+function buildPreschoolSchema(section: PreschoolSection | null) {
+  return z.object({
+    teacherChildRatio: z.string().trim().max(40, "Ratio is too long"),
+    daycareTimings: z.string().trim().max(80, "Timings text is too long"),
+    curriculumApproach: z.string().trim().max(1500, "Text is too long"),
+    daycareDetails: z.string().trim().max(1500, "Text is too long"),
+    holidayCalendarUrl: z.string().trim(),
+    safetyAndCctvPolicy: z.string().trim().max(2000, "Text is too long"),
+    transportInfo: z.string().trim().max(1500, "Text is too long"),
+    ageCriteria: z.array(
+      section === "ageCriteria" ? ageRuleSchema : looseAgeRuleSchema,
+    ),
+    parentTestimonials: z.array(
+      section === "testimonials" ? testimonialSchema : looseTestimonialSchema,
+    ),
+  });
+}
+
+type PreschoolFormValues = z.infer<ReturnType<typeof buildPreschoolSchema>>;
 
 interface PreschoolSectionSheetProps {
   section: PreschoolSection | null;
@@ -52,9 +115,32 @@ const SECTION_META: Record<
   },
   testimonials: {
     title: "Edit Parent Testimonials",
-    description: "Add or update parent quotes showcased on your public website.",
+    description:
+      "Add or update parent quotes showcased on your public website.",
   },
 };
+
+function toFormValues(data: PreschoolContent): PreschoolFormValues {
+  return {
+    teacherChildRatio: data.teacherChildRatio ?? "",
+    daycareTimings: data.daycareTimings ?? "",
+    curriculumApproach: data.curriculumApproach ?? "",
+    daycareDetails: data.daycareDetails ?? "",
+    holidayCalendarUrl: data.holidayCalendarUrl ?? "",
+    safetyAndCctvPolicy: data.safetyAndCctvPolicy ?? "",
+    transportInfo: data.transportInfo ?? "",
+    ageCriteria: (data.ageCriteria ?? []).map((r) => ({
+      programName: r.programName ?? "",
+      minMonths: String(r.minMonths ?? 24),
+      maxMonths: String(r.maxMonths ?? 36),
+    })),
+    parentTestimonials: (data.parentTestimonials ?? []).map((t) => ({
+      parentName: t.parentName ?? "",
+      childProgram: t.childProgram ?? "",
+      quote: t.quote ?? "",
+    })),
+  };
+}
 
 export function PreschoolSectionSheet({
   section,
@@ -63,15 +149,47 @@ export function PreschoolSectionSheet({
   saving,
   onSave,
 }: PreschoolSectionSheetProps) {
-  const [draft, setDraft] = useState<PreschoolContent>(data);
+  const schema = useMemo(() => buildPreschoolSchema(section), [section]);
+
+  const { control, handleSubmit, reset } = useForm<PreschoolFormValues>({
+    resolver: zodResolver(schema),
+    mode: "onTouched",
+    defaultValues: toFormValues(data),
+  });
+
+  const ageArray = useFieldArray({ control, name: "ageCriteria" });
+  const testimonialArray = useFieldArray({
+    control,
+    name: "parentTestimonials",
+  });
 
   useEffect(() => {
-    if (section) setDraft(data);
-  }, [section, data]);
+    if (section) reset(toFormValues(data));
+  }, [section, data, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSave(draft);
+  async function onSubmit(values: PreschoolFormValues) {
+    const payload: PreschoolContent = {
+      ...data,
+      teacherChildRatio: values.teacherChildRatio,
+      daycareTimings: values.daycareTimings,
+      curriculumApproach: values.curriculumApproach,
+      daycareDetails: values.daycareDetails,
+      holidayCalendarUrl: values.holidayCalendarUrl,
+      safetyAndCctvPolicy: values.safetyAndCctvPolicy,
+      transportInfo: values.transportInfo,
+      ageCriteria: values.ageCriteria.map((r) => ({
+        programName: r.programName,
+        minMonths: Number(r.minMonths),
+        maxMonths: Number(r.maxMonths),
+      })),
+      parentTestimonials: values.parentTestimonials.map((t) => ({
+        parentName: t.parentName,
+        childProgram: t.childProgram,
+        quote: t.quote,
+      })),
+    };
+
+    const ok = await onSave(payload);
     if (ok) onOpenChange(false);
   }
 
@@ -92,100 +210,79 @@ export function PreschoolSectionSheet({
 
         <form
           id="preschool-section-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           {section === "curriculum" && (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Teacher-to-Child Ratio" htmlFor="pre-ratio">
-                  <Input
-                    id="pre-ratio"
-                    value={draft.teacherChildRatio ?? ""}
-                    onChange={(e) =>
-                      setDraft({ ...draft, teacherChildRatio: e.target.value })
-                    }
-                    placeholder="e.g. 1:8"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="teacherChildRatio"
+                  label="Teacher-to-Child Ratio"
+                  placeholder="e.g. 1:8"
+                  disabled={saving}
+                />
 
-                <FormField label="Daycare Timings" htmlFor="pre-daycare-time">
-                  <Input
-                    id="pre-daycare-time"
-                    value={draft.daycareTimings ?? ""}
-                    onChange={(e) =>
-                      setDraft({ ...draft, daycareTimings: e.target.value })
-                    }
-                    placeholder="e.g. 8:30 AM – 6:30 PM"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="daycareTimings"
+                  label="Daycare Timings"
+                  placeholder="e.g. 8:30 AM – 6:30 PM"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField label="Curriculum Approach" htmlFor="pre-curriculum">
-                <Textarea
-                  id="pre-curriculum"
-                  rows={3}
-                  value={draft.curriculumApproach ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, curriculumApproach: e.target.value })
-                  }
-                  placeholder="Play-based / Montessori / activity-based learning details..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="curriculumApproach"
+                label="Curriculum Approach"
+                rows={3}
+                placeholder="Play-based / Montessori / activity-based learning details..."
+                disabled={saving}
+              />
 
-              <FormField label="Daycare & After-School Care" htmlFor="pre-care">
-                <Textarea
-                  id="pre-care"
-                  rows={3}
-                  value={draft.daycareDetails ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, daycareDetails: e.target.value })
-                  }
-                  placeholder="Meals, nap room, and extended care details..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="daycareDetails"
+                label="Daycare & After-School Care"
+                rows={3}
+                placeholder="Meals, nap room, and extended care details..."
+                disabled={saving}
+              />
 
-              <FormField
+              <FormMediaUpload
+                control={control}
+                name="holidayCalendarUrl"
                 label="Holiday Calendar PDF"
                 hint="Optional downloadable annual holiday list"
-              >
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={draft.holidayCalendarUrl ?? ""}
-                  onChange={(holidayCalendarUrl) =>
-                    setDraft((prev) => ({ ...prev, holidayCalendarUrl }))
-                  }
-                />
-              </FormField>
+                purpose="campus"
+                kind="pdf"
+                disabled={saving}
+              />
             </>
           )}
 
           {section === "safety" && (
             <>
-              <FormField label="Safety & CCTV Policy" htmlFor="pre-safety">
-                <Textarea
-                  id="pre-safety"
-                  rows={4}
-                  value={draft.safetyAndCctvPolicy ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, safetyAndCctvPolicy: e.target.value })
-                  }
-                  placeholder="Safety, hygiene, CCTV monitoring & child protection policy..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="safetyAndCctvPolicy"
+                label="Safety & CCTV Policy"
+                rows={4}
+                placeholder="Safety, hygiene, CCTV monitoring & child protection policy..."
+                disabled={saving}
+              />
 
-              <FormField label="Transport & Pickup-Drop" htmlFor="pre-van">
-                <Textarea
-                  id="pre-van"
-                  rows={3}
-                  value={draft.transportInfo ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, transportInfo: e.target.value })
-                  }
-                  placeholder="GPS van tracking & verified pickup-drop policy..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="transportInfo"
+                label="Transport & Pickup-Drop"
+                rows={3}
+                placeholder="GPS van tracking & verified pickup-drop policy..."
+                disabled={saving}
+              />
             </>
           )}
 
@@ -199,13 +296,12 @@ export function PreschoolSectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={saving}
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      ageCriteria: [
-                        ...(draft.ageCriteria ?? []),
-                        { programName: "", minMonths: 24, maxMonths: 36 },
-                      ],
+                    ageArray.append({
+                      programName: "",
+                      minMonths: "24",
+                      maxMonths: "36",
                     })
                   }
                 >
@@ -213,75 +309,58 @@ export function PreschoolSectionSheet({
                 </Button>
               </div>
 
-              {(draft.ageCriteria ?? []).map((rule, idx) => (
+              {ageArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={rule.programName}
-                      onChange={(e) => {
-                        const next = [...(draft.ageCriteria ?? [])];
-                        next[idx] = {
-                          ...next[idx],
-                          programName: e.target.value,
-                        };
-                        setDraft({ ...draft, ageCriteria: next });
-                      }}
-                      placeholder="Programme (e.g. Nursery)"
-                    />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Rule #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove rule"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          ageCriteria: (draft.ageCriteria ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
+                      onClick={() => ageArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <FormField label="Min Months">
-                      <Input
-                        type="number"
-                        min={6}
-                        max={120}
-                        value={rule.minMonths}
-                        onChange={(e) => {
-                          const next = [...(draft.ageCriteria ?? [])];
-                          next[idx] = {
-                            ...next[idx],
-                            minMonths: Number(e.target.value),
-                          };
-                          setDraft({ ...draft, ageCriteria: next });
-                        }}
-                      />
-                    </FormField>
-                    <FormField label="Max Months">
-                      <Input
-                        type="number"
-                        min={6}
-                        max={120}
-                        value={rule.maxMonths}
-                        onChange={(e) => {
-                          const next = [...(draft.ageCriteria ?? [])];
-                          next[idx] = {
-                            ...next[idx],
-                            maxMonths: Number(e.target.value),
-                          };
-                          setDraft({ ...draft, ageCriteria: next });
-                        }}
-                      />
-                    </FormField>
+
+                  <FormInput
+                    control={control}
+                    name={`ageCriteria.${idx}.programName`}
+                    label="Programme"
+                    placeholder="e.g. Nursery"
+                    required
+                    disabled={saving}
+                  />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormInput
+                      control={control}
+                      name={`ageCriteria.${idx}.minMonths`}
+                      label="Min Months"
+                      type="number"
+                      min={6}
+                      max={120}
+                      required
+                      disabled={saving}
+                    />
+                    <FormInput
+                      control={control}
+                      name={`ageCriteria.${idx}.maxMonths`}
+                      label="Max Months"
+                      type="number"
+                      min={6}
+                      max={120}
+                      required
+                      disabled={saving}
+                    />
                   </div>
                 </div>
               ))}
@@ -298,13 +377,12 @@ export function PreschoolSectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={saving}
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      parentTestimonials: [
-                        ...(draft.parentTestimonials ?? []),
-                        { parentName: "", childProgram: "", quote: "" },
-                      ],
+                    testimonialArray.append({
+                      parentName: "",
+                      childProgram: "",
+                      quote: "",
                     })
                   }
                 >
@@ -312,63 +390,54 @@ export function PreschoolSectionSheet({
                 </Button>
               </div>
 
-              {(draft.parentTestimonials ?? []).map((item, idx) => (
+              {testimonialArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={item.parentName}
-                      onChange={(e) => {
-                        const next = [...(draft.parentTestimonials ?? [])];
-                        next[idx] = {
-                          ...next[idx],
-                          parentName: e.target.value,
-                        };
-                        setDraft({ ...draft, parentTestimonials: next });
-                      }}
-                      placeholder="Parent Name"
-                    />
-                    <Input
-                      value={item.childProgram ?? ""}
-                      onChange={(e) => {
-                        const next = [...(draft.parentTestimonials ?? [])];
-                        next[idx] = {
-                          ...next[idx],
-                          childProgram: e.target.value,
-                        };
-                        setDraft({ ...draft, parentTestimonials: next });
-                      }}
-                      placeholder="Programme (e.g. Nursery)"
-                    />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Testimonial #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove testimonial"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          parentTestimonials: (
-                            draft.parentTestimonials ?? []
-                          ).filter((_, i) => i !== idx),
-                        })
-                      }
+                      onClick={() => testimonialArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <Textarea
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormInput
+                      control={control}
+                      name={`parentTestimonials.${idx}.parentName`}
+                      label="Parent Name"
+                      placeholder="e.g. Neha Verma"
+                      required
+                      disabled={saving}
+                    />
+                    <FormInput
+                      control={control}
+                      name={`parentTestimonials.${idx}.childProgram`}
+                      label="Programme"
+                      placeholder="e.g. Nursery"
+                      disabled={saving}
+                    />
+                  </div>
+
+                  <FormTextarea
+                    control={control}
+                    name={`parentTestimonials.${idx}.quote`}
+                    label="Feedback"
                     rows={2}
-                    value={item.quote}
-                    onChange={(e) => {
-                      const next = [...(draft.parentTestimonials ?? [])];
-                      next[idx] = { ...next[idx], quote: e.target.value };
-                      setDraft({ ...draft, parentTestimonials: next });
-                    }}
                     placeholder="Parent feedback..."
+                    required
+                    disabled={saving}
                   />
                 </div>
               ))}
@@ -385,11 +454,7 @@ export function PreschoolSectionSheet({
           >
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form="preschool-section-form"
-            disabled={saving}
-          >
+          <Button type="submit" form="preschool-section-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             Save Changes
           </Button>

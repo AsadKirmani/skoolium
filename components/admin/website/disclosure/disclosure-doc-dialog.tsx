@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,9 +14,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import { FormInput, FormMediaUpload } from "@/components/admin/shared";
 import { EMPTY_DOC_FORM, type DisclosureDocFormValues } from "./types";
+
+const disclosureDocSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(1, "Enter document code (e.g. B.1)")
+    .max(20, "Code is too long"),
+  title: z
+    .string()
+    .trim()
+    .min(2, "Enter document title")
+    .max(120, "Document title is too long"),
+  fileUrl: z.string().trim().min(1, "Upload a PDF document"),
+  fileSizeLabel: z.string().trim().max(30, "Label is too long"),
+  displayOrder: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^\d+$/.test(val),
+      "Enter a valid non-negative number",
+    ),
+});
+
+type DisclosureDocSchemaValues = z.infer<typeof disclosureDocSchema>;
 
 interface DisclosureDocDialogProps {
   open: boolean;
@@ -28,15 +54,22 @@ export function DisclosureDocDialog({
   saving,
   onSubmit,
 }: DisclosureDocDialogProps) {
-  const [form, setForm] = useState<DisclosureDocFormValues>(EMPTY_DOC_FORM);
+  const { control, handleSubmit, reset } = useForm<DisclosureDocSchemaValues>({
+    resolver: zodResolver(disclosureDocSchema),
+    mode: "onTouched",
+    defaultValues: EMPTY_DOC_FORM,
+  });
 
   useEffect(() => {
-    if (open) setForm(EMPTY_DOC_FORM);
-  }, [open]);
+    if (open) reset(EMPTY_DOC_FORM);
+  }, [open, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form);
+  async function handleFormSubmit(values: DisclosureDocSchemaValues) {
+    const ok = await onSubmit({
+      ...EMPTY_DOC_FORM,
+      ...values,
+      displayOrder: values.displayOrder || "0",
+    });
     if (ok) onOpenChange(false);
   }
 
@@ -58,76 +91,60 @@ export function DisclosureDocDialog({
 
         <form
           id="disclosure-doc-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="space-y-4 py-1"
         >
           <div className="grid gap-4 sm:grid-cols-3">
-            <FormField label="Code" htmlFor="doc-code" required>
-              <Input
-                id="doc-code"
-                required
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-                placeholder="e.g. B.1"
-              />
-            </FormField>
-
-            <FormField
-              label="Document Title"
-              htmlFor="doc-title"
+            <FormInput
+              control={control}
+              name="code"
+              label="Code"
+              placeholder="e.g. B.1"
               required
-              className="sm:col-span-2"
-            >
-              <Input
-                id="doc-title"
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Fire Safety NOC"
-              />
-            </FormField>
+              disabled={saving}
+            />
+
+            <FormInput
+              control={control}
+              name="title"
+              label="Document Title"
+              placeholder="e.g. Fire Safety NOC"
+              required
+              disabled={saving}
+              fieldClassName="sm:col-span-2"
+            />
           </div>
 
-          <FormField label="PDF Document" required>
-            <MediaUpload
-              purpose="disclosure"
-              kind="pdf"
-              value={form.fileUrl}
-              onChange={(fileUrl) => setForm((prev) => ({ ...prev, fileUrl }))}
-            />
-          </FormField>
+          <FormMediaUpload
+            control={control}
+            name="fileUrl"
+            label="PDF Document"
+            purpose="disclosure"
+            kind="pdf"
+            required
+            disabled={saving}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
+            <FormInput
+              control={control}
+              name="fileSizeLabel"
               label="File Size Label"
-              htmlFor="doc-size"
               hint="Optional label shown next to download link"
-            >
-              <Input
-                id="doc-size"
-                value={form.fileSizeLabel}
-                onChange={(e) =>
-                  setForm({ ...form, fileSizeLabel: e.target.value })
-                }
-                placeholder="e.g. 1.2 MB"
-              />
-            </FormField>
+              placeholder="e.g. 1.2 MB"
+              disabled={saving}
+            />
 
-            <FormField
+            <FormInput
+              control={control}
+              name="displayOrder"
               label="Display Order"
-              htmlFor="doc-order"
               hint="Lower numbers appear first"
-            >
-              <Input
-                id="doc-order"
-                type="number"
-                min={0}
-                value={form.displayOrder}
-                onChange={(e) =>
-                  setForm({ ...form, displayOrder: e.target.value })
-                }
-              />
-            </FormField>
+              type="number"
+              min={0}
+              disabled={saving}
+            />
           </div>
         </form>
 
@@ -140,11 +157,7 @@ export function DisclosureDocDialog({
           >
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form="disclosure-doc-form"
-            disabled={saving || !form.fileUrl}
-          >
+          <Button type="submit" form="disclosure-doc-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             Add Document
           </Button>

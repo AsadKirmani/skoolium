@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -13,8 +15,68 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { FormField } from "@/components/admin/shared";
+import { FormInput } from "@/components/admin/shared";
 import type { DisclosureInfoState, DisclosureSection } from "./types";
+
+const optionalNonNegInt = z
+  .string()
+  .trim()
+  .refine((val) => val === "" || /^\d+$/.test(val), "Enter a valid number");
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || /^https?:\/\/.+/i.test(val),
+    "Enter a valid URL starting with https://",
+  );
+
+function buildDisclosureSchema(section: DisclosureSection | null) {
+  return z.object({
+    general: z.object({
+      affiliationNo: z
+        .string()
+        .trim()
+        .max(40, "Affiliation number is too long"),
+      schoolCode: z.string().trim().max(40, "School code is too long"),
+      principalName: z.string().trim().max(100, "Principal name is too long"),
+      principalQualification: z
+        .string()
+        .trim()
+        .max(120, "Qualification is too long"),
+    }),
+    staff: z.object({
+      totalTeachers:
+        section === "staff" ? optionalNonNegInt : z.string().trim(),
+      pgt: section === "staff" ? optionalNonNegInt : z.string().trim(),
+      tgt: section === "staff" ? optionalNonNegInt : z.string().trim(),
+      prt: section === "staff" ? optionalNonNegInt : z.string().trim(),
+      teacherSectionRatio: z.string().trim().max(40, "Ratio text is too long"),
+      specialEducator: z.string().trim().max(120, "Text is too long"),
+      counsellor: z.string().trim().max(120, "Text is too long"),
+    }),
+    infrastructure: z.object({
+      campusAreaSqMtr: z
+        .string()
+        .trim()
+        .max(80, "Campus area text is too long"),
+      classroomsCount: z
+        .string()
+        .trim()
+        .max(120, "Classrooms text is too long"),
+      labsCount: z.string().trim().max(160, "Labs text is too long"),
+      girlsToilets:
+        section === "infrastructure" ? optionalNonNegInt : z.string().trim(),
+      boysToilets:
+        section === "infrastructure" ? optionalNonNegInt : z.string().trim(),
+      inspectionVideoUrl:
+        section === "infrastructure" ? optionalUrl : z.string().trim(),
+      internetFacility: z.boolean(),
+    }),
+  });
+}
+
+type DisclosureFormValues = z.infer<ReturnType<typeof buildDisclosureSchema>>;
 
 interface DisclosureInfoSheetProps {
   section: DisclosureSection | null;
@@ -30,7 +92,8 @@ const SECTION_META: Record<
 > = {
   general: {
     title: "Edit General Information",
-    description: "Update affiliation number, school code, and Principal details.",
+    description:
+      "Update affiliation number, school code, and Principal details.",
   },
   staff: {
     title: "Edit Teaching Staff",
@@ -42,10 +105,43 @@ const SECTION_META: Record<
   },
 };
 
+function toNumString(val?: number): string {
+  return typeof val === "number" && !Number.isNaN(val) ? String(val) : "";
+}
+
 function parseOptionalNumber(raw: string): number | undefined {
   if (raw.trim() === "") return undefined;
   const num = Number(raw);
   return Number.isNaN(num) ? undefined : Math.max(0, num);
+}
+
+function toFormValues(info: DisclosureInfoState): DisclosureFormValues {
+  return {
+    general: {
+      affiliationNo: info.general?.affiliationNo ?? "",
+      schoolCode: info.general?.schoolCode ?? "",
+      principalName: info.general?.principalName ?? "",
+      principalQualification: info.general?.principalQualification ?? "",
+    },
+    staff: {
+      totalTeachers: toNumString(info.staff?.totalTeachers),
+      pgt: toNumString(info.staff?.pgt),
+      tgt: toNumString(info.staff?.tgt),
+      prt: toNumString(info.staff?.prt),
+      teacherSectionRatio: info.staff?.teacherSectionRatio ?? "",
+      specialEducator: info.staff?.specialEducator ?? "",
+      counsellor: info.staff?.counsellor ?? "",
+    },
+    infrastructure: {
+      campusAreaSqMtr: info.infrastructure?.campusAreaSqMtr ?? "",
+      classroomsCount: info.infrastructure?.classroomsCount ?? "",
+      labsCount: info.infrastructure?.labsCount ?? "",
+      girlsToilets: toNumString(info.infrastructure?.girlsToilets),
+      boysToilets: toNumString(info.infrastructure?.boysToilets),
+      inspectionVideoUrl: info.infrastructure?.inspectionVideoUrl ?? "",
+      internetFacility: Boolean(info.infrastructure?.internetFacility),
+    },
+  };
 }
 
 export function DisclosureInfoSheet({
@@ -55,17 +151,50 @@ export function DisclosureInfoSheet({
   saving,
   onSave,
 }: DisclosureInfoSheetProps) {
-  const [draft, setDraft] = useState<DisclosureInfoState>(info);
+  const schema = useMemo(() => buildDisclosureSchema(section), [section]);
+
+  const { control, handleSubmit, reset } = useForm<DisclosureFormValues>({
+    resolver: zodResolver(schema),
+    mode: "onTouched",
+    defaultValues: toFormValues(info),
+  });
 
   useEffect(() => {
     if (section) {
-      setDraft(info);
+      reset(toFormValues(info));
     }
-  }, [section, info]);
+  }, [section, info, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSave(draft);
+  async function onSubmit(values: DisclosureFormValues) {
+    const nextInfo: DisclosureInfoState = {
+      ...info,
+      general: {
+        ...info.general,
+        ...values.general,
+      },
+      staff: {
+        ...info.staff,
+        totalTeachers: parseOptionalNumber(values.staff.totalTeachers),
+        pgt: parseOptionalNumber(values.staff.pgt),
+        tgt: parseOptionalNumber(values.staff.tgt),
+        prt: parseOptionalNumber(values.staff.prt),
+        teacherSectionRatio: values.staff.teacherSectionRatio,
+        specialEducator: values.staff.specialEducator,
+        counsellor: values.staff.counsellor,
+      },
+      infrastructure: {
+        ...info.infrastructure,
+        campusAreaSqMtr: values.infrastructure.campusAreaSqMtr,
+        classroomsCount: values.infrastructure.classroomsCount,
+        labsCount: values.infrastructure.labsCount,
+        girlsToilets: parseOptionalNumber(values.infrastructure.girlsToilets),
+        boysToilets: parseOptionalNumber(values.infrastructure.boysToilets),
+        inspectionVideoUrl: values.infrastructure.inspectionVideoUrl,
+        internetFacility: values.infrastructure.internetFacility,
+      },
+    };
+
+    const ok = await onSave(nextInfo);
     if (ok) onOpenChange(false);
   }
 
@@ -86,361 +215,193 @@ export function DisclosureInfoSheet({
 
         <form
           id="disclosure-section-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           {section === "general" && (
             <>
-              <FormField label="Affiliation No." htmlFor="disc-aff">
-                <Input
-                  id="disc-aff"
-                  value={draft.general?.affiliationNo ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      general: {
-                        ...draft.general,
-                        affiliationNo: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. 2130456"
-                />
-              </FormField>
+              <FormInput
+                control={control}
+                name="general.affiliationNo"
+                label="Affiliation No."
+                placeholder="e.g. 2130456"
+                disabled={saving}
+              />
 
-              <FormField label="School Code" htmlFor="disc-code">
-                <Input
-                  id="disc-code"
-                  value={draft.general?.schoolCode ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      general: {
-                        ...draft.general,
-                        schoolCode: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. 60123"
-                />
-              </FormField>
+              <FormInput
+                control={control}
+                name="general.schoolCode"
+                label="School Code"
+                placeholder="e.g. 60123"
+                disabled={saving}
+              />
 
-              <FormField label="Principal Name" htmlFor="disc-principal">
-                <Input
-                  id="disc-principal"
-                  value={draft.general?.principalName ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      general: {
-                        ...draft.general,
-                        principalName: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="Full name"
-                />
-              </FormField>
+              <FormInput
+                control={control}
+                name="general.principalName"
+                label="Principal Name"
+                placeholder="Full name"
+                disabled={saving}
+              />
 
-              <FormField label="Principal Qualification" htmlFor="disc-qual">
-                <Input
-                  id="disc-qual"
-                  value={draft.general?.principalQualification ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      general: {
-                        ...draft.general,
-                        principalQualification: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. M.Sc., B.Ed."
-                />
-              </FormField>
+              <FormInput
+                control={control}
+                name="general.principalQualification"
+                label="Principal Qualification"
+                placeholder="e.g. M.Sc., B.Ed."
+                disabled={saving}
+              />
             </>
           )}
 
           {section === "staff" && (
             <>
               <div className="grid grid-cols-2 gap-4">
-                <FormField label="Total Teachers" htmlFor="disc-total">
-                  <Input
-                    id="disc-total"
-                    type="number"
-                    min={0}
-                    value={draft.staff?.totalTeachers ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        staff: {
-                          ...draft.staff,
-                          totalTeachers: parseOptionalNumber(e.target.value),
-                        },
-                      })
-                    }
-                    placeholder="0"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="staff.totalTeachers"
+                  label="Total Teachers"
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  disabled={saving}
+                />
 
-                <FormField label="PGT Count" htmlFor="disc-pgt">
-                  <Input
-                    id="disc-pgt"
-                    type="number"
-                    min={0}
-                    value={draft.staff?.pgt ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        staff: {
-                          ...draft.staff,
-                          pgt: parseOptionalNumber(e.target.value),
-                        },
-                      })
-                    }
-                    placeholder="0"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="staff.pgt"
+                  label="PGT Count"
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  disabled={saving}
+                />
 
-                <FormField label="TGT Count" htmlFor="disc-tgt">
-                  <Input
-                    id="disc-tgt"
-                    type="number"
-                    min={0}
-                    value={draft.staff?.tgt ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        staff: {
-                          ...draft.staff,
-                          tgt: parseOptionalNumber(e.target.value),
-                        },
-                      })
-                    }
-                    placeholder="0"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="staff.tgt"
+                  label="TGT Count"
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  disabled={saving}
+                />
 
-                <FormField label="PRT Count" htmlFor="disc-prt">
-                  <Input
-                    id="disc-prt"
-                    type="number"
-                    min={0}
-                    value={draft.staff?.prt ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        staff: {
-                          ...draft.staff,
-                          prt: parseOptionalNumber(e.target.value),
-                        },
-                      })
-                    }
-                    placeholder="0"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="staff.prt"
+                  label="PRT Count"
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField label="Teacher-Section Ratio" htmlFor="disc-ratio">
-                <Input
-                  id="disc-ratio"
-                  value={draft.staff?.teacherSectionRatio ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      staff: {
-                        ...draft.staff,
-                        teacherSectionRatio: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. 1:1.5"
-                />
-              </FormField>
+              <FormInput
+                control={control}
+                name="staff.teacherSectionRatio"
+                label="Teacher-Section Ratio"
+                placeholder="e.g. 1:1.5"
+                disabled={saving}
+              />
 
-              <FormField label="Special Educator" htmlFor="disc-special">
-                <Input
-                  id="disc-special"
-                  value={draft.staff?.specialEducator ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      staff: {
-                        ...draft.staff,
-                        specialEducator: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="Name or availability status"
-                />
-              </FormField>
+              <FormInput
+                control={control}
+                name="staff.specialEducator"
+                label="Special Educator"
+                placeholder="Name or availability status"
+                disabled={saving}
+              />
 
-              <FormField
+              <FormInput
+                control={control}
+                name="staff.counsellor"
                 label="Counsellor & Wellness Teacher"
-                htmlFor="disc-counsellor"
-              >
-                <Input
-                  id="disc-counsellor"
-                  value={draft.staff?.counsellor ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      staff: {
-                        ...draft.staff,
-                        counsellor: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="Name or availability status"
-                />
-              </FormField>
+                placeholder="Name or availability status"
+                disabled={saving}
+              />
             </>
           )}
 
           {section === "infrastructure" && (
             <>
-              <FormField
+              <FormInput
+                control={control}
+                name="infrastructure.campusAreaSqMtr"
                 label="Total Campus Area (sq mtr)"
-                htmlFor="disc-area"
-              >
-                <Input
-                  id="disc-area"
-                  value={draft.infrastructure?.campusAreaSqMtr ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      infrastructure: {
-                        ...draft.infrastructure,
-                        campusAreaSqMtr: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. 8500"
-                />
-              </FormField>
+                placeholder="e.g. 8500"
+                disabled={saving}
+              />
 
-              <FormField
+              <FormInput
+                control={control}
+                name="infrastructure.classroomsCount"
                 label="Classrooms (No. & Size)"
-                htmlFor="disc-classrooms"
-              >
-                <Input
-                  id="disc-classrooms"
-                  value={draft.infrastructure?.classroomsCount ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      infrastructure: {
-                        ...draft.infrastructure,
-                        classroomsCount: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. 32 rooms (500 sq ft each)"
-                />
-              </FormField>
+                placeholder="e.g. 32 rooms (500 sq ft each)"
+                disabled={saving}
+              />
 
-              <FormField
+              <FormInput
+                control={control}
+                name="infrastructure.labsCount"
                 label="Labs (incl. Computer Lab)"
-                htmlFor="disc-labs"
-              >
-                <Input
-                  id="disc-labs"
-                  value={draft.infrastructure?.labsCount ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      infrastructure: {
-                        ...draft.infrastructure,
-                        labsCount: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="e.g. 5 labs (Physics, Chem, Bio, Math, CS)"
-                />
-              </FormField>
+                placeholder="e.g. 5 labs (Physics, Chem, Bio, Math, CS)"
+                disabled={saving}
+              />
 
               <div className="grid grid-cols-2 gap-4">
-                <FormField label="Girls Toilets" htmlFor="disc-girls">
-                  <Input
-                    id="disc-girls"
-                    type="number"
-                    min={0}
-                    value={draft.infrastructure?.girlsToilets ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        infrastructure: {
-                          ...draft.infrastructure,
-                          girlsToilets: parseOptionalNumber(e.target.value),
-                        },
-                      })
-                    }
-                    placeholder="0"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="infrastructure.girlsToilets"
+                  label="Girls Toilets"
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  disabled={saving}
+                />
 
-                <FormField label="Boys Toilets" htmlFor="disc-boys">
-                  <Input
-                    id="disc-boys"
-                    type="number"
-                    min={0}
-                    value={draft.infrastructure?.boysToilets ?? ""}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        infrastructure: {
-                          ...draft.infrastructure,
-                          boysToilets: parseOptionalNumber(e.target.value),
-                        },
-                      })
-                    }
-                    placeholder="0"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="infrastructure.boysToilets"
+                  label="Boys Toilets"
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField
+              <FormInput
+                control={control}
+                name="infrastructure.inspectionVideoUrl"
                 label="YouTube Inspection Video URL"
-                htmlFor="disc-video"
-              >
-                <Input
-                  id="disc-video"
-                  value={draft.infrastructure?.inspectionVideoUrl ?? ""}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      infrastructure: {
-                        ...draft.infrastructure,
-                        inspectionVideoUrl: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="https://youtube.com/watch?v=..."
-                />
-              </FormField>
+                placeholder="https://youtube.com/watch?v=..."
+                disabled={saving}
+              />
 
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-foreground">
-                    Internet Facility Available
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Broadband / Wi-Fi active on campus
-                  </p>
-                </div>
-                <Switch
-                  checked={Boolean(draft.infrastructure?.internetFacility)}
-                  onCheckedChange={(checked) =>
-                    setDraft({
-                      ...draft,
-                      infrastructure: {
-                        ...draft.infrastructure,
-                        internetFacility: checked,
-                      },
-                    })
-                  }
-                />
-              </div>
+              <Controller
+                control={control}
+                name="infrastructure.internetFacility"
+                render={({ field }) => (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-medium text-foreground">
+                        Internet Facility Available
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Broadband / Wi-Fi active on campus
+                      </p>
+                    </div>
+                    <Switch
+                      checked={field.value}
+                      disabled={saving}
+                      onCheckedChange={field.onChange}
+                    />
+                  </div>
+                )}
+              />
             </>
           )}
         </form>

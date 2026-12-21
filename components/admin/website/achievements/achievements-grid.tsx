@@ -1,10 +1,11 @@
 "use client";
 
-import { Award, } from "lucide-react";
+import { Award } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import type { AchievementItem } from "./types";
+import Image from "next/image";
 
 interface AchievementsGridProps {
   items: AchievementItem[];
@@ -26,11 +27,13 @@ export function AchievementsGrid({
         >
           <div>
             {item.imageUrl ? (
-              <div className="aspect-[16/10] w-full overflow-hidden border-b border-border bg-surface-muted">
-                <img
+              <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border bg-surface-muted">
+                <Image
                   src={item.imageUrl}
                   alt={item.studentName}
-                  className="size-full object-cover object-top"
+                  fill
+                  sizes="(max-width: 640px) 50vw, 25vw"
+                  className="object-cover object-top"
                 />
               </div>
             ) : (

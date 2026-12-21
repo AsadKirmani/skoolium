@@ -7,6 +7,7 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/admin/shared";
 import type { GalleryItem } from "./types";
+import Image from "next/image";
 
 interface GalleryGridProps {
   items: GalleryItem[];
@@ -36,10 +37,12 @@ export function GalleryGrid({
               onClick={() => onPreview(item)}
               className="group relative block aspect-[4/3] w-full overflow-hidden bg-surface-muted cursor-pointer"
             >
-              <img
+              <Image
                 src={item.imageUrl}
                 alt={item.title}
-                className="size-full object-cover transition duration-300 group-hover:scale-105"
+                fill
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                className="object-cover transition duration-300 group-hover:scale-105"
               />
               <span className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-md bg-surface/90 text-foreground opacity-0 shadow-xs backdrop-blur-xs transition group-hover:opacity-100">
                 <Eye className="size-3.5" />
@@ -77,9 +80,7 @@ export function GalleryGrid({
                 onCheckedChange={(checked) => onTogglePublish(item, checked)}
                 aria-label={`Toggle publish for ${item.title}`}
               />
-              <StatusBadge
-                variant={item.isPublished ? "published" : "draft"}
-              />
+              <StatusBadge variant={item.isPublished ? "published" : "draft"} />
             </div>
 
             <Button

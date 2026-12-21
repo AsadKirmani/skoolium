@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -12,9 +14,32 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormMediaUpload,
+  FormTextarea,
+} from "@/components/admin/shared";
 import type { AboutFormState, AboutSection } from "./types";
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid image URL",
+  );
+
+const aboutFormSchema = z.object({
+  history: z.string().trim().max(3000, "History text is too long"),
+  vision: z.string().trim().max(1000, "Vision statement is too long"),
+  mission: z.string().trim().max(1000, "Mission statement is too long"),
+  principalName: z.string().trim().max(100, "Name is too long"),
+  principalTitle: z.string().trim().max(80, "Title is too long"),
+  principalPhotoUrl: optionalUrl,
+  principalMessage: z.string().trim().max(3000, "Message is too long"),
+});
+
+type AboutSchemaValues = z.infer<typeof aboutFormSchema>;
 
 interface AboutSectionSheetProps {
   section: AboutSection | null;
@@ -39,6 +64,18 @@ const SECTION_META: Record<
   },
 };
 
+function toFormValues(about: AboutFormState): AboutSchemaValues {
+  return {
+    history: about.history ?? "",
+    vision: about.vision ?? "",
+    mission: about.mission ?? "",
+    principalName: about.principalName ?? "",
+    principalTitle: about.principalTitle ?? "",
+    principalPhotoUrl: about.principalPhotoUrl ?? "",
+    principalMessage: about.principalMessage ?? "",
+  };
+}
+
 export function AboutSectionSheet({
   section,
   onOpenChange,
@@ -46,15 +83,23 @@ export function AboutSectionSheet({
   saving,
   onSave,
 }: AboutSectionSheetProps) {
-  const [draft, setDraft] = useState<AboutFormState>(about);
+  const { control, handleSubmit, reset } = useForm<AboutSchemaValues>({
+    resolver: zodResolver(aboutFormSchema),
+    mode: "onTouched",
+    defaultValues: toFormValues(about),
+  });
 
   useEffect(() => {
-    if (section) setDraft(about);
-  }, [section, about]);
+    if (section) {
+      reset(toFormValues(about));
+    }
+  }, [section, about, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSave(draft);
+  async function onSubmit(values: AboutSchemaValues) {
+    const ok = await onSave({
+      ...about,
+      ...values,
+    });
     if (ok) onOpenChange(false);
   }
 
@@ -75,112 +120,79 @@ export function AboutSectionSheet({
 
         <form
           id="about-section-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           {section === "overview" && (
             <>
-              <FormField label="About / History" htmlFor="about-history">
-                <Textarea
-                  id="about-history"
-                  rows={5}
-                  value={draft.history}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, history: e.target.value }))
-                  }
-                  placeholder="Write about the institution's founding year, heritage, and core values..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="history"
+                label="About / History"
+                rows={5}
+                placeholder="Write about the institution's founding year, heritage, and core values..."
+                disabled={saving}
+              />
 
-              <FormField label="Our Vision" htmlFor="about-vision">
-                <Textarea
-                  id="about-vision"
-                  rows={3}
-                  value={draft.vision}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, vision: e.target.value }))
-                  }
-                  placeholder="Institution vision statement..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="vision"
+                label="Our Vision"
+                rows={3}
+                placeholder="Institution vision statement..."
+                disabled={saving}
+              />
 
-              <FormField label="Our Mission" htmlFor="about-mission">
-                <Textarea
-                  id="about-mission"
-                  rows={3}
-                  value={draft.mission}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, mission: e.target.value }))
-                  }
-                  placeholder="Institution mission statement..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="mission"
+                label="Our Mission"
+                rows={3}
+                placeholder="Institution mission statement..."
+                disabled={saving}
+              />
             </>
           )}
 
           {section === "principal" && (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Name" htmlFor="principal-name">
-                  <Input
-                    id="principal-name"
-                    value={draft.principalName}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        principalName: e.target.value,
-                      }))
-                    }
-                    placeholder="e.g. Dr. Rajesh Sharma"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="principalName"
+                  label="Name"
+                  placeholder="e.g. Dr. Rajesh Sharma"
+                  disabled={saving}
+                />
 
-                <FormField
+                <FormInput
+                  control={control}
+                  name="principalTitle"
                   label="Title / Designation"
-                  htmlFor="principal-title"
-                >
-                  <Input
-                    id="principal-title"
-                    value={draft.principalTitle}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        principalTitle: e.target.value,
-                      }))
-                    }
-                    placeholder="Principal / Director"
-                  />
-                </FormField>
+                  placeholder="Principal / Director"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField
+              <FormMediaUpload
+                control={control}
+                name="principalPhotoUrl"
                 label="Portrait Photo"
                 hint="Optional leadership portrait displayed alongside the message"
-              >
-                <MediaUpload
-                  purpose="about"
-                  kind="image"
-                  value={draft.principalPhotoUrl}
-                  onChange={(principalPhotoUrl) =>
-                    setDraft((prev) => ({ ...prev, principalPhotoUrl }))
-                  }
-                />
-              </FormField>
+                purpose="about"
+                kind="image"
+                disabled={saving}
+              />
 
-              <FormField label="Message" htmlFor="principal-message">
-                <Textarea
-                  id="principal-message"
-                  rows={6}
-                  value={draft.principalMessage}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      principalMessage: e.target.value,
-                    }))
-                  }
-                  placeholder="Write the Principal or Director's message to parents and students..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="principalMessage"
+                label="Message"
+                rows={6}
+                placeholder="Write the Principal or Director's message to parents and students..."
+                disabled={saving}
+              />
             </>
           )}
         </form>

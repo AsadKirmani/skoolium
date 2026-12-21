@@ -149,3 +149,46 @@ export const MODULE_LABELS: Record<
     campusLife: "Placements & NAAC",
   },
 };
+
+export interface SidebarLabels {
+  desk: string;
+  sections: string;
+  admissions: string;
+  website: string;
+  office: string;
+}
+
+export const SIDEBAR_LABELS: Record<SchoolType, SidebarLabels> = {
+  preschool: {
+    desk: "Centre Desk",
+    sections: "Campus & Admissions",
+    admissions: "Admissions Desk",
+    website: "Preschool Website",
+    office: "Centre Office",
+  },
+  k12: {
+    desk: "School Desk",
+    sections: "Campus & Admissions",
+    admissions: "Admissions Desk",
+    website: "School Website",
+    office: "School Office",
+  },
+  college: {
+    desk: "Campus Desk",
+    sections: "Admissions & Portal",
+    admissions: "Admissions Cell",
+    website: "College Portal",
+    office: "Administration",
+  },
+};
+
+export function isSchoolModuleActive(
+  schoolType: SchoolType,
+  enabledModules: Partial<EnabledModules> | null | undefined,
+  mod: SchoolModuleKey,
+): boolean {
+  if (!isModuleAllowedForType(schoolType, mod)) return false;
+  const fallback =
+    INSTITUTION_CAPABILITIES[schoolType].defaultEnabledModules[mod];
+  return Boolean(enabledModules?.[mod] ?? fallback);
+}

@@ -2,10 +2,11 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { requireTenantPage } from "@/lib/tenant";
 import {
-  isModuleAllowedForType,
+  isSchoolModuleActive,
   MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
+import Image from "next/image";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -24,8 +25,8 @@ export default async function SchoolHomePage({ params }: PageProps) {
 
   const { enabledModules, schoolType, institutionContent } = school;
 
-  const canShow = (mod: SchoolModuleKey) =>
-    isModuleAllowedForType(schoolType, mod) && enabledModules[mod];
+  const isActive = (mod: SchoolModuleKey) =>
+    isSchoolModuleActive(schoolType, enabledModules, mod);
 
   const [schoolNotices, schoolAchievements, schoolGallery, featuredPrograms] =
     await Promise.all([
@@ -36,7 +37,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
         .limit(5)
         .all(),
 
-      canShow("achievements")
+      isActive("achievements")
         ? tenantDb.orm.public.Achievements.where({
             isPublished: true,
           })
@@ -52,7 +53,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
         .limit(4)
         .all(),
 
-      canShow("programs")
+      isActive("programs")
         ? tenantDb.orm.public.Programs.where({
             isPublished: true,
           })
@@ -139,7 +140,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
           )}
 
           <div className="mt-6 flex flex-wrap gap-3">
-            {canShow("admissionCrm") && (
+            {isActive("admissionCrm") && (
               <Link
                 href={to("/admission")}
                 style={{
@@ -153,7 +154,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
               </Link>
             )}
 
-            {schoolType === "preschool" && canShow("campusLife") ? (
+            {schoolType === "preschool" && isActive("campusLife") ? (
               <Link
                 href={to("/campus")}
                 style={{
@@ -165,7 +166,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
               >
                 Check Age Eligibility
               </Link>
-            ) : canShow("programs") ? (
+            ) : isActive("programs") ? (
               <Link
                 href={to("/academics")}
                 style={{
@@ -195,7 +196,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
       </section>
 
       {/* 1.5 COLLEGE PLACEMENT HIGHLIGHTS */}
-      {collegeStats.length > 0 && canShow("campusLife") && (
+      {collegeStats.length > 0 && isActive("campusLife") && (
         <section className="py-10 border-b border-slate-200 bg-white">
           <div className="max-w-6xl mx-auto px-4">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -338,7 +339,7 @@ export default async function SchoolHomePage({ params }: PageProps) {
       </section>
 
       {/* 3. ACHIEVEMENTS / TOPPERS */}
-      {canShow("achievements") && (
+      {isActive("achievements") && (
         <section
           id="achievements"
           className="py-14 bg-slate-50/70 border-t border-slate-200"
@@ -374,13 +375,15 @@ export default async function SchoolHomePage({ params }: PageProps) {
                   >
                     <div
                       style={{ borderRadius: "var(--radius)" }}
-                      className="aspect-[3/4] bg-slate-100 overflow-hidden mb-3"
+                      className="relative rounded-lg aspect-[3/4] bg-slate-100 overflow-hidden mb-3"
                     >
                       {item.imageUrl && (
-                        <img
+                        <Image
                           src={item.imageUrl}
                           alt={item.studentName}
-                          className="w-full h-full object-cover object-top"
+                          fill
+                          sizes="(max-width: 640px) 50vw, 25vw"
+                          className="object-cover object-top"
                         />
                       )}
                     </div>
@@ -445,12 +448,14 @@ export default async function SchoolHomePage({ params }: PageProps) {
               >
                 <div
                   style={{ borderRadius: "var(--radius)" }}
-                  className="aspect-[4/3] bg-slate-100 overflow-hidden"
+                  className="relative aspect-[4/3] bg-slate-100 overflow-hidden"
                 >
-                  <img
+                  <Image
                     src={img.imageUrl}
                     alt={img.title}
-                    className="w-full h-full object-cover"
+                    fill
+                    sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                    className="object-cover"
                   />
                 </div>
                 <p className="text-xs font-semibold text-slate-800 mt-2 truncate">

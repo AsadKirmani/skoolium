@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { requireTenantPage } from "@/lib/tenant";
+import Image from "next/image";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -92,11 +93,15 @@ async function AboutContent({ params }: PageProps) {
               className="w-44 h-52 mx-auto md:mx-0 bg-slate-100 overflow-hidden border border-slate-200"
             >
               {about.principalPhotoUrl ? (
-                <img
-                  src={about.principalPhotoUrl}
-                  alt={about.principalName || "Principal"}
-                  className="w-full h-full object-cover object-top"
-                />
+                <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl">
+                  <Image
+                    src={about.principalPhotoUrl}
+                    alt={about.principalName || "Principal"}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 320px"
+                    className="object-cover object-top"
+                  />
+                </div>
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-3xl font-bold text-slate-400">
                   {(about.principalName || "P").charAt(0)}
@@ -132,7 +137,13 @@ async function AboutContent({ params }: PageProps) {
 
 export default function AboutPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<div className="py-20 text-center text-sm text-slate-500">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="py-20 text-center text-sm text-slate-500">
+          Loading...
+        </div>
+      }
+    >
       <AboutContent params={params} />
     </Suspense>
   );

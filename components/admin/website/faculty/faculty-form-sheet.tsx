@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -13,13 +15,52 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormMediaUpload,
+  FormTextarea,
+} from "@/components/admin/shared";
 import {
   createEmptyFacultyForm,
   type FacultyFormValues,
   type FacultyItem,
 } from "./types";
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid image URL",
+  );
+
+const facultyFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Enter full name (at least 2 characters)")
+    .max(100, "Name is too long"),
+  designation: z
+    .string()
+    .trim()
+    .min(2, "Enter designation (e.g. PGT Physics)")
+    .max(80, "Designation is too long"),
+  department: z.string().trim().max(80, "Department is too long"),
+  qualification: z.string().trim().max(120, "Qualification is too long"),
+  experience: z.string().trim().max(60, "Experience text is too long"),
+  photoUrl: optionalUrl,
+  bio: z.string().trim().max(1500, "Bio is too long"),
+  displayOrder: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^\d+$/.test(val),
+      "Enter a valid non-negative number",
+    ),
+  isPublished: z.boolean(),
+});
+
+type FacultySchemaValues = z.infer<typeof facultyFormSchema>;
 
 interface FacultyFormSheetProps {
   open: boolean;
@@ -36,12 +77,16 @@ export function FacultyFormSheet({
   saving,
   onSubmit,
 }: FacultyFormSheetProps) {
-  const [form, setForm] = useState<FacultyFormValues>(createEmptyFacultyForm);
+  const { control, handleSubmit, reset } = useForm<FacultySchemaValues>({
+    resolver: zodResolver(facultyFormSchema),
+    mode: "onTouched",
+    defaultValues: createEmptyFacultyForm(),
+  });
 
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setForm({
+      reset({
         name: editing.name,
         designation: editing.designation,
         department: editing.department ?? "",
@@ -53,13 +98,18 @@ export function FacultyFormSheet({
         isPublished: editing.isPublished,
       });
     } else {
-      setForm(createEmptyFacultyForm());
+      reset(createEmptyFacultyForm());
     }
-  }, [open, editing]);
+  }, [open, editing, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form, editing?.id);
+  async function handleFormSubmit(values: FacultySchemaValues) {
+    const ok = await onSubmit(
+      {
+        ...values,
+        displayOrder: values.displayOrder || "0",
+      },
+      editing?.id,
+    );
     if (ok) onOpenChange(false);
   }
 
@@ -70,10 +120,7 @@ export function FacultyFormSheet({
         if (!saving) onOpenChange(next);
       }}
     >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col sm:max-w-lg"
-      >
+      <SheetContent side="right" className="flex w-full flex-col sm:max-w-lg">
         <SheetHeader className="border-b border-border pb-4">
           <SheetTitle>
             {editing ? `Edit ${editing.name}` : "Add Faculty Member"}
@@ -86,123 +133,108 @@ export function FacultyFormSheet({
 
         <form
           id="faculty-sheet-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Full Name" htmlFor="fac-name" required>
-              <Input
-                id="fac-name"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Dr. Meera Nair"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="name"
+              label="Full Name"
+              placeholder="e.g. Dr. Meera Nair"
+              required
+              disabled={saving}
+            />
 
-            <FormField label="Designation" htmlFor="fac-designation" required>
-              <Input
-                id="fac-designation"
-                required
-                value={form.designation}
-                onChange={(e) =>
-                  setForm({ ...form, designation: e.target.value })
-                }
-                placeholder="e.g. PGT Physics"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="designation"
+              label="Designation"
+              placeholder="e.g. PGT Physics"
+              required
+              disabled={saving}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Department" htmlFor="fac-dept">
-              <Input
-                id="fac-dept"
-                value={form.department}
-                onChange={(e) =>
-                  setForm({ ...form, department: e.target.value })
-                }
-                placeholder="e.g. Science"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="department"
+              label="Department"
+              placeholder="e.g. Science"
+              disabled={saving}
+            />
 
-            <FormField label="Qualification" htmlFor="fac-qual">
-              <Input
-                id="fac-qual"
-                value={form.qualification}
-                onChange={(e) =>
-                  setForm({ ...form, qualification: e.target.value })
-                }
-                placeholder="e.g. M.Sc., B.Ed."
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="qualification"
+              label="Qualification"
+              placeholder="e.g. M.Sc., B.Ed."
+              disabled={saving}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Experience" htmlFor="fac-exp">
-              <Input
-                id="fac-exp"
-                value={form.experience}
-                onChange={(e) =>
-                  setForm({ ...form, experience: e.target.value })
-                }
-                placeholder="e.g. 12 Years"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="experience"
+              label="Experience"
+              placeholder="e.g. 12 Years"
+              disabled={saving}
+            />
 
-            <FormField
+            <FormInput
+              control={control}
+              name="displayOrder"
               label="Display Order"
-              htmlFor="fac-order"
               hint="Lower numbers appear first"
-            >
-              <Input
-                id="fac-order"
-                type="number"
-                min={0}
-                value={form.displayOrder}
-                onChange={(e) =>
-                  setForm({ ...form, displayOrder: e.target.value })
-                }
-              />
-            </FormField>
-          </div>
-
-          <FormField label="Profile Photo" hint="Optional portrait headshot">
-            <MediaUpload
-              purpose="faculty"
-              kind="image"
-              value={form.photoUrl}
-              onChange={(photoUrl) =>
-                setForm((prev) => ({ ...prev, photoUrl }))
-              }
-            />
-          </FormField>
-
-          <FormField label="Short Bio" htmlFor="fac-bio">
-            <Textarea
-              id="fac-bio"
-              rows={3}
-              value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              placeholder="Teaching philosophy, specialization, or notable background..."
-            />
-          </FormField>
-
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
-            <div className="space-y-0.5">
-              <p className="text-xs font-medium text-foreground">
-                Publish profile
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Display this member on the public faculty page
-              </p>
-            </div>
-            <Switch
-              checked={form.isPublished}
-              onCheckedChange={(checked) =>
-                setForm({ ...form, isPublished: checked })
-              }
+              type="number"
+              min={0}
+              disabled={saving}
             />
           </div>
+
+          <FormMediaUpload
+            control={control}
+            name="photoUrl"
+            label="Profile Photo"
+            hint="Optional portrait headshot"
+            purpose="faculty"
+            kind="image"
+            disabled={saving}
+          />
+
+          <FormTextarea
+            control={control}
+            name="bio"
+            label="Short Bio"
+            rows={3}
+            placeholder="Teaching philosophy, specialization, or notable background..."
+            disabled={saving}
+          />
+
+          <Controller
+            control={control}
+            name="isPublished"
+            render={({ field }) => (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Publish profile
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Display this member on the public faculty page
+                  </p>
+                </div>
+                <Switch
+                  checked={field.value}
+                  disabled={saving}
+                  onCheckedChange={field.onChange}
+                />
+              </div>
+            )}
+          />
         </form>
 
         <SheetFooter className="border-t border-border bg-surface-muted/50 px-4 py-3">

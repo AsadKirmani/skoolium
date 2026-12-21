@@ -17,13 +17,11 @@ import { PROGRAM_TYPE_COPY, type ProgramItem } from "./types";
 interface ProgramsManagerProps {
   schoolType: SchoolType;
   initialItems: ProgramItem[];
-  canManage: boolean;
 }
 
 export function ProgramsManager({
   schoolType,
   initialItems,
-  canManage,
 }: ProgramsManagerProps) {
   const copy = PROGRAM_TYPE_COPY[schoolType];
   const {
@@ -82,7 +80,6 @@ export function ProgramsManager({
       ) : (
         <ProgramsGrid
           items={items}
-          canManage={canManage}
           togglingId={togglingId}
           onEdit={openEdit}
           onTogglePublish={togglePublish}

@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -13,15 +15,80 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormMediaUpload,
+  FormTextarea,
+} from "@/components/admin/shared";
 
 export type CollegeContent = NonNullable<InstitutionContent["college"]>;
 export type CollegeSection =
-  | "affiliation"
-  | "placements"
-  | "committees"
-  | "accreditation";
+  "affiliation" | "placements" | "committees" | "accreditation";
+
+const requiredUrl = z
+  .string()
+  .trim()
+  .min(1, "Enter PDF URL")
+  .refine(
+    (val) => val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid URL starting with https://",
+  );
+
+const statSchema = z.object({
+  label: z.string().trim().min(1, "Enter metric label").max(80),
+  value: z.string().trim().min(1, "Enter value").max(40),
+});
+
+const looseStatSchema = z.object({
+  label: z.string(),
+  value: z.string(),
+});
+
+const committeeSchema = z.object({
+  name: z.string().trim().min(2, "Enter committee name").max(100),
+  contactOrUrl: z.string().trim().max(200),
+  description: z.string().trim().max(300),
+});
+
+const looseCommitteeSchema = z.object({
+  name: z.string(),
+  contactOrUrl: z.string(),
+  description: z.string(),
+});
+
+const docSchema = z.object({
+  title: z.string().trim().min(2, "Enter document title").max(120),
+  fileUrl: requiredUrl,
+});
+
+const looseDocSchema = z.object({
+  title: z.string(),
+  fileUrl: z.string(),
+});
+
+function buildCollegeSchema(section: CollegeSection | null) {
+  return z.object({
+    affiliationDetails: z.string().trim().max(200, "Text is too long"),
+    naacGrade: z.string().trim().max(20, "Grade is too long"),
+    nirfRank: z.string().trim().max(40, "Rank is too long"),
+    prospectusUrl: z.string().trim(),
+    academicCalendarUrl: z.string().trim(),
+    scholarshipInfo: z.string().trim().max(2000, "Text is too long"),
+    placementOverview: z.string().trim().max(2000, "Text is too long"),
+    recruitersText: z.string().trim().max(1000, "Recruiters list is too long"),
+    placementStats: z.array(
+      section === "placements" ? statSchema : looseStatSchema,
+    ),
+    committees: z.array(
+      section === "committees" ? committeeSchema : looseCommitteeSchema,
+    ),
+    accreditationDocs: z.array(
+      section === "accreditation" ? docSchema : looseDocSchema,
+    ),
+  });
+}
+
+type CollegeFormValues = z.infer<ReturnType<typeof buildCollegeSchema>>;
 
 interface CollegeSectionSheetProps {
   section: CollegeSection | null;
@@ -57,6 +124,32 @@ const SECTION_META: Record<
   },
 };
 
+function toFormValues(data: CollegeContent): CollegeFormValues {
+  return {
+    affiliationDetails: data.affiliationDetails ?? "",
+    naacGrade: data.naacGrade ?? "",
+    nirfRank: data.nirfRank ?? "",
+    prospectusUrl: data.prospectusUrl ?? "",
+    academicCalendarUrl: data.academicCalendarUrl ?? "",
+    scholarshipInfo: data.scholarshipInfo ?? "",
+    placementOverview: data.placementOverview ?? "",
+    recruitersText: (data.topRecruiters ?? []).join(", "),
+    placementStats: (data.placementStats ?? []).map((s) => ({
+      label: s.label ?? "",
+      value: s.value ?? "",
+    })),
+    committees: (data.committees ?? []).map((c) => ({
+      name: c.name ?? "",
+      contactOrUrl: c.contactOrUrl ?? "",
+      description: c.description ?? "",
+    })),
+    accreditationDocs: (data.accreditationDocs ?? []).map((d) => ({
+      title: d.title ?? "",
+      fileUrl: d.fileUrl ?? "",
+    })),
+  };
+}
+
 export function CollegeSectionSheet({
   section,
   onOpenChange,
@@ -64,28 +157,43 @@ export function CollegeSectionSheet({
   saving,
   onSave,
 }: CollegeSectionSheetProps) {
-  const [draft, setDraft] = useState<CollegeContent>(data);
-  const [recruitersText, setRecruitersText] = useState("");
+  const schema = useMemo(() => buildCollegeSchema(section), [section]);
+
+  const { control, handleSubmit, reset } = useForm<CollegeFormValues>({
+    resolver: zodResolver(schema),
+    mode: "onTouched",
+    defaultValues: toFormValues(data),
+  });
+
+  const statArray = useFieldArray({ control, name: "placementStats" });
+  const committeeArray = useFieldArray({ control, name: "committees" });
+  const docArray = useFieldArray({ control, name: "accreditationDocs" });
 
   useEffect(() => {
-    if (section) {
-      setDraft(data);
-      setRecruitersText((data.topRecruiters ?? []).join(", "));
-    }
-  }, [section, data]);
+    if (section) reset(toFormValues(data));
+  }, [section, data, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const payload: CollegeContent =
-      section === "placements"
-        ? {
-            ...draft,
-            topRecruiters: recruitersText
+  async function onSubmit(values: CollegeFormValues) {
+    const payload: CollegeContent = {
+      ...data,
+      affiliationDetails: values.affiliationDetails,
+      naacGrade: values.naacGrade,
+      nirfRank: values.nirfRank,
+      prospectusUrl: values.prospectusUrl,
+      academicCalendarUrl: values.academicCalendarUrl,
+      scholarshipInfo: values.scholarshipInfo,
+      placementOverview: values.placementOverview,
+      topRecruiters:
+        section === "placements"
+          ? values.recruitersText
               .split(",")
               .map((s) => s.trim())
-              .filter(Boolean),
-          }
-        : draft;
+              .filter(Boolean)
+          : data.topRecruiters,
+      placementStats: values.placementStats,
+      committees: values.committees,
+      accreditationDocs: values.accreditationDocs,
+    };
 
     const ok = await onSave(payload);
     if (ok) onOpenChange(false);
@@ -108,116 +216,88 @@ export function CollegeSectionSheet({
 
         <form
           id="college-section-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           {section === "affiliation" && (
             <>
-              <FormField
+              <FormInput
+                control={control}
+                name="affiliationDetails"
                 label="University Affiliation / UGC Recognition"
-                htmlFor="col-aff"
-              >
-                <Input
-                  id="col-aff"
-                  value={draft.affiliationDetails ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, affiliationDetails: e.target.value })
-                  }
-                  placeholder="e.g. Affiliated to Savitribai Phule Pune University"
-                />
-              </FormField>
+                placeholder="e.g. Affiliated to Savitribai Phule Pune University"
+                disabled={saving}
+              />
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="NAAC Grade" htmlFor="col-naac">
-                  <Input
-                    id="col-naac"
-                    value={draft.naacGrade ?? ""}
-                    onChange={(e) =>
-                      setDraft({ ...draft, naacGrade: e.target.value })
-                    }
-                    placeholder="e.g. A+"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="naacGrade"
+                  label="NAAC Grade"
+                  placeholder="e.g. A+"
+                  disabled={saving}
+                />
 
-                <FormField label="NIRF Ranking" htmlFor="col-nirf">
-                  <Input
-                    id="col-nirf"
-                    value={draft.nirfRank ?? ""}
-                    onChange={(e) =>
-                      setDraft({ ...draft, nirfRank: e.target.value })
-                    }
-                    placeholder="Optional (e.g. Top 100)"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="nirfRank"
+                  label="NIRF Ranking"
+                  placeholder="Optional (e.g. Top 100)"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField label="Prospectus / Brochure PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={draft.prospectusUrl ?? ""}
-                  onChange={(prospectusUrl) =>
-                    setDraft((prev) => ({ ...prev, prospectusUrl }))
-                  }
-                />
-              </FormField>
+              <FormMediaUpload
+                control={control}
+                name="prospectusUrl"
+                label="Prospectus / Brochure PDF"
+                purpose="campus"
+                kind="pdf"
+                disabled={saving}
+              />
 
-              <FormField label="Academic Calendar PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={draft.academicCalendarUrl ?? ""}
-                  onChange={(academicCalendarUrl) =>
-                    setDraft((prev) => ({ ...prev, academicCalendarUrl }))
-                  }
-                />
-              </FormField>
+              <FormMediaUpload
+                control={control}
+                name="academicCalendarUrl"
+                label="Academic Calendar PDF"
+                purpose="campus"
+                kind="pdf"
+                disabled={saving}
+              />
 
-              <FormField
+              <FormTextarea
+                control={control}
+                name="scholarshipInfo"
                 label="Scholarship & Financial Aid"
-                htmlFor="col-scholar"
-              >
-                <Textarea
-                  id="col-scholar"
-                  rows={3}
-                  value={draft.scholarshipInfo ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, scholarshipInfo: e.target.value })
-                  }
-                  placeholder="Merit scholarships, government schemes, and aid details..."
-                />
-              </FormField>
+                rows={3}
+                placeholder="Merit scholarships, government schemes, and aid details..."
+                disabled={saving}
+              />
             </>
           )}
 
           {section === "placements" && (
             <>
-              <FormField label="Placement Cell Overview" htmlFor="col-place">
-                <Textarea
-                  id="col-place"
-                  rows={3}
-                  value={draft.placementOverview ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, placementOverview: e.target.value })
-                  }
-                  placeholder="Placement cell & internship overview..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="placementOverview"
+                label="Placement Cell Overview"
+                rows={3}
+                placeholder="Placement cell & internship overview..."
+                disabled={saving}
+              />
 
-              <FormField
+              <FormInput
+                control={control}
+                name="recruitersText"
                 label="Top Recruiters"
-                htmlFor="col-recruiters"
                 hint="Comma-separated list of hiring companies"
-              >
-                <Input
-                  id="col-recruiters"
-                  value={recruitersText}
-                  onChange={(e) => setRecruitersText(e.target.value)}
-                  placeholder="e.g. TCS, Infosys, Wipro, Deloitte"
-                />
-              </FormField>
+                placeholder="e.g. TCS, Infosys, Wipro, Deloitte"
+                disabled={saving}
+              />
 
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium text-muted-foreground">
                     Placement highlights
@@ -226,61 +306,54 @@ export function CollegeSectionSheet({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        placementStats: [
-                          ...(draft.placementStats ?? []),
-                          { label: "", value: "" },
-                        ],
-                      })
-                    }
+                    disabled={saving}
+                    onClick={() => statArray.append({ label: "", value: "" })}
                   >
                     Add Stat
                   </Button>
                 </div>
 
-                {(draft.placementStats ?? []).map((stat, idx) => (
+                {statArray.fields.map((field, idx) => (
                   <div
-                    key={idx}
-                    className="flex items-center gap-2 rounded-lg border border-border bg-surface-muted/40 p-2.5"
+                    key={field.id}
+                    className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                   >
-                    <Input
-                      value={stat.label}
-                      onChange={(e) => {
-                        const next = [...(draft.placementStats ?? [])];
-                        next[idx] = { ...next[idx], label: e.target.value };
-                        setDraft({ ...draft, placementStats: next });
-                      }}
-                      placeholder="Metric (e.g. Highest Package)"
-                    />
-                    <Input
-                      value={stat.value}
-                      onChange={(e) => {
-                        const next = [...(draft.placementStats ?? [])];
-                        next[idx] = { ...next[idx], value: e.target.value };
-                        setDraft({ ...draft, placementStats: next });
-                      }}
-                      placeholder="14 LPA"
-                      className="w-32 shrink-0"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Remove stat"
-                      className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          placementStats: (draft.placementStats ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Stat #{idx + 1}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        title="Remove stat"
+                        disabled={saving}
+                        className="text-error hover:bg-error-subtle hover:text-error"
+                        onClick={() => statArray.remove(idx)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <FormInput
+                        control={control}
+                        name={`placementStats.${idx}.label`}
+                        label="Metric"
+                        placeholder="e.g. Highest Package"
+                        required
+                        disabled={saving}
+                        fieldClassName="sm:col-span-2"
+                      />
+                      <FormInput
+                        control={control}
+                        name={`placementStats.${idx}.value`}
+                        label="Value"
+                        placeholder="14 LPA"
+                        required
+                        disabled={saving}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -297,13 +370,12 @@ export function CollegeSectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={saving}
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      committees: [
-                        ...(draft.committees ?? []),
-                        { name: "", contactOrUrl: "", description: "" },
-                      ],
+                    committeeArray.append({
+                      name: "",
+                      contactOrUrl: "",
+                      description: "",
                     })
                   }
                 >
@@ -311,59 +383,51 @@ export function CollegeSectionSheet({
                 </Button>
               </div>
 
-              {(draft.committees ?? []).map((c, idx) => (
+              {committeeArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={c.name}
-                      onChange={(e) => {
-                        const next = [...(draft.committees ?? [])];
-                        next[idx] = { ...next[idx], name: e.target.value };
-                        setDraft({ ...draft, committees: next });
-                      }}
-                      placeholder="Committee Name"
-                    />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Committee #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove committee"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          committees: (draft.committees ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
+                      onClick={() => committeeArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <Input
-                    value={c.contactOrUrl ?? ""}
-                    onChange={(e) => {
-                      const next = [...(draft.committees ?? [])];
-                      next[idx] = {
-                        ...next[idx],
-                        contactOrUrl: e.target.value,
-                      };
-                      setDraft({ ...draft, committees: next });
-                    }}
-                    placeholder="Helpline / Email / PDF URL"
+
+                  <FormInput
+                    control={control}
+                    name={`committees.${idx}.name`}
+                    label="Committee Name"
+                    placeholder="e.g. Anti-Ragging Cell"
+                    required
+                    disabled={saving}
                   />
-                  <Input
-                    value={c.description ?? ""}
-                    onChange={(e) => {
-                      const next = [...(draft.committees ?? [])];
-                      next[idx] = { ...next[idx], description: e.target.value };
-                      setDraft({ ...draft, committees: next });
-                    }}
-                    placeholder="Brief details"
+
+                  <FormInput
+                    control={control}
+                    name={`committees.${idx}.contactOrUrl`}
+                    label="Helpline / Email / PDF URL"
+                    placeholder="Helpline number, email, or link"
+                    disabled={saving}
+                  />
+
+                  <FormInput
+                    control={control}
+                    name={`committees.${idx}.description`}
+                    label="Brief Details"
+                    placeholder="Short note"
+                    disabled={saving}
                   />
                 </div>
               ))}
@@ -380,61 +444,51 @@ export function CollegeSectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      accreditationDocs: [
-                        ...(draft.accreditationDocs ?? []),
-                        { title: "", fileUrl: "" },
-                      ],
-                    })
-                  }
+                  disabled={saving}
+                  onClick={() => docArray.append({ title: "", fileUrl: "" })}
                 >
                   Add Document
                 </Button>
               </div>
 
-              {(draft.accreditationDocs ?? []).map((doc, idx) => (
+              {docArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={doc.title}
-                      onChange={(e) => {
-                        const next = [...(draft.accreditationDocs ?? [])];
-                        next[idx] = { ...next[idx], title: e.target.value };
-                        setDraft({ ...draft, accreditationDocs: next });
-                      }}
-                      placeholder="Document Title (e.g. NAAC SSR Report)"
-                    />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Document #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove document"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          accreditationDocs: (
-                            draft.accreditationDocs ?? []
-                          ).filter((_, i) => i !== idx),
-                        })
-                      }
+                      onClick={() => docArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <Input
-                    value={doc.fileUrl}
-                    onChange={(e) => {
-                      const next = [...(draft.accreditationDocs ?? [])];
-                      next[idx] = { ...next[idx], fileUrl: e.target.value };
-                      setDraft({ ...draft, accreditationDocs: next });
-                    }}
-                    placeholder="PDF URL (https://...)"
+
+                  <FormInput
+                    control={control}
+                    name={`accreditationDocs.${idx}.title`}
+                    label="Document Title"
+                    placeholder="e.g. NAAC SSR Report"
+                    required
+                    disabled={saving}
+                  />
+
+                  <FormInput
+                    control={control}
+                    name={`accreditationDocs.${idx}.fileUrl`}
+                    label="PDF URL"
+                    placeholder="https://..."
+                    required
+                    disabled={saving}
                   />
                 </div>
               ))}

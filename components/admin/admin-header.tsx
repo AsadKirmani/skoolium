@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -8,6 +8,11 @@ import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { cn } from "cn";
 import type { UserRole } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
+import Image from "next/image";
+
+const subscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 export interface AdminHeaderProps {
   schoolName?: string;
@@ -28,13 +33,9 @@ export default function AdminHeader({
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -76,11 +77,13 @@ export default function AdminHeader({
           className="flex min-w-0 items-center gap-2.5 rounded-full px-1.5 py-1 transition hover:opacity-85"
         >
           {showLogo ? (
-            <img
+            <Image
               src={schoolLogoUrl!}
               alt={schoolName}
               onError={() => setLogoFailed(true)}
-              className="size-8 shrink-0 rounded-xl border border-sidebar-border object-cover bg-background"
+              className="size-12 shrink-0 rounded-xl border border-border bg-background object-contain p-1"
+              width={48}
+              height={48}
             />
           ) : (
             <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-primary-from to-primary-to text-xs font-bold text-primary-foreground shadow-xs">

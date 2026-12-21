@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import type { AboutFormState, AboutSection } from "./types";
+import Image from "next/image";
 
 interface AboutOverviewProps {
   about: AboutFormState;
@@ -102,11 +103,15 @@ export function AboutOverview({ about, onEditSection }: AboutOverviewProps) {
         <CardContent className="space-y-5 pt-5">
           <div className="flex items-center gap-4">
             {about.principalPhotoUrl ? (
-              <img
-                src={about.principalPhotoUrl}
-                alt={about.principalName || "Leadership portrait"}
-                className="size-16 shrink-0 rounded-xl border border-border object-cover"
-              />
+              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl">
+                <Image
+                  src={about.principalPhotoUrl}
+                  alt={about.principalName || "Principal"}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 320px"
+                  className="object-cover object-top"
+                />
+              </div>
             ) : (
               <div className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-sm font-semibold text-primary">
                 {initials || "—"}

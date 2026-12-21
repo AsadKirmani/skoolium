@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import type { SchoolType } from "@/types/school";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -14,14 +16,50 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField } from "@/components/admin/shared";
+import { FormInput, FormTextarea } from "@/components/admin/shared";
 import {
   createEmptyProgramForm,
   PROGRAM_TYPE_COPY,
   type ProgramFormValues,
   type ProgramItem,
 } from "./types";
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid URL starting with https:// or /",
+  );
+
+const programFormSchema = z.object({
+  category: z
+    .string()
+    .trim()
+    .min(2, "Enter a category (at least 2 characters)")
+    .max(60, "Category is too long"),
+  title: z
+    .string()
+    .trim()
+    .min(2, "Enter title (at least 2 characters)")
+    .max(120, "Title is too long"),
+  eligibility: z.string().trim().max(150, "Eligibility text is too long"),
+  durationOrAge: z.string().trim().max(80, "Text is too long"),
+  feeSummary: z.string().trim().max(100, "Fee summary is too long"),
+  intake: z.string().trim().max(80, "Intake text is too long"),
+  description: z.string().trim().max(2000, "Description is too long"),
+  syllabusUrl: optionalUrl,
+  displayOrder: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^\d+$/.test(val),
+      "Enter a valid non-negative number",
+    ),
+  isPublished: z.boolean(),
+});
+
+type ProgramSchemaValues = z.infer<typeof programFormSchema>;
 
 interface ProgramFormSheetProps {
   open: boolean;
@@ -41,14 +79,17 @@ export function ProgramFormSheet({
   onSubmit,
 }: ProgramFormSheetProps) {
   const copy = PROGRAM_TYPE_COPY[schoolType];
-  const [form, setForm] = useState<ProgramFormValues>(() =>
-    createEmptyProgramForm(schoolType),
-  );
+
+  const { control, handleSubmit, reset } = useForm<ProgramSchemaValues>({
+    resolver: zodResolver(programFormSchema),
+    mode: "onTouched",
+    defaultValues: createEmptyProgramForm(schoolType),
+  });
 
   useEffect(() => {
     if (!open) return;
     if (editing) {
-      setForm({
+      reset({
         category: editing.category,
         title: editing.title,
         eligibility: editing.eligibility ?? "",
@@ -61,13 +102,18 @@ export function ProgramFormSheet({
         isPublished: editing.isPublished,
       });
     } else {
-      setForm(createEmptyProgramForm(schoolType));
+      reset(createEmptyProgramForm(schoolType));
     }
-  }, [open, editing, schoolType]);
+  }, [open, editing, schoolType, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form, editing?.id);
+  async function handleFormSubmit(values: ProgramSchemaValues) {
+    const ok = await onSubmit(
+      {
+        ...values,
+        displayOrder: values.displayOrder || "0",
+      },
+      editing?.id,
+    );
     if (ok) onOpenChange(false);
   }
 
@@ -78,10 +124,7 @@ export function ProgramFormSheet({
         if (!saving) onOpenChange(next);
       }}
     >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col sm:max-w-lg"
-      >
+      <SheetContent side="right" className="flex w-full flex-col sm:max-w-lg">
         <SheetHeader className="border-b border-border pb-4">
           <SheetTitle>
             {editing ? `Edit ${editing.title}` : copy.ctaLabel}
@@ -91,136 +134,115 @@ export function ProgramFormSheet({
 
         <form
           id="program-sheet-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label={copy.categoryLabel} htmlFor="prog-category" required>
-              <Input
-                id="prog-category"
-                required
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-                placeholder={copy.categoryPlaceholder}
-              />
-            </FormField>
-
-            <FormField
-              label="Display Order"
-              htmlFor="prog-order"
-              hint="Lower numbers appear first"
-            >
-              <Input
-                id="prog-order"
-                type="number"
-                min={0}
-                value={form.displayOrder}
-                onChange={(e) =>
-                  setForm({ ...form, displayOrder: e.target.value })
-                }
-              />
-            </FormField>
-          </div>
-
-          <FormField label={copy.titleLabel} htmlFor="prog-title" required>
-            <Input
-              id="prog-title"
+            <FormInput
+              control={control}
+              name="category"
+              label={copy.categoryLabel}
+              placeholder={copy.categoryPlaceholder}
               required
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder={copy.titlePlaceholder}
+              disabled={saving}
             />
-          </FormField>
+
+            <FormInput
+              control={control}
+              name="displayOrder"
+              label="Display Order"
+              hint="Lower numbers appear first"
+              type="number"
+              min={0}
+              disabled={saving}
+            />
+          </div>
+
+          <FormInput
+            control={control}
+            name="title"
+            label={copy.titleLabel}
+            placeholder={copy.titlePlaceholder}
+            required
+            disabled={saving}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label={copy.eligibilityLabel} htmlFor="prog-eligibility">
-              <Input
-                id="prog-eligibility"
-                value={form.eligibility}
-                onChange={(e) =>
-                  setForm({ ...form, eligibility: e.target.value })
-                }
-                placeholder={copy.eligibilityPlaceholder}
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="eligibility"
+              label={copy.eligibilityLabel}
+              placeholder={copy.eligibilityPlaceholder}
+              disabled={saving}
+            />
 
-            <FormField label="Fee Summary" htmlFor="prog-fee">
-              <Input
-                id="prog-fee"
-                value={form.feeSummary}
-                onChange={(e) =>
-                  setForm({ ...form, feeSummary: e.target.value })
-                }
-                placeholder="e.g. ₹4,500 / month"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="feeSummary"
+              label="Fee Summary"
+              placeholder="e.g. ₹4,500 / month"
+              disabled={saving}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label={copy.durationLabel} htmlFor="prog-duration">
-              <Input
-                id="prog-duration"
-                value={form.durationOrAge}
-                onChange={(e) =>
-                  setForm({ ...form, durationOrAge: e.target.value })
-                }
-                placeholder={copy.durationPlaceholder}
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="durationOrAge"
+              label={copy.durationLabel}
+              placeholder={copy.durationPlaceholder}
+              disabled={saving}
+            />
 
-            <FormField label="Seats / Intake" htmlFor="prog-intake">
-              <Input
-                id="prog-intake"
-                value={form.intake}
-                onChange={(e) => setForm({ ...form, intake: e.target.value })}
-                placeholder="e.g. 40 per section"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="intake"
+              label="Seats / Intake"
+              placeholder="e.g. 40 per section"
+              disabled={saving}
+            />
           </div>
 
-          <FormField
+          <FormInput
+            control={control}
+            name="syllabusUrl"
             label="Syllabus / Fee PDF URL"
-            htmlFor="prog-syllabus"
             hint="Optional direct link to syllabus or fee schedule PDF"
-          >
-            <Input
-              id="prog-syllabus"
-              value={form.syllabusUrl}
-              onChange={(e) =>
-                setForm({ ...form, syllabusUrl: e.target.value })
-              }
-              placeholder="https://..."
-            />
-          </FormField>
+            placeholder="https://..."
+            disabled={saving}
+          />
 
-          <FormField label="Curriculum & Highlights" htmlFor="prog-desc">
-            <Textarea
-              id="prog-desc"
-              rows={3}
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-              placeholder="Subjects offered, curriculum highlights..."
-            />
-          </FormField>
+          <FormTextarea
+            control={control}
+            name="description"
+            label="Curriculum & Highlights"
+            rows={3}
+            placeholder="Subjects offered, curriculum highlights..."
+            disabled={saving}
+          />
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
-            <div className="space-y-0.5">
-              <p className="text-xs font-medium text-foreground">
-                Publish on website
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Show this entry on your public academics page
-              </p>
-            </div>
-            <Switch
-              checked={form.isPublished}
-              onCheckedChange={(checked) =>
-                setForm({ ...form, isPublished: checked })
-              }
-            />
-          </div>
+          <Controller
+            control={control}
+            name="isPublished"
+            render={({ field }) => (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Publish on website
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Show this entry on your public academics page
+                  </p>
+                </div>
+                <Switch
+                  checked={field.value}
+                  disabled={saving}
+                  onCheckedChange={field.onChange}
+                />
+              </div>
+            )}
+          />
         </form>
 
         <SheetFooter className="border-t border-border bg-surface-muted/50 px-4 py-3">

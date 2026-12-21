@@ -1,17 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -20,11 +15,79 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import {
+  FormInput,
+  FormMediaUpload,
+  FormSelect,
+  FormTextarea,
+} from "@/components/admin/shared";
 
 export type K12Content = NonNullable<InstitutionContent["k12"]>;
 export type K12Section = "academics" | "transport" | "facilities" | "clubs";
+
+const CLUB_TYPE_OPTIONS = [
+  { value: "club", label: "Club" },
+  { value: "house", label: "House" },
+  { value: "activity", label: "Activity" },
+] as const;
+
+const routeSchema = z.object({
+  routeName: z.string().trim().min(1, "Enter route name").max(80),
+  timing: z.string().trim().max(40),
+  stops: z.string().trim().min(2, "Enter major stops").max(300),
+});
+
+const looseRouteSchema = z.object({
+  routeName: z.string(),
+  timing: z.string(),
+  stops: z.string(),
+});
+
+const facilitySchema = z.object({
+  name: z.string().trim().min(2, "Enter facility name").max(80),
+  description: z.string().trim().max(300),
+});
+
+const looseFacilitySchema = z.object({
+  name: z.string(),
+  description: z.string(),
+});
+
+const clubSchema = z.object({
+  name: z.string().trim().min(2, "Enter name").max(80),
+  type: z.enum(["club", "house", "activity"]),
+  description: z.string().trim().max(300),
+});
+
+const looseClubSchema = z.object({
+  name: z.string(),
+  type: z.enum(["club", "house", "activity"]),
+  description: z.string(),
+});
+
+function buildK12Schema(section: K12Section | null) {
+  return z.object({
+    boardName: z.string().trim().max(80, "Board name is too long"),
+    affiliationNumber: z
+      .string()
+      .trim()
+      .max(50, "Affiliation number is too long"),
+    academicCalendarUrl: z.string().trim(),
+    examScheduleUrl: z.string().trim(),
+    handbookUrl: z.string().trim(),
+    curriculumOverview: z.string().trim().max(2000, "Text is too long"),
+    reportCardNote: z.string().trim().max(1000, "Text is too long"),
+    transportRoutes: z.array(
+      section === "transport" ? routeSchema : looseRouteSchema,
+    ),
+    facilities: z.array(
+      section === "facilities" ? facilitySchema : looseFacilitySchema,
+    ),
+    clubsAndHouses: z.array(section === "clubs" ? clubSchema : looseClubSchema),
+  });
+}
+
+type K12FormValues = z.infer<ReturnType<typeof buildK12Schema>>;
 
 interface K12SectionSheetProps {
   section: K12Section | null;
@@ -47,13 +110,40 @@ const SECTION_META: Record<K12Section, { title: string; description: string }> =
     },
     facilities: {
       title: "Edit Campus Facilities",
-      description: "List libraries, labs, sports infrastructure, and amenities.",
+      description:
+        "List libraries, labs, sports infrastructure, and amenities.",
     },
     clubs: {
       title: "Edit Clubs, Houses & Activities",
       description: "Manage student houses, clubs, and co-curricular societies.",
     },
   };
+
+function toFormValues(data: K12Content): K12FormValues {
+  return {
+    boardName: data.boardName ?? "",
+    affiliationNumber: data.affiliationNumber ?? "",
+    academicCalendarUrl: data.academicCalendarUrl ?? "",
+    examScheduleUrl: data.examScheduleUrl ?? "",
+    handbookUrl: data.handbookUrl ?? "",
+    curriculumOverview: data.curriculumOverview ?? "",
+    reportCardNote: data.reportCardNote ?? "",
+    transportRoutes: (data.transportRoutes ?? []).map((r) => ({
+      routeName: r.routeName ?? "",
+      timing: r.timing ?? "",
+      stops: r.stops ?? "",
+    })),
+    facilities: (data.facilities ?? []).map((f) => ({
+      name: f.name ?? "",
+      description: f.description ?? "",
+    })),
+    clubsAndHouses: (data.clubsAndHouses ?? []).map((c) => ({
+      name: c.name ?? "",
+      type: c.type ?? "club",
+      description: c.description ?? "",
+    })),
+  };
+}
 
 export function K12SectionSheet({
   section,
@@ -62,15 +152,27 @@ export function K12SectionSheet({
   saving,
   onSave,
 }: K12SectionSheetProps) {
-  const [draft, setDraft] = useState<K12Content>(data);
+  const schema = useMemo(() => buildK12Schema(section), [section]);
+
+  const { control, handleSubmit, reset } = useForm<K12FormValues>({
+    resolver: zodResolver(schema),
+    mode: "onTouched",
+    defaultValues: toFormValues(data),
+  });
+
+  const routeArray = useFieldArray({ control, name: "transportRoutes" });
+  const facilityArray = useFieldArray({ control, name: "facilities" });
+  const clubArray = useFieldArray({ control, name: "clubsAndHouses" });
 
   useEffect(() => {
-    if (section) setDraft(data);
-  }, [section, data]);
+    if (section) reset(toFormValues(data));
+  }, [section, data, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSave(draft);
+  async function onSubmit(values: K12FormValues) {
+    const ok = await onSave({
+      ...data,
+      ...values,
+    });
     if (ok) onOpenChange(false);
   }
 
@@ -91,94 +193,74 @@ export function K12SectionSheet({
 
         <form
           id="k12-section-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
           {section === "academics" && (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Board Name" htmlFor="k12-board">
-                  <Input
-                    id="k12-board"
-                    value={draft.boardName ?? ""}
-                    onChange={(e) =>
-                      setDraft({ ...draft, boardName: e.target.value })
-                    }
-                    placeholder="e.g. CBSE / ICSE / UP Board"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="boardName"
+                  label="Board Name"
+                  placeholder="e.g. CBSE / ICSE / UP Board"
+                  disabled={saving}
+                />
 
-                <FormField label="Affiliation Number" htmlFor="k12-aff">
-                  <Input
-                    id="k12-aff"
-                    value={draft.affiliationNumber ?? ""}
-                    onChange={(e) =>
-                      setDraft({ ...draft, affiliationNumber: e.target.value })
-                    }
-                    placeholder="e.g. 2130456"
-                  />
-                </FormField>
+                <FormInput
+                  control={control}
+                  name="affiliationNumber"
+                  label="Affiliation Number"
+                  placeholder="e.g. 2130456"
+                  disabled={saving}
+                />
               </div>
 
-              <FormField label="Academic Calendar PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={draft.academicCalendarUrl ?? ""}
-                  onChange={(academicCalendarUrl) =>
-                    setDraft((prev) => ({ ...prev, academicCalendarUrl }))
-                  }
-                />
-              </FormField>
+              <FormMediaUpload
+                control={control}
+                name="academicCalendarUrl"
+                label="Academic Calendar PDF"
+                purpose="campus"
+                kind="pdf"
+                disabled={saving}
+              />
 
-              <FormField label="Exam Schedule PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={draft.examScheduleUrl ?? ""}
-                  onChange={(examScheduleUrl) =>
-                    setDraft((prev) => ({ ...prev, examScheduleUrl }))
-                  }
-                />
-              </FormField>
+              <FormMediaUpload
+                control={control}
+                name="examScheduleUrl"
+                label="Exam Schedule PDF"
+                purpose="campus"
+                kind="pdf"
+                disabled={saving}
+              />
 
-              <FormField label="School Policies / Handbook PDF">
-                <MediaUpload
-                  purpose="campus"
-                  kind="pdf"
-                  value={draft.handbookUrl ?? ""}
-                  onChange={(handbookUrl) =>
-                    setDraft((prev) => ({ ...prev, handbookUrl }))
-                  }
-                />
-              </FormField>
+              <FormMediaUpload
+                control={control}
+                name="handbookUrl"
+                label="School Policies / Handbook PDF"
+                purpose="campus"
+                kind="pdf"
+                disabled={saving}
+              />
 
-              <FormField label="Curriculum Overview" htmlFor="k12-curr">
-                <Textarea
-                  id="k12-curr"
-                  rows={3}
-                  value={draft.curriculumOverview ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, curriculumOverview: e.target.value })
-                  }
-                  placeholder="Curriculum & subject overview..."
-                />
-              </FormField>
+              <FormTextarea
+                control={control}
+                name="curriculumOverview"
+                label="Curriculum Overview"
+                rows={3}
+                placeholder="Curriculum & subject overview..."
+                disabled={saving}
+              />
 
-              <FormField
+              <FormTextarea
+                control={control}
+                name="reportCardNote"
                 label="Assessment & Report Card Note"
-                htmlFor="k12-report"
-              >
-                <Textarea
-                  id="k12-report"
-                  rows={2}
-                  value={draft.reportCardNote ?? ""}
-                  onChange={(e) =>
-                    setDraft({ ...draft, reportCardNote: e.target.value })
-                  }
-                  placeholder="Results / report card distribution note..."
-                />
-              </FormField>
+                rows={2}
+                placeholder="Results / report card distribution note..."
+                disabled={saving}
+              />
             </>
           )}
 
@@ -192,70 +274,62 @@ export function K12SectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={saving}
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      transportRoutes: [
-                        ...(draft.transportRoutes ?? []),
-                        { routeName: "", stops: "", timing: "" },
-                      ],
-                    })
+                    routeArray.append({ routeName: "", stops: "", timing: "" })
                   }
                 >
                   Add Route
                 </Button>
               </div>
 
-              {(draft.transportRoutes ?? []).map((route, idx) => (
+              {routeArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={route.routeName}
-                      onChange={(e) => {
-                        const next = [...(draft.transportRoutes ?? [])];
-                        next[idx] = { ...next[idx], routeName: e.target.value };
-                        setDraft({ ...draft, transportRoutes: next });
-                      }}
-                      placeholder="Route Name (e.g. Route 1)"
-                    />
-                    <Input
-                      value={route.timing ?? ""}
-                      onChange={(e) => {
-                        const next = [...(draft.transportRoutes ?? [])];
-                        next[idx] = { ...next[idx], timing: e.target.value };
-                        setDraft({ ...draft, transportRoutes: next });
-                      }}
-                      placeholder="Timing (e.g. 7:15 AM)"
-                    />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Route #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove route"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          transportRoutes: (draft.transportRoutes ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
+                      onClick={() => routeArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <Input
-                    value={route.stops}
-                    onChange={(e) => {
-                      const next = [...(draft.transportRoutes ?? [])];
-                      next[idx] = { ...next[idx], stops: e.target.value };
-                      setDraft({ ...draft, transportRoutes: next });
-                    }}
-                    placeholder="Major Stops (comma-separated)"
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormInput
+                      control={control}
+                      name={`transportRoutes.${idx}.routeName`}
+                      label="Route Name"
+                      placeholder="e.g. Route 1"
+                      required
+                      disabled={saving}
+                    />
+                    <FormInput
+                      control={control}
+                      name={`transportRoutes.${idx}.timing`}
+                      label="Pickup Timing"
+                      placeholder="e.g. 7:15 AM"
+                      disabled={saving}
+                    />
+                  </div>
+
+                  <FormInput
+                    control={control}
+                    name={`transportRoutes.${idx}.stops`}
+                    label="Major Stops"
+                    placeholder="Comma-separated stops"
+                    required
+                    disabled={saving}
                   />
                 </div>
               ))}
@@ -272,61 +346,52 @@ export function K12SectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={saving}
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      facilities: [
-                        ...(draft.facilities ?? []),
-                        { name: "", description: "" },
-                      ],
-                    })
+                    facilityArray.append({ name: "", description: "" })
                   }
                 >
                   Add Facility
                 </Button>
               </div>
 
-              {(draft.facilities ?? []).map((fac, idx) => (
+              {facilityArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={fac.name}
-                      onChange={(e) => {
-                        const next = [...(draft.facilities ?? [])];
-                        next[idx] = { ...next[idx], name: e.target.value };
-                        setDraft({ ...draft, facilities: next });
-                      }}
-                      placeholder="Facility Name (e.g. Robotics Lab)"
-                    />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Facility #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove facility"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          facilities: (draft.facilities ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
+                      onClick={() => facilityArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <Input
-                    value={fac.description ?? ""}
-                    onChange={(e) => {
-                      const next = [...(draft.facilities ?? [])];
-                      next[idx] = { ...next[idx], description: e.target.value };
-                      setDraft({ ...draft, facilities: next });
-                    }}
+
+                  <FormInput
+                    control={control}
+                    name={`facilities.${idx}.name`}
+                    label="Facility Name"
+                    placeholder="e.g. Robotics Lab"
+                    required
+                    disabled={saving}
+                  />
+
+                  <FormInput
+                    control={control}
+                    name={`facilities.${idx}.description`}
+                    label="Description"
                     placeholder="Short description"
+                    disabled={saving}
                   />
                 </div>
               ))}
@@ -343,13 +408,12 @@ export function K12SectionSheet({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={saving}
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      clubsAndHouses: [
-                        ...(draft.clubsAndHouses ?? []),
-                        { name: "", type: "club", description: "" },
-                      ],
+                    clubArray.append({
+                      name: "",
+                      type: "club",
+                      description: "",
                     })
                   }
                 >
@@ -357,73 +421,55 @@ export function K12SectionSheet({
                 </Button>
               </div>
 
-              {(draft.clubsAndHouses ?? []).map((item, idx) => (
+              {clubArray.fields.map((field, idx) => (
                 <div
-                  key={idx}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3"
+                  key={field.id}
+                  className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3"
                 >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={item.name}
-                      onChange={(e) => {
-                        const next = [...(draft.clubsAndHouses ?? [])];
-                        next[idx] = { ...next[idx], name: e.target.value };
-                        setDraft({ ...draft, clubsAndHouses: next });
-                      }}
-                      placeholder="Name (e.g. Tagore House / Eco Club)"
-                    />
-                    <div className="w-32 shrink-0">
-                      <Select
-                        value={item.type}
-                        onValueChange={(val) => {
-                          if (!val) return;
-                          const next = [...(draft.clubsAndHouses ?? [])];
-                          next[idx] = {
-                            ...next[idx],
-                            type: val as "club" | "house" | "activity",
-                          };
-                          setDraft({ ...draft, clubsAndHouses: next });
-                        }}
-                      >
-                        <SelectTrigger className="h-9 w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="club">Club</SelectItem>
-                          <SelectItem value="house">House</SelectItem>
-                          <SelectItem value="activity">Activity</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Item #{idx + 1}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       title="Remove item"
+                      disabled={saving}
                       className="text-error hover:bg-error-subtle hover:text-error"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          clubsAndHouses: (draft.clubsAndHouses ?? []).filter(
-                            (_, i) => i !== idx,
-                          ),
-                        })
-                      }
+                      onClick={() => clubArray.remove(idx)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <Input
-                    value={item.description ?? ""}
-                    onChange={(e) => {
-                      const next = [...(draft.clubsAndHouses ?? [])];
-                      next[idx] = {
-                        ...next[idx],
-                        description: e.target.value,
-                      };
-                      setDraft({ ...draft, clubsAndHouses: next });
-                    }}
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <FormInput
+                      control={control}
+                      name={`clubsAndHouses.${idx}.name`}
+                      label="Name"
+                      placeholder="e.g. Tagore House"
+                      required
+                      disabled={saving}
+                      fieldClassName="sm:col-span-2"
+                    />
+                    <FormSelect
+                      control={control}
+                      name={`clubsAndHouses.${idx}.type`}
+                      label="Type"
+                      options={CLUB_TYPE_OPTIONS}
+                      required
+                      disabled={saving}
+                      triggerClassName="h-9"
+                    />
+                  </div>
+
+                  <FormInput
+                    control={control}
+                    name={`clubsAndHouses.${idx}.description`}
+                    label="Description"
                     placeholder="Short description"
+                    disabled={saving}
                   />
                 </div>
               ))}

@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,12 +14,53 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { FormField, MediaUpload } from "@/components/admin/shared";
+import { FormInput, FormMediaUpload } from "@/components/admin/shared";
 import {
   createEmptyAchievementForm,
   type AchievementFormValues,
 } from "./types";
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
+    "Enter a valid image URL",
+  );
+
+const achievementFormSchema = z.object({
+  groupLabel: z
+    .string()
+    .trim()
+    .min(2, "Enter a group or category (at least 2 characters)")
+    .max(80, "Group name is too long"),
+  session: z
+    .string()
+    .trim()
+    .min(4, "Enter academic session (e.g. 2025-26)")
+    .max(20, "Academic session is too long"),
+  studentName: z
+    .string()
+    .trim()
+    .min(2, "Enter student name (at least 2 characters)")
+    .max(100, "Student name is too long"),
+  scoreOrTitle: z
+    .string()
+    .trim()
+    .min(1, "Enter score or honour")
+    .max(80, "Score or honour is too long"),
+  rankBadge: z.string().trim().max(40, "Rank badge is too long"),
+  displayOrder: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^\d+$/.test(val),
+      "Enter a valid non-negative number",
+    ),
+  imageUrl: optionalUrl,
+});
+
+type AchievementSchemaValues = z.infer<typeof achievementFormSchema>;
 
 interface AchievementFormDialogProps {
   open: boolean;
@@ -33,19 +77,25 @@ export function AchievementFormDialog({
   saving,
   onSubmit,
 }: AchievementFormDialogProps) {
-  const [form, setForm] = useState<AchievementFormValues>(() =>
-    createEmptyAchievementForm(defaultGroup),
-  );
+  const { control, handleSubmit, reset } = useForm<AchievementSchemaValues>({
+    resolver: zodResolver(achievementFormSchema),
+    mode: "onTouched",
+    defaultValues: createEmptyAchievementForm(defaultGroup),
+  });
 
   useEffect(() => {
     if (open) {
-      setForm(createEmptyAchievementForm(defaultGroup));
+      reset(createEmptyAchievementForm(defaultGroup));
     }
-  }, [open, defaultGroup]);
+  }, [open, defaultGroup, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form);
+  async function handleFormSubmit(values: AchievementSchemaValues) {
+    const base = createEmptyAchievementForm(defaultGroup);
+    const ok = await onSubmit({
+      ...base,
+      ...values,
+      displayOrder: values.displayOrder || "0",
+    });
     if (ok) onOpenChange(false);
   }
 
@@ -66,105 +116,80 @@ export function AchievementFormDialog({
 
         <form
           id="achievement-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="space-y-4 py-1"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Group / Category" htmlFor="ach-group" required>
-              <Input
-                id="ach-group"
-                required
-                value={form.groupLabel}
-                onChange={(e) =>
-                  setForm({ ...form, groupLabel: e.target.value })
-                }
-                placeholder="e.g. Class XII Toppers"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="groupLabel"
+              label="Group / Category"
+              placeholder="e.g. Class XII Toppers"
+              required
+              disabled={saving}
+            />
 
-            <FormField label="Academic Session" htmlFor="ach-session" required>
-              <Input
-                id="ach-session"
-                required
-                value={form.session}
-                onChange={(e) => setForm({ ...form, session: e.target.value })}
-                placeholder="e.g. 2025-26"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="session"
+              label="Academic Session"
+              placeholder="e.g. 2025-26"
+              required
+              disabled={saving}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Student Name" htmlFor="ach-student" required>
-              <Input
-                id="ach-student"
-                required
-                value={form.studentName}
-                onChange={(e) =>
-                  setForm({ ...form, studentName: e.target.value })
-                }
-                placeholder="Full student name"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="studentName"
+              label="Student Name"
+              placeholder="Full student name"
+              required
+              disabled={saving}
+            />
 
-            <FormField label="Score / Honour" htmlFor="ach-score" required>
-              <Input
-                id="ach-score"
-                required
-                value={form.scoreOrTitle}
-                onChange={(e) =>
-                  setForm({ ...form, scoreOrTitle: e.target.value })
-                }
-                placeholder="e.g. 98.6% Science"
-              />
-            </FormField>
+            <FormInput
+              control={control}
+              name="scoreOrTitle"
+              label="Score / Honour"
+              placeholder="e.g. 98.6% Science"
+              required
+              disabled={saving}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
+            <FormInput
+              control={control}
+              name="rankBadge"
               label="Rank Badge"
-              htmlFor="ach-rank"
               hint="Optional highlight pill"
-            >
-              <Input
-                id="ach-rank"
-                value={form.rankBadge}
-                onChange={(e) =>
-                  setForm({ ...form, rankBadge: e.target.value })
-                }
-                placeholder="e.g. 1st Rank, Gold Medal"
-              />
-            </FormField>
+              placeholder="e.g. 1st Rank, Gold Medal"
+              disabled={saving}
+            />
 
-            <FormField
+            <FormInput
+              control={control}
+              name="displayOrder"
               label="Display Order"
-              htmlFor="ach-order"
               hint="Lower numbers appear first"
-            >
-              <Input
-                id="ach-order"
-                type="number"
-                min={0}
-                value={form.displayOrder}
-                onChange={(e) =>
-                  setForm({ ...form, displayOrder: e.target.value })
-                }
-              />
-            </FormField>
+              type="number"
+              min={0}
+              disabled={saving}
+            />
           </div>
 
-          <FormField
+          <FormMediaUpload
+            control={control}
+            name="imageUrl"
             label="Student Photo"
             hint="Optional portrait photo for homepage cards"
-          >
-            <MediaUpload
-              purpose="achievement"
-              kind="image"
-              value={form.imageUrl}
-              onChange={(imageUrl) =>
-                setForm((prev) => ({ ...prev, imageUrl }))
-              }
-            />
-          </FormField>
+            purpose="achievement"
+            kind="image"
+            disabled={saving}
+          />
         </form>
 
         <DialogFooter>

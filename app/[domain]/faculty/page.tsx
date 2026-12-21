@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { requireTenantPage } from "@/lib/tenant";
+import Image from "next/image";
 
 interface PageProps {
   params: Promise<{ domain: string }>;
@@ -85,10 +86,12 @@ async function FacultyContent({ params }: PageProps) {
             >
               <div className="flex items-center gap-3.5">
                 {member.photoUrl ? (
-                  <img
+                  <Image
                     src={member.photoUrl}
                     alt={member.name}
-                    className="w-14 h-14 rounded-full object-cover border border-slate-200 shrink-0"
+                    width={56}
+                    height={56}
+                    className="size-14 shrink-0 rounded-full border border-slate-200 object-cover"
                   />
                 ) : (
                   <div

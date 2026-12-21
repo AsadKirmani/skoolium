@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,20 +14,41 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { DatePicker, FormField, MediaUpload } from "@/components/admin/shared";
+  FormDatePicker,
+  FormInput,
+  FormMediaUpload,
+  FormSelect,
+} from "@/components/admin/shared";
 import {
   createEmptyGalleryForm,
   GALLERY_CATEGORIES,
   type GalleryFormValues,
 } from "./types";
+
+const GALLERY_CATEGORY_OPTIONS = GALLERY_CATEGORIES.map((category) => ({
+  value: category,
+  label: category,
+}));
+
+const galleryFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, "Enter a photo title (at least 2 characters)")
+    .max(120, "Photo title is too long"),
+  category: z.string().trim().min(1, "Select a category"),
+  eventDate: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === "" || /^\d{4}-\d{2}-\d{2}$/.test(val),
+      "Pick a valid event date",
+    ),
+  imageUrl: z.string().trim().min(1, "Upload a photo"),
+});
+
+type GallerySchemaValues = z.infer<typeof galleryFormSchema>;
 
 interface GalleryFormDialogProps {
   open: boolean;
@@ -39,17 +63,20 @@ export function GalleryFormDialog({
   saving,
   onSubmit,
 }: GalleryFormDialogProps) {
-  const [form, setForm] = useState<GalleryFormValues>(createEmptyGalleryForm);
+  const { control, handleSubmit, reset } = useForm<GallerySchemaValues>({
+    resolver: zodResolver(galleryFormSchema),
+    mode: "onTouched",
+    defaultValues: createEmptyGalleryForm(),
+  });
 
   useEffect(() => {
     if (open) {
-      setForm(createEmptyGalleryForm());
+      reset(createEmptyGalleryForm());
     }
-  }, [open]);
+  }, [open, reset]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await onSubmit(form);
+  async function handleFormSubmit(values: GallerySchemaValues) {
+    const ok = await onSubmit(values);
     if (ok) onOpenChange(false);
   }
 
@@ -71,61 +98,50 @@ export function GalleryFormDialog({
 
         <form
           id="gallery-form"
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(handleFormSubmit)}
+          noValidate
           className="space-y-4 py-1"
         >
-          <FormField label="Photo Title" htmlFor="gallery-title" required>
-            <Input
-              id="gallery-title"
-              required
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="Annual Sports Day 2026"
-            />
-          </FormField>
+          <FormInput
+            control={control}
+            name="title"
+            label="Photo Title"
+            placeholder="Annual Sports Day 2026"
+            required
+            disabled={saving}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Category" required>
-              <Select
-                value={form.category}
-                onValueChange={(val) => {
-                  if (val) setForm({ ...form, category: val });
-                }}
-              >
-                <SelectTrigger className="h-9 w-full">
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {GALLERY_CATEGORIES.map((category) => (
-                    <SelectItem key={category} value={category}>
-                      {category}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
+            <FormSelect
+              control={control}
+              name="category"
+              label="Category"
+              options={GALLERY_CATEGORY_OPTIONS}
+              placeholder="Select category"
+              required
+              disabled={saving}
+              triggerClassName="h-9"
+            />
 
-            <FormField label="Event Date" htmlFor="gallery-date">
-              <DatePicker
-                id="gallery-date"
-                allowClear
-                placeholder="Optional date"
-                value={form.eventDate}
-                onChange={(eventDate) => setForm({ ...form, eventDate })}
-              />
-            </FormField>
+            <FormDatePicker
+              control={control}
+              name="eventDate"
+              label="Event Date"
+              placeholder="Optional date"
+              allowClear
+              disabled={saving}
+            />
           </div>
 
-          <FormField label="Photo" required>
-            <MediaUpload
-              purpose="gallery"
-              kind="image"
-              value={form.imageUrl}
-              onChange={(imageUrl) =>
-                setForm((prev) => ({ ...prev, imageUrl }))
-              }
-            />
-          </FormField>
+          <FormMediaUpload
+            control={control}
+            name="imageUrl"
+            label="Photo"
+            purpose="gallery"
+            kind="image"
+            required
+            disabled={saving}
+          />
         </form>
 
         <DialogFooter>
@@ -137,11 +153,7 @@ export function GalleryFormDialog({
           >
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form="gallery-form"
-            disabled={saving || !form.imageUrl}
-          >
+          <Button type="submit" form="gallery-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
             Save Photo
           </Button>

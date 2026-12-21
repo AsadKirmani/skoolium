@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { getSchoolByDomain } from "@/lib/tenant";
 import { buildCssVariables } from "@/lib/theme-tokens";
 import {
-  isModuleAllowedForType,
+  isSchoolModuleActive,
   MODULE_LABELS,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
@@ -13,6 +13,7 @@ import {
   PublicMobileNav,
   type PublicNavLink,
 } from "@/components/public/mobile-nav";
+import Image from "next/image";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -55,8 +56,8 @@ export default async function SchoolLayout({ children, params }: LayoutProps) {
 
   const { themeConfig, enabledModules, schoolType } = school;
   const cssVars = buildCssVariables(themeConfig?.tokens);
-  const canShowOptional = (mod: SchoolModuleKey) =>
-    isModuleAllowedForType(schoolType, mod) && Boolean(enabledModules[mod]);
+  const isActive = (mod: SchoolModuleKey) =>
+    isSchoolModuleActive(schoolType, enabledModules, mod);
 
   const navLinks: PublicNavLink[] = [
     { href: to("/"), label: "Home" },
@@ -66,11 +67,11 @@ export default async function SchoolLayout({ children, params }: LayoutProps) {
     { href: to("/academics"), label: MODULE_LABELS[schoolType].programs },
     { href: to("/faculty"), label: MODULE_LABELS[schoolType].faculty },
     { href: to("/campus"), label: MODULE_LABELS[schoolType].campusLife },
-    ...(canShowOptional("achievements")
+    ...(isActive("achievements")
       ? [{ href: to("/#achievements"), label: "Toppers" }]
       : []),
     { href: to("/gallery"), label: "Gallery" },
-    ...(canShowOptional("admissionCrm")
+    ...(isActive("admissionCrm")
       ? [{ href: to("/admission"), label: "Admissions", isPrimary: true }]
       : []),
   ];
@@ -98,7 +99,7 @@ export default async function SchoolLayout({ children, params }: LayoutProps) {
             )}
           </div>
           <div className="flex items-center gap-4">
-            {canShowOptional("tcVerification") && (
+            {isActive("tcVerification") && (
               <Link
                 href={to("/tc-verification")}
                 className="hover:underline underline-offset-2"
@@ -106,7 +107,7 @@ export default async function SchoolLayout({ children, params }: LayoutProps) {
                 TC Verification
               </Link>
             )}
-            {canShowOptional("mandatoryDisclosure") && (
+            {isActive("mandatoryDisclosure") && (
               <Link
                 href={to("/disclosure")}
                 className="hover:underline underline-offset-2"
@@ -123,10 +124,12 @@ export default async function SchoolLayout({ children, params }: LayoutProps) {
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <Link href={to("/")} className="flex items-center gap-3">
             {school.logoUrl ? (
-              <img
+              <Image
                 src={school.logoUrl}
                 alt={school.name}
-                className="w-10 h-10 object-contain"
+                width={48}
+                height={48}
+                className="size-12 shrink-0 rounded-xl border border-border bg-background object-contain p-1"
               />
             ) : (
               <div

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Images, } from "lucide-react";
+import { Images } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +20,7 @@ import { GalleryFormDialog } from "./gallery-form-dialog";
 import { GalleryGrid } from "./gallery-grid";
 import { useGallery } from "./use-gallery";
 import type { GalleryItem } from "./types";
+import Image from "next/image";
 
 export function GalleryManager() {
   const {
@@ -45,16 +46,11 @@ export function GalleryManager() {
 
   return (
     <AdminPage
-        title="Photo Gallery"
-        description="Upload and publish campus, sports, and event photos displayed on your public website."
-        count={!loading ? items.length : undefined}
-        actions={
-          <Button onClick={() => setDialogOpen(true)}>
-            Add Photo
-          </Button>
-        }
-      >
-
+      title="Photo Gallery"
+      description="Upload and publish campus, sports, and event photos displayed on your public website."
+      count={!loading ? items.length : undefined}
+      actions={<Button onClick={() => setDialogOpen(true)}>Add Photo</Button>}
+    >
       {loading ? (
         <CardGridSkeleton
           count={8}
@@ -105,11 +101,13 @@ export function GalleryManager() {
             )}
           </DialogHeader>
           {previewItem && (
-            <div className="overflow-hidden rounded-lg border border-border bg-surface-muted">
-              <img
+            <div className="relative overflow-hidden w-full h-[60vh] rounded-lg border border-border bg-surface-muted">
+              <Image
                 src={previewItem.imageUrl}
                 alt={previewItem.title}
-                className="mx-auto max-h-[65vh] w-full object-contain"
+                fill
+                sizes="(max-width: 1024px) 95vw, 900px"
+                className="object-contain"
               />
             </div>
           )}

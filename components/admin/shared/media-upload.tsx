@@ -13,6 +13,7 @@ import { cn } from "cn";
 import type { UploadPurpose } from "@/lib/storage";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import Image from "next/image";
 
 interface MediaUploadProps {
   purpose: UploadPurpose;
@@ -24,6 +25,7 @@ interface MediaUploadProps {
   presignEndpoint?: string;
   helperText?: string;
   disabled?: boolean;
+  invalid?: boolean;
   className?: string;
 }
 
@@ -79,6 +81,7 @@ export function MediaUpload({
   presignEndpoint = "/api/admin/upload/presign",
   helperText,
   disabled = false,
+  invalid = false,
   className,
 }: MediaUploadProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -157,14 +160,20 @@ export function MediaUpload({
       />
 
       {value ? (
-        <div className="overflow-hidden rounded-lg border border-border bg-surface-muted/60">
+        <div
+          className={cn(
+            "overflow-hidden rounded-lg border border-border bg-surface-muted/60",
+            invalid && "border-destructive ring-3 ring-destructive/20",
+          )}
+        >
           {kind === "image" ? (
-            <div className="relative aspect-video w-full overflow-hidden bg-surface-muted">
-              <img
+            <div className="relative h-40 w-full overflow-hidden bg-surface-muted">
+              <Image
                 src={value}
                 alt="Uploaded preview"
+                fill
+                sizes="(max-width: 640px) 100vw, 480px"
                 className={cn(
-                  "size-full",
                   purpose === "logo" ? "object-contain p-3" : "object-cover",
                 )}
               />
@@ -252,6 +261,7 @@ export function MediaUpload({
             "hover:border-primary/60 hover:bg-accent/50",
             dragging && "border-primary bg-accent/70",
             (disabled || uploading) && "pointer-events-none opacity-60",
+            invalid && "border-destructive ring-3 ring-destructive/20",
           )}
         >
           <div className="flex size-9 items-center justify-center rounded-lg bg-secondary text-primary">
