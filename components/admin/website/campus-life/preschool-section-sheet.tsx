@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { type FieldErrors, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { toast } from "sonner";
 import { Loader2, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
+import { preschoolInstitutionContentSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -25,66 +27,35 @@ export type PreschoolContent = NonNullable<InstitutionContent["preschool"]>;
 export type PreschoolSection =
   "curriculum" | "safety" | "ageCriteria" | "testimonials";
 
-const ageRuleSchema = z
-  .object({
-    programName: z.string().trim().min(1, "Enter programme name").max(80),
-    minMonths: z
-      .string()
-      .trim()
-      .refine((v) => {
-        const n = Number(v);
-        return v !== "" && Number.isInteger(n) && n >= 6 && n <= 120;
-      }, "Enter months between 6 and 120"),
-    maxMonths: z
-      .string()
-      .trim()
-      .refine((v) => {
-        const n = Number(v);
-        return v !== "" && Number.isInteger(n) && n >= 6 && n <= 120;
-      }, "Enter months between 6 and 120"),
-  })
-  .refine((row) => Number(row.maxMonths) >= Number(row.minMonths), {
-    path: ["maxMonths"],
-    message: "Max months must be greater than or equal to min months",
-  });
+const preschoolShape = preschoolInstitutionContentSchema.shape;
 
-const looseAgeRuleSchema = z.object({
-  programName: z.string(),
-  minMonths: z.string(),
-  maxMonths: z.string(),
+const preschoolFormSchema = z.object({
+  teacherChildRatio: preschoolShape.teacherChildRatio,
+  daycareTimings: preschoolShape.daycareTimings,
+  curriculumApproach: preschoolShape.curriculumApproach,
+  daycareDetails: preschoolShape.daycareDetails,
+  holidayCalendarUrl: preschoolShape.holidayCalendarUrl,
+  safetyAndCctvPolicy: preschoolShape.safetyAndCctvPolicy,
+  transportInfo: preschoolShape.transportInfo,
+  ageCriteria: preschoolShape.ageCriteria.unwrap(),
+  parentTestimonials: preschoolShape.parentTestimonials.unwrap(),
 });
 
-const testimonialSchema = z.object({
-  parentName: z.string().trim().min(2, "Enter parent name").max(80),
-  childProgram: z.string().trim().max(60),
-  quote: z.string().trim().min(5, "Enter parent feedback").max(500),
-});
+type PreschoolFormInput = z.input<typeof preschoolFormSchema>;
+type PreschoolFormOutput = z.output<typeof preschoolFormSchema>;
 
-const looseTestimonialSchema = z.object({
-  parentName: z.string(),
-  childProgram: z.string(),
-  quote: z.string(),
-});
-
-function buildPreschoolSchema(section: PreschoolSection | null) {
-  return z.object({
-    teacherChildRatio: z.string().trim().max(40, "Ratio is too long"),
-    daycareTimings: z.string().trim().max(80, "Timings text is too long"),
-    curriculumApproach: z.string().trim().max(1500, "Text is too long"),
-    daycareDetails: z.string().trim().max(1500, "Text is too long"),
-    holidayCalendarUrl: z.string().trim(),
-    safetyAndCctvPolicy: z.string().trim().max(2000, "Text is too long"),
-    transportInfo: z.string().trim().max(1500, "Text is too long"),
-    ageCriteria: z.array(
-      section === "ageCriteria" ? ageRuleSchema : looseAgeRuleSchema,
-    ),
-    parentTestimonials: z.array(
-      section === "testimonials" ? testimonialSchema : looseTestimonialSchema,
-    ),
-  });
-}
-
-type PreschoolFormValues = z.infer<ReturnType<typeof buildPreschoolSchema>>;
+const SECTION_FIELDS: Record<PreschoolSection, (keyof PreschoolFormInput)[]> = {
+  curriculum: [
+    "teacherChildRatio",
+    "daycareTimings",
+    "curriculumApproach",
+    "daycareDetails",
+    "holidayCalendarUrl",
+  ],
+  safety: ["safetyAndCctvPolicy", "transportInfo"],
+  ageCriteria: ["ageCriteria"],
+  testimonials: ["parentTestimonials"],
+};
 
 interface PreschoolSectionSheetProps {
   section: PreschoolSection | null;
@@ -120,7 +91,19 @@ const SECTION_META: Record<
   },
 };
 
-function toFormValues(data: PreschoolContent): PreschoolFormValues {
+function getFirstErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  if ("message" in err && typeof err.message === "string" && err.message) {
+    return err.message;
+  }
+  for (const val of Object.values(err)) {
+    const found = getFirstErrorMessage(val);
+    if (found) return found;
+  }
+  return null;
+}
+
+function toFormValues(data: PreschoolContent): PreschoolFormInput {
   return {
     teacherChildRatio: data.teacherChildRatio ?? "",
     daycareTimings: data.daycareTimings ?? "",
@@ -149,10 +132,12 @@ export function PreschoolSectionSheet({
   saving,
   onSave,
 }: PreschoolSectionSheetProps) {
-  const schema = useMemo(() => buildPreschoolSchema(section), [section]);
-
-  const { control, handleSubmit, reset } = useForm<PreschoolFormValues>({
-    resolver: zodResolver(schema),
+  const { control, handleSubmit, reset } = useForm<
+    PreschoolFormInput,
+    unknown,
+    PreschoolFormOutput
+  >({
+    resolver: zodResolver(preschoolFormSchema),
     mode: "onTouched",
     defaultValues: toFormValues(data),
   });
@@ -167,30 +152,39 @@ export function PreschoolSectionSheet({
     if (section) reset(toFormValues(data));
   }, [section, data, reset]);
 
-  async function onSubmit(values: PreschoolFormValues) {
+  async function onSubmit(values: PreschoolFormOutput) {
     const payload: PreschoolContent = {
       ...data,
-      teacherChildRatio: values.teacherChildRatio,
-      daycareTimings: values.daycareTimings,
-      curriculumApproach: values.curriculumApproach,
-      daycareDetails: values.daycareDetails,
-      holidayCalendarUrl: values.holidayCalendarUrl,
-      safetyAndCctvPolicy: values.safetyAndCctvPolicy,
-      transportInfo: values.transportInfo,
-      ageCriteria: values.ageCriteria.map((r) => ({
-        programName: r.programName,
-        minMonths: Number(r.minMonths),
-        maxMonths: Number(r.maxMonths),
-      })),
+      teacherChildRatio: values.teacherChildRatio ?? "",
+      daycareTimings: values.daycareTimings ?? "",
+      curriculumApproach: values.curriculumApproach ?? "",
+      daycareDetails: values.daycareDetails ?? "",
+      holidayCalendarUrl: values.holidayCalendarUrl ?? "",
+      safetyAndCctvPolicy: values.safetyAndCctvPolicy ?? "",
+      transportInfo: values.transportInfo ?? "",
+      ageCriteria: values.ageCriteria,
       parentTestimonials: values.parentTestimonials.map((t) => ({
         parentName: t.parentName,
-        childProgram: t.childProgram,
+        childProgram: t.childProgram ?? "",
         quote: t.quote,
       })),
     };
 
     const ok = await onSave(payload);
     if (ok) onOpenChange(false);
+  }
+
+  function onInvalid(errors: FieldErrors<PreschoolFormInput>) {
+    if (!section) return;
+    const hasActiveSectionError = SECTION_FIELDS[section].some(
+      (key) => key in errors,
+    );
+    if (!hasActiveSectionError) {
+      toast.error(
+        getFirstErrorMessage(errors) ||
+          "Another preschool section has invalid data. Please review and fix it.",
+      );
+    }
   }
 
   const meta = section ? SECTION_META[section] : null;
@@ -210,7 +204,7 @@ export function PreschoolSectionSheet({
 
         <form
           id="preschool-section-form"
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >

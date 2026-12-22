@@ -65,10 +65,11 @@ export function optionalIntField(min = 0, max = 100000) {
   return z
     .union([z.number(), z.string(), z.null(), z.undefined()])
     .transform((val) => {
-      if (val === undefined || val === null) return undefined;
+      if (val === undefined) return undefined;
+      if (val === null) return null;
       if (typeof val === "string") {
         const trimmed = val.trim();
-        return trimmed === "" ? undefined : Number(trimmed);
+        return trimmed === "" ? null : Number(trimmed);
       }
       return val;
     })
@@ -78,6 +79,7 @@ export function optionalIntField(min = 0, max = 100000) {
         .int("Enter a whole number")
         .min(min, `Must be at least ${min}`)
         .max(max, `Must be at most ${max}`)
+        .nullable()
         .optional(),
     );
 }

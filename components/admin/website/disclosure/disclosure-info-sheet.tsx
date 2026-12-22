@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { Controller, type FieldErrors, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { disclosureInfoSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -18,65 +20,16 @@ import { Switch } from "@/components/ui/switch";
 import { FormInput } from "@/components/admin/shared";
 import type { DisclosureInfoState, DisclosureSection } from "./types";
 
-const optionalNonNegInt = z
-  .string()
-  .trim()
-  .refine((val) => val === "" || /^\d+$/.test(val), "Enter a valid number");
+const disclosureShape = disclosureInfoSchema.shape;
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || /^https?:\/\/.+/i.test(val),
-    "Enter a valid URL starting with https://",
-  );
+const disclosureFormSchema = z.object({
+  general: disclosureShape.general.unwrap(),
+  staff: disclosureShape.staff.unwrap().omit({ principalCount: true }),
+  infrastructure: disclosureShape.infrastructure.unwrap(),
+});
 
-function buildDisclosureSchema(section: DisclosureSection | null) {
-  return z.object({
-    general: z.object({
-      affiliationNo: z
-        .string()
-        .trim()
-        .max(40, "Affiliation number is too long"),
-      schoolCode: z.string().trim().max(40, "School code is too long"),
-      principalName: z.string().trim().max(100, "Principal name is too long"),
-      principalQualification: z
-        .string()
-        .trim()
-        .max(120, "Qualification is too long"),
-    }),
-    staff: z.object({
-      totalTeachers:
-        section === "staff" ? optionalNonNegInt : z.string().trim(),
-      pgt: section === "staff" ? optionalNonNegInt : z.string().trim(),
-      tgt: section === "staff" ? optionalNonNegInt : z.string().trim(),
-      prt: section === "staff" ? optionalNonNegInt : z.string().trim(),
-      teacherSectionRatio: z.string().trim().max(40, "Ratio text is too long"),
-      specialEducator: z.string().trim().max(120, "Text is too long"),
-      counsellor: z.string().trim().max(120, "Text is too long"),
-    }),
-    infrastructure: z.object({
-      campusAreaSqMtr: z
-        .string()
-        .trim()
-        .max(80, "Campus area text is too long"),
-      classroomsCount: z
-        .string()
-        .trim()
-        .max(120, "Classrooms text is too long"),
-      labsCount: z.string().trim().max(160, "Labs text is too long"),
-      girlsToilets:
-        section === "infrastructure" ? optionalNonNegInt : z.string().trim(),
-      boysToilets:
-        section === "infrastructure" ? optionalNonNegInt : z.string().trim(),
-      inspectionVideoUrl:
-        section === "infrastructure" ? optionalUrl : z.string().trim(),
-      internetFacility: z.boolean(),
-    }),
-  });
-}
-
-type DisclosureFormValues = z.infer<ReturnType<typeof buildDisclosureSchema>>;
+type DisclosureFormInput = z.input<typeof disclosureFormSchema>;
+type DisclosureFormOutput = z.output<typeof disclosureFormSchema>;
 
 interface DisclosureInfoSheetProps {
   section: DisclosureSection | null;
@@ -105,17 +58,23 @@ const SECTION_META: Record<
   },
 };
 
-function toNumString(val?: number): string {
+function getFirstErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  if ("message" in err && typeof err.message === "string" && err.message) {
+    return err.message;
+  }
+  for (const val of Object.values(err)) {
+    const found = getFirstErrorMessage(val);
+    if (found) return found;
+  }
+  return null;
+}
+
+function toNumString(val?: number | null): string {
   return typeof val === "number" && !Number.isNaN(val) ? String(val) : "";
 }
 
-function parseOptionalNumber(raw: string): number | undefined {
-  if (raw.trim() === "") return undefined;
-  const num = Number(raw);
-  return Number.isNaN(num) ? undefined : Math.max(0, num);
-}
-
-function toFormValues(info: DisclosureInfoState): DisclosureFormValues {
+function toFormValues(info: DisclosureInfoState): DisclosureFormInput {
   return {
     general: {
       affiliationNo: info.general?.affiliationNo ?? "",
@@ -151,10 +110,12 @@ export function DisclosureInfoSheet({
   saving,
   onSave,
 }: DisclosureInfoSheetProps) {
-  const schema = useMemo(() => buildDisclosureSchema(section), [section]);
-
-  const { control, handleSubmit, reset } = useForm<DisclosureFormValues>({
-    resolver: zodResolver(schema),
+  const { control, handleSubmit, reset } = useForm<
+    DisclosureFormInput,
+    unknown,
+    DisclosureFormOutput
+  >({
+    resolver: zodResolver(disclosureFormSchema),
     mode: "onTouched",
     defaultValues: toFormValues(info),
   });
@@ -165,37 +126,50 @@ export function DisclosureInfoSheet({
     }
   }, [section, info, reset]);
 
-  async function onSubmit(values: DisclosureFormValues) {
+  async function onSubmit(values: DisclosureFormOutput) {
     const nextInfo: DisclosureInfoState = {
       ...info,
       general: {
         ...info.general,
-        ...values.general,
+        affiliationNo: values.general.affiliationNo ?? "",
+        schoolCode: values.general.schoolCode ?? "",
+        principalName: values.general.principalName ?? "",
+        principalQualification: values.general.principalQualification ?? "",
       },
       staff: {
         ...info.staff,
-        totalTeachers: parseOptionalNumber(values.staff.totalTeachers),
-        pgt: parseOptionalNumber(values.staff.pgt),
-        tgt: parseOptionalNumber(values.staff.tgt),
-        prt: parseOptionalNumber(values.staff.prt),
-        teacherSectionRatio: values.staff.teacherSectionRatio,
-        specialEducator: values.staff.specialEducator,
-        counsellor: values.staff.counsellor,
+        totalTeachers: values.staff.totalTeachers ?? undefined,
+        pgt: values.staff.pgt ?? undefined,
+        tgt: values.staff.tgt ?? undefined,
+        prt: values.staff.prt ?? undefined,
+        teacherSectionRatio: values.staff.teacherSectionRatio ?? "",
+        specialEducator: values.staff.specialEducator ?? "",
+        counsellor: values.staff.counsellor ?? "",
       },
       infrastructure: {
         ...info.infrastructure,
-        campusAreaSqMtr: values.infrastructure.campusAreaSqMtr,
-        classroomsCount: values.infrastructure.classroomsCount,
-        labsCount: values.infrastructure.labsCount,
-        girlsToilets: parseOptionalNumber(values.infrastructure.girlsToilets),
-        boysToilets: parseOptionalNumber(values.infrastructure.boysToilets),
-        inspectionVideoUrl: values.infrastructure.inspectionVideoUrl,
-        internetFacility: values.infrastructure.internetFacility,
+        campusAreaSqMtr: values.infrastructure.campusAreaSqMtr ?? "",
+        classroomsCount: values.infrastructure.classroomsCount ?? "",
+        labsCount: values.infrastructure.labsCount ?? "",
+        girlsToilets: values.infrastructure.girlsToilets ?? undefined,
+        boysToilets: values.infrastructure.boysToilets ?? undefined,
+        inspectionVideoUrl: values.infrastructure.inspectionVideoUrl ?? "",
+        internetFacility: Boolean(values.infrastructure.internetFacility),
       },
     };
 
     const ok = await onSave(nextInfo);
     if (ok) onOpenChange(false);
+  }
+
+  function onInvalid(errors: FieldErrors<DisclosureFormInput>) {
+    if (!section) return;
+    if (!(section in errors)) {
+      toast.error(
+        getFirstErrorMessage(errors) ||
+          "Another disclosure section has invalid data. Please review and fix it.",
+      );
+    }
   }
 
   const meta = section ? SECTION_META[section] : null;
@@ -215,7 +189,7 @@ export function DisclosureInfoSheet({
 
         <form
           id="disclosure-section-form"
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
@@ -395,7 +369,7 @@ export function DisclosureInfoSheet({
                       </p>
                     </div>
                     <Switch
-                      checked={field.value}
+                      checked={Boolean(field.value)}
                       disabled={saving}
                       onCheckedChange={field.onChange}
                     />

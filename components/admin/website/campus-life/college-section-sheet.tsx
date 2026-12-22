@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { type FieldErrors, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { toast } from "sonner";
 import { Loader2, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
+import { collegeInstitutionContentSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -25,70 +27,47 @@ export type CollegeContent = NonNullable<InstitutionContent["college"]>;
 export type CollegeSection =
   "affiliation" | "placements" | "committees" | "accreditation";
 
-const requiredUrl = z
-  .string()
-  .trim()
-  .min(1, "Enter PDF URL")
-  .refine(
-    (val) => val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid URL starting with https://",
-  );
+const collegeShape = collegeInstitutionContentSchema.shape;
 
-const statSchema = z.object({
-  label: z.string().trim().min(1, "Enter metric label").max(80),
-  value: z.string().trim().min(1, "Enter value").max(40),
+const collegeFormSchema = z.object({
+  affiliationDetails: collegeShape.affiliationDetails,
+  naacGrade: collegeShape.naacGrade,
+  nirfRank: collegeShape.nirfRank,
+  prospectusUrl: collegeShape.prospectusUrl,
+  academicCalendarUrl: collegeShape.academicCalendarUrl,
+  scholarshipInfo: collegeShape.scholarshipInfo,
+  placementOverview: collegeShape.placementOverview,
+  recruitersText: z
+    .string()
+    .trim()
+    .transform((raw) =>
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .pipe(collegeShape.topRecruiters.unwrap()),
+  placementStats: collegeShape.placementStats.unwrap(),
+  committees: collegeShape.committees.unwrap(),
+  accreditationDocs: collegeShape.accreditationDocs.unwrap(),
 });
 
-const looseStatSchema = z.object({
-  label: z.string(),
-  value: z.string(),
-});
+type CollegeFormInput = z.input<typeof collegeFormSchema>;
+type CollegeFormOutput = z.output<typeof collegeFormSchema>;
 
-const committeeSchema = z.object({
-  name: z.string().trim().min(2, "Enter committee name").max(100),
-  contactOrUrl: z.string().trim().max(200),
-  description: z.string().trim().max(300),
-});
-
-const looseCommitteeSchema = z.object({
-  name: z.string(),
-  contactOrUrl: z.string(),
-  description: z.string(),
-});
-
-const docSchema = z.object({
-  title: z.string().trim().min(2, "Enter document title").max(120),
-  fileUrl: requiredUrl,
-});
-
-const looseDocSchema = z.object({
-  title: z.string(),
-  fileUrl: z.string(),
-});
-
-function buildCollegeSchema(section: CollegeSection | null) {
-  return z.object({
-    affiliationDetails: z.string().trim().max(200, "Text is too long"),
-    naacGrade: z.string().trim().max(20, "Grade is too long"),
-    nirfRank: z.string().trim().max(40, "Rank is too long"),
-    prospectusUrl: z.string().trim(),
-    academicCalendarUrl: z.string().trim(),
-    scholarshipInfo: z.string().trim().max(2000, "Text is too long"),
-    placementOverview: z.string().trim().max(2000, "Text is too long"),
-    recruitersText: z.string().trim().max(1000, "Recruiters list is too long"),
-    placementStats: z.array(
-      section === "placements" ? statSchema : looseStatSchema,
-    ),
-    committees: z.array(
-      section === "committees" ? committeeSchema : looseCommitteeSchema,
-    ),
-    accreditationDocs: z.array(
-      section === "accreditation" ? docSchema : looseDocSchema,
-    ),
-  });
-}
-
-type CollegeFormValues = z.infer<ReturnType<typeof buildCollegeSchema>>;
+const SECTION_FIELDS: Record<CollegeSection, (keyof CollegeFormInput)[]> = {
+  affiliation: [
+    "affiliationDetails",
+    "naacGrade",
+    "nirfRank",
+    "prospectusUrl",
+    "academicCalendarUrl",
+    "scholarshipInfo",
+  ],
+  placements: ["placementOverview", "recruitersText", "placementStats"],
+  committees: ["committees"],
+  accreditation: ["accreditationDocs"],
+};
 
 interface CollegeSectionSheetProps {
   section: CollegeSection | null;
@@ -124,7 +103,19 @@ const SECTION_META: Record<
   },
 };
 
-function toFormValues(data: CollegeContent): CollegeFormValues {
+function getFirstErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  if ("message" in err && typeof err.message === "string" && err.message) {
+    return err.message;
+  }
+  for (const val of Object.values(err)) {
+    const found = getFirstErrorMessage(val);
+    if (found) return found;
+  }
+  return null;
+}
+
+function toFormValues(data: CollegeContent): CollegeFormInput {
   return {
     affiliationDetails: data.affiliationDetails ?? "",
     naacGrade: data.naacGrade ?? "",
@@ -157,10 +148,12 @@ export function CollegeSectionSheet({
   saving,
   onSave,
 }: CollegeSectionSheetProps) {
-  const schema = useMemo(() => buildCollegeSchema(section), [section]);
-
-  const { control, handleSubmit, reset } = useForm<CollegeFormValues>({
-    resolver: zodResolver(schema),
+  const { control, handleSubmit, reset } = useForm<
+    CollegeFormInput,
+    unknown,
+    CollegeFormOutput
+  >({
+    resolver: zodResolver(collegeFormSchema),
     mode: "onTouched",
     defaultValues: toFormValues(data),
   });
@@ -173,30 +166,42 @@ export function CollegeSectionSheet({
     if (section) reset(toFormValues(data));
   }, [section, data, reset]);
 
-  async function onSubmit(values: CollegeFormValues) {
+  async function onSubmit(values: CollegeFormOutput) {
     const payload: CollegeContent = {
       ...data,
-      affiliationDetails: values.affiliationDetails,
-      naacGrade: values.naacGrade,
-      nirfRank: values.nirfRank,
-      prospectusUrl: values.prospectusUrl,
-      academicCalendarUrl: values.academicCalendarUrl,
-      scholarshipInfo: values.scholarshipInfo,
-      placementOverview: values.placementOverview,
+      affiliationDetails: values.affiliationDetails ?? "",
+      naacGrade: values.naacGrade ?? "",
+      nirfRank: values.nirfRank ?? "",
+      prospectusUrl: values.prospectusUrl ?? "",
+      academicCalendarUrl: values.academicCalendarUrl ?? "",
+      scholarshipInfo: values.scholarshipInfo ?? "",
+      placementOverview: values.placementOverview ?? "",
       topRecruiters:
-        section === "placements"
-          ? values.recruitersText
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : data.topRecruiters,
+        section === "placements" ? values.recruitersText : data.topRecruiters,
       placementStats: values.placementStats,
-      committees: values.committees,
+      committees: values.committees.map((c) => ({
+        name: c.name,
+        contactOrUrl: c.contactOrUrl ?? "",
+        description: c.description ?? "",
+      })),
       accreditationDocs: values.accreditationDocs,
     };
 
     const ok = await onSave(payload);
     if (ok) onOpenChange(false);
+  }
+
+  function onInvalid(errors: FieldErrors<CollegeFormInput>) {
+    if (!section) return;
+    const hasActiveSectionError = SECTION_FIELDS[section].some(
+      (key) => key in errors,
+    );
+    if (!hasActiveSectionError) {
+      toast.error(
+        getFirstErrorMessage(errors) ||
+          "Another college section has invalid data. Please review and fix it.",
+      );
+    }
   }
 
   const meta = section ? SECTION_META[section] : null;
@@ -216,7 +221,7 @@ export function CollegeSectionSheet({
 
         <form
           id="college-section-form"
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >

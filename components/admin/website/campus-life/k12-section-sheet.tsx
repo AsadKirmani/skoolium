@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { type FieldErrors, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { toast } from "sonner";
 import { Loader2, Trash2 } from "lucide-react";
 import type { InstitutionContent } from "@/types/school";
+import { k12InstitutionContentSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -31,63 +33,38 @@ const CLUB_TYPE_OPTIONS = [
   { value: "activity", label: "Activity" },
 ] as const;
 
-const routeSchema = z.object({
-  routeName: z.string().trim().min(1, "Enter route name").max(80),
-  timing: z.string().trim().max(40),
-  stops: z.string().trim().min(2, "Enter major stops").max(300),
+const k12Shape = k12InstitutionContentSchema.shape;
+
+const k12FormSchema = z.object({
+  boardName: k12Shape.boardName,
+  affiliationNumber: k12Shape.affiliationNumber,
+  academicCalendarUrl: k12Shape.academicCalendarUrl,
+  examScheduleUrl: k12Shape.examScheduleUrl,
+  handbookUrl: k12Shape.handbookUrl,
+  curriculumOverview: k12Shape.curriculumOverview,
+  reportCardNote: k12Shape.reportCardNote,
+  transportRoutes: k12Shape.transportRoutes.unwrap(),
+  facilities: k12Shape.facilities.unwrap(),
+  clubsAndHouses: k12Shape.clubsAndHouses.unwrap(),
 });
 
-const looseRouteSchema = z.object({
-  routeName: z.string(),
-  timing: z.string(),
-  stops: z.string(),
-});
+type K12FormInput = z.input<typeof k12FormSchema>;
+type K12FormOutput = z.output<typeof k12FormSchema>;
 
-const facilitySchema = z.object({
-  name: z.string().trim().min(2, "Enter facility name").max(80),
-  description: z.string().trim().max(300),
-});
-
-const looseFacilitySchema = z.object({
-  name: z.string(),
-  description: z.string(),
-});
-
-const clubSchema = z.object({
-  name: z.string().trim().min(2, "Enter name").max(80),
-  type: z.enum(["club", "house", "activity"]),
-  description: z.string().trim().max(300),
-});
-
-const looseClubSchema = z.object({
-  name: z.string(),
-  type: z.enum(["club", "house", "activity"]),
-  description: z.string(),
-});
-
-function buildK12Schema(section: K12Section | null) {
-  return z.object({
-    boardName: z.string().trim().max(80, "Board name is too long"),
-    affiliationNumber: z
-      .string()
-      .trim()
-      .max(50, "Affiliation number is too long"),
-    academicCalendarUrl: z.string().trim(),
-    examScheduleUrl: z.string().trim(),
-    handbookUrl: z.string().trim(),
-    curriculumOverview: z.string().trim().max(2000, "Text is too long"),
-    reportCardNote: z.string().trim().max(1000, "Text is too long"),
-    transportRoutes: z.array(
-      section === "transport" ? routeSchema : looseRouteSchema,
-    ),
-    facilities: z.array(
-      section === "facilities" ? facilitySchema : looseFacilitySchema,
-    ),
-    clubsAndHouses: z.array(section === "clubs" ? clubSchema : looseClubSchema),
-  });
-}
-
-type K12FormValues = z.infer<ReturnType<typeof buildK12Schema>>;
+const SECTION_FIELDS: Record<K12Section, (keyof K12FormInput)[]> = {
+  academics: [
+    "boardName",
+    "affiliationNumber",
+    "academicCalendarUrl",
+    "examScheduleUrl",
+    "handbookUrl",
+    "curriculumOverview",
+    "reportCardNote",
+  ],
+  transport: ["transportRoutes"],
+  facilities: ["facilities"],
+  clubs: ["clubsAndHouses"],
+};
 
 interface K12SectionSheetProps {
   section: K12Section | null;
@@ -119,7 +96,19 @@ const SECTION_META: Record<K12Section, { title: string; description: string }> =
     },
   };
 
-function toFormValues(data: K12Content): K12FormValues {
+function getFirstErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  if ("message" in err && typeof err.message === "string" && err.message) {
+    return err.message;
+  }
+  for (const val of Object.values(err)) {
+    const found = getFirstErrorMessage(val);
+    if (found) return found;
+  }
+  return null;
+}
+
+function toFormValues(data: K12Content): K12FormInput {
   return {
     boardName: data.boardName ?? "",
     affiliationNumber: data.affiliationNumber ?? "",
@@ -152,10 +141,12 @@ export function K12SectionSheet({
   saving,
   onSave,
 }: K12SectionSheetProps) {
-  const schema = useMemo(() => buildK12Schema(section), [section]);
-
-  const { control, handleSubmit, reset } = useForm<K12FormValues>({
-    resolver: zodResolver(schema),
+  const { control, handleSubmit, reset } = useForm<
+    K12FormInput,
+    unknown,
+    K12FormOutput
+  >({
+    resolver: zodResolver(k12FormSchema),
     mode: "onTouched",
     defaultValues: toFormValues(data),
   });
@@ -168,12 +159,45 @@ export function K12SectionSheet({
     if (section) reset(toFormValues(data));
   }, [section, data, reset]);
 
-  async function onSubmit(values: K12FormValues) {
+  async function onSubmit(values: K12FormOutput) {
     const ok = await onSave({
       ...data,
-      ...values,
+      boardName: values.boardName ?? "",
+      affiliationNumber: values.affiliationNumber ?? "",
+      academicCalendarUrl: values.academicCalendarUrl ?? "",
+      examScheduleUrl: values.examScheduleUrl ?? "",
+      handbookUrl: values.handbookUrl ?? "",
+      curriculumOverview: values.curriculumOverview ?? "",
+      reportCardNote: values.reportCardNote ?? "",
+      transportRoutes: values.transportRoutes.map((r) => ({
+        routeName: r.routeName,
+        stops: r.stops,
+        timing: r.timing ?? "",
+      })),
+      facilities: values.facilities.map((f) => ({
+        name: f.name,
+        description: f.description ?? "",
+      })),
+      clubsAndHouses: values.clubsAndHouses.map((c) => ({
+        name: c.name,
+        type: c.type,
+        description: c.description ?? "",
+      })),
     });
     if (ok) onOpenChange(false);
+  }
+
+  function onInvalid(errors: FieldErrors<K12FormInput>) {
+    if (!section) return;
+    const hasActiveSectionError = SECTION_FIELDS[section].some(
+      (key) => key in errors,
+    );
+    if (!hasActiveSectionError) {
+      toast.error(
+        getFirstErrorMessage(errors) ||
+          "Another K-12 section has invalid data. Please review and fix it.",
+      );
+    }
   }
 
   const meta = section ? SECTION_META[section] : null;
@@ -193,7 +217,7 @@ export function K12SectionSheet({
 
         <form
           id="k12-section-form"
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >

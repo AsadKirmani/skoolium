@@ -23,8 +23,12 @@ import { MediaUpload } from "./media-upload";
 import { Button } from "@/components/ui/button";
 import { Eye, EyeOff } from "lucide-react";
 
-interface BaseRhfFieldProps<T extends FieldValues> {
-  control: Control<T>;
+interface BaseRhfFieldProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> {
+  control: Control<T, TContext, TTransformed>;
   name: FieldPath<T>;
   label: string;
   required?: boolean;
@@ -36,13 +40,21 @@ interface BaseRhfFieldProps<T extends FieldValues> {
 /* 1. FormInput (wraps shadcn Base-UI Input)                                  */
 /* -------------------------------------------------------------------------- */
 
-type FormInputProps<T extends FieldValues> = BaseRhfFieldProps<T> &
+type FormInputProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> = BaseRhfFieldProps<T, TContext, TTransformed> &
   Omit<
     React.ComponentProps<typeof Input>,
     "name" | "value" | "defaultValue" | "onChange" | "onBlur"
   >;
 
-export function FormInput<T extends FieldValues>({
+export function FormInput<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+>({
   control,
   name,
   label,
@@ -51,7 +63,7 @@ export function FormInput<T extends FieldValues>({
   fieldClassName,
   id,
   ...inputProps
-}: FormInputProps<T>) {
+}: FormInputProps<T, TContext, TTransformed>) {
   const autoId = React.useId();
   const fieldId = id ?? autoId;
 
@@ -91,13 +103,21 @@ export function FormInput<T extends FieldValues>({
 /* 2. FormTextarea                                                            */
 /* -------------------------------------------------------------------------- */
 
-type FormTextareaProps<T extends FieldValues> = BaseRhfFieldProps<T> &
+type FormTextareaProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> = BaseRhfFieldProps<T, TContext, TTransformed> &
   Omit<
     React.ComponentProps<typeof Textarea>,
     "name" | "value" | "defaultValue" | "onChange" | "onBlur"
   >;
 
-export function FormTextarea<T extends FieldValues>({
+export function FormTextarea<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+>({
   control,
   name,
   label,
@@ -106,7 +126,7 @@ export function FormTextarea<T extends FieldValues>({
   fieldClassName,
   id,
   ...textareaProps
-}: FormTextareaProps<T>) {
+}: FormTextareaProps<T, TContext, TTransformed>) {
   const autoId = React.useId();
   const fieldId = id ?? autoId;
 
@@ -151,7 +171,11 @@ interface SelectOption {
   label: string;
 }
 
-interface FormSelectProps<T extends FieldValues> extends BaseRhfFieldProps<T> {
+interface FormSelectProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> extends BaseRhfFieldProps<T, TContext, TTransformed> {
   options: readonly SelectOption[];
   placeholder?: string;
   disabled?: boolean;
@@ -159,7 +183,11 @@ interface FormSelectProps<T extends FieldValues> extends BaseRhfFieldProps<T> {
   triggerClassName?: string;
 }
 
-export function FormSelect<T extends FieldValues>({
+export function FormSelect<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+>({
   control,
   name,
   label,
@@ -171,7 +199,7 @@ export function FormSelect<T extends FieldValues>({
   disabled,
   id,
   triggerClassName,
-}: FormSelectProps<T>) {
+}: FormSelectProps<T, TContext, TTransformed>) {
   const autoId = React.useId();
   const fieldId = id ?? autoId;
 
@@ -235,10 +263,18 @@ export function FormSelect<T extends FieldValues>({
 /* 4. FormDatePicker                                                          */
 /* -------------------------------------------------------------------------- */
 
-type FormDatePickerProps<T extends FieldValues> = BaseRhfFieldProps<T> &
+type FormDatePickerProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> = BaseRhfFieldProps<T, TContext, TTransformed> &
   Omit<React.ComponentProps<typeof DatePicker>, "value" | "onChange">;
 
-export function FormDatePicker<T extends FieldValues>({
+export function FormDatePicker<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+>({
   control,
   name,
   label,
@@ -248,7 +284,7 @@ export function FormDatePicker<T extends FieldValues>({
   id,
   className,
   ...pickerProps
-}: FormDatePickerProps<T>) {
+}: FormDatePickerProps<T, TContext, TTransformed>) {
   const autoId = React.useId();
   const fieldId = id ?? autoId;
 
@@ -286,10 +322,18 @@ export function FormDatePicker<T extends FieldValues>({
 /* 5. FormMediaUpload                                                         */
 /* -------------------------------------------------------------------------- */
 
-type FormMediaUploadProps<T extends FieldValues> = BaseRhfFieldProps<T> &
+type FormMediaUploadProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> = BaseRhfFieldProps<T, TContext, TTransformed> &
   Omit<React.ComponentProps<typeof MediaUpload>, "value" | "onChange">;
 
-export function FormMediaUpload<T extends FieldValues>({
+export function FormMediaUpload<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+>({
   control,
   name,
   label,
@@ -297,7 +341,7 @@ export function FormMediaUpload<T extends FieldValues>({
   hint,
   fieldClassName,
   ...uploadProps
-}: FormMediaUploadProps<T>) {
+}: FormMediaUploadProps<T, TContext, TTransformed>) {
   return (
     <Controller
       control={control}
@@ -326,12 +370,17 @@ export function FormMediaUpload<T extends FieldValues>({
 /* 6. FormPasswordInput (Input + show/hide toggle)                            */
 /* -------------------------------------------------------------------------- */
 
-type FormPasswordInputProps<T extends FieldValues> = Omit<
-  FormInputProps<T>,
-  "type"
->;
+type FormPasswordInputProps<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+> = Omit<FormInputProps<T, TContext, TTransformed>, "type">;
 
-export function FormPasswordInput<T extends FieldValues>({
+export function FormPasswordInput<
+  T extends FieldValues,
+  TContext = unknown,
+  TTransformed = T,
+>({
   control,
   name,
   label,
@@ -342,7 +391,7 @@ export function FormPasswordInput<T extends FieldValues>({
   className,
   disabled,
   ...inputProps
-}: FormPasswordInputProps<T>) {
+}: FormPasswordInputProps<T, TContext, TTransformed>) {
   const autoId = React.useId();
   const fieldId = id ?? autoId;
   const [showPassword, setShowPassword] = React.useState(false);
