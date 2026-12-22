@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { createStaffSchema } from "@/lib/validators";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,21 +27,6 @@ import {
   type StaffRole,
 } from "./types";
 
-const createStaffSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Full name must be at least 2 characters")
-    .max(100, "Full name is too long"),
-  email: z.string().trim().email("Enter a valid email address"),
-  password: z
-    .string()
-    .min(10, "Password must be at least 10 characters")
-    .max(128, "Password is too long"),
-  role: z.enum(["school_admin", "cms_manager", "crm_manager"], {
-    message: "Select a staff role",
-  }),
-});
 
 type CreateStaffSchemaValues = z.infer<typeof createStaffSchema>;
 

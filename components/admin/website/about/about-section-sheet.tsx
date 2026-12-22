@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { type FieldErrors, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
+import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { aboutContentSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -21,25 +23,18 @@ import {
 } from "@/components/admin/shared";
 import type { AboutFormState, AboutSection } from "./types";
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid image URL",
-  );
+type AboutSchemaInput = z.input<typeof aboutContentSchema>;
+type AboutSchemaOutput = z.output<typeof aboutContentSchema>;
 
-const aboutFormSchema = z.object({
-  history: z.string().trim().max(3000, "History text is too long"),
-  vision: z.string().trim().max(1000, "Vision statement is too long"),
-  mission: z.string().trim().max(1000, "Mission statement is too long"),
-  principalName: z.string().trim().max(100, "Name is too long"),
-  principalTitle: z.string().trim().max(80, "Title is too long"),
-  principalPhotoUrl: optionalUrl,
-  principalMessage: z.string().trim().max(3000, "Message is too long"),
-});
-
-type AboutSchemaValues = z.infer<typeof aboutFormSchema>;
+const SECTION_FIELDS: Record<AboutSection, (keyof AboutSchemaInput)[]> = {
+  overview: ["history", "vision", "mission"],
+  principal: [
+    "principalName",
+    "principalTitle",
+    "principalPhotoUrl",
+    "principalMessage",
+  ],
+};
 
 interface AboutSectionSheetProps {
   section: AboutSection | null;
@@ -64,7 +59,19 @@ const SECTION_META: Record<
   },
 };
 
-function toFormValues(about: AboutFormState): AboutSchemaValues {
+function getFirstErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  if ("message" in err && typeof err.message === "string" && err.message) {
+    return err.message;
+  }
+  for (const val of Object.values(err)) {
+    const found = getFirstErrorMessage(val);
+    if (found) return found;
+  }
+  return null;
+}
+
+function toFormValues(about: AboutFormState): AboutSchemaInput {
   return {
     history: about.history ?? "",
     vision: about.vision ?? "",
@@ -83,8 +90,12 @@ export function AboutSectionSheet({
   saving,
   onSave,
 }: AboutSectionSheetProps) {
-  const { control, handleSubmit, reset } = useForm<AboutSchemaValues>({
-    resolver: zodResolver(aboutFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    AboutSchemaInput,
+    unknown,
+    AboutSchemaOutput
+  >({
+    resolver: zodResolver(aboutContentSchema),
     mode: "onTouched",
     defaultValues: toFormValues(about),
   });
@@ -95,12 +106,31 @@ export function AboutSectionSheet({
     }
   }, [section, about, reset]);
 
-  async function onSubmit(values: AboutSchemaValues) {
+  async function onSubmit(values: AboutSchemaOutput) {
     const ok = await onSave({
       ...about,
-      ...values,
+      history: values.history ?? "",
+      vision: values.vision ?? "",
+      mission: values.mission ?? "",
+      principalName: values.principalName ?? "",
+      principalTitle: values.principalTitle ?? "",
+      principalPhotoUrl: values.principalPhotoUrl ?? "",
+      principalMessage: values.principalMessage ?? "",
     });
     if (ok) onOpenChange(false);
+  }
+
+  function onInvalid(errors: FieldErrors<AboutSchemaInput>) {
+    if (!section) return;
+    const hasActiveSectionError = SECTION_FIELDS[section].some(
+      (key) => key in errors,
+    );
+    if (!hasActiveSectionError) {
+      toast.error(
+        getFirstErrorMessage(errors) ||
+          "Another About section has invalid data. Please review and fix it.",
+      );
+    }
   }
 
   const meta = section ? SECTION_META[section] : null;
@@ -120,7 +150,7 @@ export function AboutSectionSheet({
 
         <form
           id="about-section-form"
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import {
   Activity,
   Calendar,
@@ -13,6 +13,7 @@ import {
   Phone,
 } from "lucide-react";
 import { toast } from "sonner";
+import { enquiryLogFormSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormDatePicker, FormTextarea } from "@/components/admin/shared";
@@ -38,25 +39,10 @@ const ACTION_META: Record<
   note: { label: "Note", icon: FileText },
 };
 
-const enquiryLogSchema = z.object({
-  action: z.enum(["call", "whatsapp", "visit", "note"]),
-  remark: z
-    .string()
-    .trim()
-    .min(2, "Enter a brief follow-up summary (at least 2 characters)")
-    .max(1000, "Follow-up summary is too long"),
-  nextFollowUpDate: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^\d{4}-\d{2}-\d{2}$/.test(val),
-      "Pick a valid follow-up date",
-    ),
-});
+type EnquiryLogInput = z.input<typeof enquiryLogFormSchema>;
+type EnquiryLogOutput = z.output<typeof enquiryLogFormSchema>;
 
-type EnquiryLogFormValues = z.infer<typeof enquiryLogSchema>;
-
-const INITIAL_LOG_FORM: EnquiryLogFormValues = {
+const INITIAL_LOG_FORM: EnquiryLogInput = {
   action: "call",
   remark: "",
   nextFollowUpDate: "",
@@ -112,8 +98,8 @@ export function EnquiryTimeline({
     handleSubmit,
     reset,
     formState: { isSubmitting },
-  } = useForm<EnquiryLogFormValues>({
-    resolver: zodResolver(enquiryLogSchema),
+  } = useForm<EnquiryLogInput, unknown, EnquiryLogOutput>({
+    resolver: zodResolver(enquiryLogFormSchema),
     mode: "onTouched",
     defaultValues: INITIAL_LOG_FORM,
   });
@@ -190,7 +176,7 @@ export function EnquiryTimeline({
     }
   }, [enquiryId, loading, loadingMore, nextCursor]);
 
-  async function onSubmit(values: EnquiryLogFormValues) {
+  async function onSubmit(values: EnquiryLogOutput) {
     try {
       const payload: Record<string, unknown> = {
         action: values.action,

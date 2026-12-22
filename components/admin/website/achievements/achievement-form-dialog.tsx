@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createAchievementSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,47 +21,8 @@ import {
   type AchievementFormValues,
 } from "./types";
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid image URL",
-  );
-
-const achievementFormSchema = z.object({
-  groupLabel: z
-    .string()
-    .trim()
-    .min(2, "Enter a group or category (at least 2 characters)")
-    .max(80, "Group name is too long"),
-  session: z
-    .string()
-    .trim()
-    .min(4, "Enter academic session (e.g. 2025-26)")
-    .max(20, "Academic session is too long"),
-  studentName: z
-    .string()
-    .trim()
-    .min(2, "Enter student name (at least 2 characters)")
-    .max(100, "Student name is too long"),
-  scoreOrTitle: z
-    .string()
-    .trim()
-    .min(1, "Enter score or honour")
-    .max(80, "Score or honour is too long"),
-  rankBadge: z.string().trim().max(40, "Rank badge is too long"),
-  displayOrder: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^\d+$/.test(val),
-      "Enter a valid non-negative number",
-    ),
-  imageUrl: optionalUrl,
-});
-
-type AchievementSchemaValues = z.infer<typeof achievementFormSchema>;
+type AchievementSchemaInput = z.input<typeof createAchievementSchema>;
+type AchievementSchemaOutput = z.output<typeof createAchievementSchema>;
 
 interface AchievementFormDialogProps {
   open: boolean;
@@ -70,6 +32,19 @@ interface AchievementFormDialogProps {
   onSubmit: (values: AchievementFormValues) => Promise<boolean>;
 }
 
+function toFormValues(defaultGroup: string): AchievementSchemaInput {
+  const base = createEmptyAchievementForm(defaultGroup);
+  return {
+    groupLabel: base.groupLabel ?? defaultGroup,
+    session: base.session ?? "",
+    studentName: base.studentName ?? "",
+    scoreOrTitle: base.scoreOrTitle ?? "",
+    rankBadge: base.rankBadge ?? "",
+    imageUrl: base.imageUrl ?? "",
+    displayOrder: base.displayOrder ?? "0",
+  };
+}
+
 export function AchievementFormDialog({
   open,
   onOpenChange,
@@ -77,24 +52,33 @@ export function AchievementFormDialog({
   saving,
   onSubmit,
 }: AchievementFormDialogProps) {
-  const { control, handleSubmit, reset } = useForm<AchievementSchemaValues>({
-    resolver: zodResolver(achievementFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    AchievementSchemaInput,
+    unknown,
+    AchievementSchemaOutput
+  >({
+    resolver: zodResolver(createAchievementSchema),
     mode: "onTouched",
-    defaultValues: createEmptyAchievementForm(defaultGroup),
+    defaultValues: toFormValues(defaultGroup),
   });
 
   useEffect(() => {
     if (open) {
-      reset(createEmptyAchievementForm(defaultGroup));
+      reset(toFormValues(defaultGroup));
     }
   }, [open, defaultGroup, reset]);
 
-  async function handleFormSubmit(values: AchievementSchemaValues) {
+  async function handleFormSubmit(values: AchievementSchemaOutput) {
     const base = createEmptyAchievementForm(defaultGroup);
     const ok = await onSubmit({
       ...base,
-      ...values,
-      displayOrder: values.displayOrder || "0",
+      groupLabel: values.groupLabel,
+      session: values.session,
+      studentName: values.studentName,
+      scoreOrTitle: values.scoreOrTitle,
+      rankBadge: values.rankBadge ?? "",
+      imageUrl: values.imageUrl ?? "",
+      displayOrder: String(values.displayOrder),
     });
     if (ok) onOpenChange(false);
   }

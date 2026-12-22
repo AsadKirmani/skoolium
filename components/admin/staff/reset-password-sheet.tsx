@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { resetPasswordSchema } from "@/lib/validators";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,13 +17,6 @@ import {
 } from "@/components/ui/sheet";
 import { FormPasswordInput } from "@/components/admin/shared";
 import type { StaffUserItem } from "./types";
-
-const resetPasswordSchema = z.object({
-  password: z
-    .string()
-    .min(10, "Password must be at least 10 characters")
-    .max(128, "Password is too long"),
-});
 
 type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
@@ -116,7 +110,7 @@ export function ResetPasswordSheet({
             type="button"
             variant="outline"
             disabled={saving}
-            onClick={() => onOpenChange(false)}
+            onClick={closeSheet}
           >
             Cancel
           </Button>

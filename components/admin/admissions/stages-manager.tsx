@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import {
   ArrowDown,
   ArrowUp,
@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { admissionStageSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -41,22 +42,12 @@ import {
 } from "@/components/admin/shared";
 import type { AdmissionStageItem } from "./types";
 
-// Dedicated stages API route lagana (enquiries route stage POST/PATCH/DELETE handle nahi karta)
 const STAGES_API = "/api/admin/enquiries/stages";
 
-const stageFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Stage name must be at least 2 characters")
-    .max(60, "Stage name is too long"),
-  isAdmitted: z.boolean(),
-  isTerminal: z.boolean(),
-});
+type StageFormInput = z.input<typeof admissionStageSchema>;
+type StageFormOutput = z.output<typeof admissionStageSchema>;
 
-type StageFormValues = z.infer<typeof stageFormSchema>;
-
-const EMPTY_FORM: StageFormValues = {
+const EMPTY_FORM: StageFormInput = {
   name: "",
   isAdmitted: false,
   isTerminal: false,
@@ -79,13 +70,13 @@ export function StagesManager() {
     reset,
     setValue,
     formState: { isSubmitting },
-  } = useForm<StageFormValues>({
-    resolver: zodResolver(stageFormSchema),
+  } = useForm<StageFormInput, unknown, StageFormOutput>({
+    resolver: zodResolver(admissionStageSchema),
     mode: "onTouched",
     defaultValues: EMPTY_FORM,
   });
 
-  const isAdmitted = useWatch({ control, name: "isAdmitted" });
+  const isAdmitted = Boolean(useWatch({ control, name: "isAdmitted" }));
 
   const loadStages = useCallback(() => {
     return fetch(STAGES_API, { credentials: "same-origin" })
@@ -101,7 +92,9 @@ export function StagesManager() {
       .then((list) => setStages(list))
       .catch((err) => {
         toast.error(
-          err instanceof Error ? err.message : "Failed to load admission stages",
+          err instanceof Error
+            ? err.message
+            : "Failed to load admission stages",
         );
       })
       .finally(() => setLoading(false));
@@ -127,7 +120,7 @@ export function StagesManager() {
     setSheetOpen(true);
   }
 
-  async function onSubmit(values: StageFormValues) {
+  async function onSubmit(values: StageFormOutput) {
     try {
       const isEdit = Boolean(editing);
       const res = await fetch(STAGES_API, {
@@ -469,7 +462,7 @@ export function StagesManager() {
                     </p>
                   </div>
                   <Switch
-                    checked={field.value}
+                    checked={Boolean(field.value)}
                     disabled={isSubmitting}
                     onCheckedChange={(checked) => {
                       field.onChange(checked);
@@ -495,7 +488,7 @@ export function StagesManager() {
                     </p>
                   </div>
                   <Switch
-                    checked={field.value || isAdmitted}
+                    checked={Boolean(field.value) || isAdmitted}
                     disabled={isAdmitted || isSubmitting}
                     onCheckedChange={field.onChange}
                   />

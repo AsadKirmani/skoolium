@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createAdminEnquirySchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,41 +38,10 @@ const SOURCE_OPTIONS = [
   { label: "Referral", value: "referral" },
 ] as const;
 
-const addEnquirySchema = z.object({
-  studentName: z
-    .string()
-    .trim()
-    .min(2, "Enter student name (at least 2 characters)")
-    .max(100, "Student name is too long"),
-  parentName: z
-    .string()
-    .trim()
-    .min(2, "Enter parent or guardian name")
-    .max(100, "Parent name is too long"),
-  phone: z
-    .string()
-    .trim()
-    .refine((val) => {
-      const digits = val.replace(/\D/g, "");
-      return digits.length >= 10 && digits.length <= 13;
-    }, "Enter a valid 10-digit phone number"),
-  classApplyingFor: z
-    .string()
-    .trim()
-    .min(1, "Enter class or programme applying for")
-    .max(60, "Class name is too long"),
-  source: z.enum(["walk_in", "call", "whatsapp", "website", "referral"]),
-  nextFollowUpAt: z
-    .string()
-    .refine(
-      (val) => val === "" || /^\d{4}-\d{2}-\d{2}$/.test(val),
-      "Pick a valid date",
-    ),
-});
+type AddEnquiryInput = z.input<typeof createAdminEnquirySchema>;
+type AddEnquiryOutput = z.output<typeof createAdminEnquirySchema>;
 
-type AddEnquiryValues = z.infer<typeof addEnquirySchema>;
-
-const EMPTY_FORM: AddEnquiryValues = {
+const EMPTY_FORM: AddEnquiryInput = {
   studentName: "",
   parentName: "",
   phone: "",
@@ -90,8 +60,8 @@ export function AddEnquiryModal({
     handleSubmit,
     reset,
     formState: { isSubmitting },
-  } = useForm<AddEnquiryValues>({
-    resolver: zodResolver(addEnquirySchema),
+  } = useForm<AddEnquiryInput, unknown, AddEnquiryOutput>({
+    resolver: zodResolver(createAdminEnquirySchema),
     mode: "onTouched",
     defaultValues: EMPTY_FORM,
   });
@@ -102,9 +72,13 @@ export function AddEnquiryModal({
     }
   }, [open, reset]);
 
-  async function onSubmit(values: AddEnquiryValues) {
+  async function onSubmit(values: AddEnquiryOutput) {
     const result = await onSubmitLead({
-      ...values,
+      studentName: values.studentName,
+      parentName: values.parentName,
+      phone: values.phone,
+      classApplyingFor: values.classApplyingFor,
+      source: values.source,
       nextFollowUpAt: values.nextFollowUpAt
         ? `${values.nextFollowUpAt}T09:00:00+05:30`
         : null,
@@ -204,11 +178,7 @@ export function AddEnquiryModal({
           >
             Cancel
           </Button>
-          <Button
-            type="submit"
-            form="add-enquiry-form"
-            disabled={isSubmitting}
-          >
+          <Button type="submit" form="add-enquiry-form" disabled={isSubmitting}>
             {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
             Save Enquiry
           </Button>
