@@ -117,7 +117,7 @@ export function useSchoolSettings() {
               ...nextData,
               name: result.school.name ?? nextData.name,
               announcementText: result.school.announcementText ?? "",
-              logoUrl: result.school.logoUrl ?? nextData.logoUrl,
+              logoUrl: result.school.logoUrl ?? "",
               themeConfig: normalizeTheme(
                 result.school.themeConfig,
                 nextData.schoolType,

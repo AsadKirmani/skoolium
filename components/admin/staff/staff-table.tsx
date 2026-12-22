@@ -87,6 +87,7 @@ export function UsersTable({
                   onValueChange={(value) => {
                     if (value) onRoleChange(user, value as StaffRole);
                   }}
+                  items={ROLE_OPTIONS}
                 >
                   <SelectTrigger
                     id={`mobile-role-${user.id}`}
@@ -130,6 +131,7 @@ export function UsersTable({
                     variant="ghost"
                     size="icon-sm"
                     title="Reset password"
+                    aria-label={`Reset password for ${user.name}`}
                     onClick={() => onResetPasswordRequest(user)}
                   >
                     <KeyRound className="size-3.5" />
@@ -139,6 +141,7 @@ export function UsersTable({
                     variant="ghost"
                     size="icon-sm"
                     title="Delete staff user"
+                    aria-label={`Delete ${user.name}`}
                     disabled={isSelf}
                     className="text-error hover:bg-error-subtle hover:text-error disabled:opacity-40"
                     onClick={() => onDeleteRequest(user)}
@@ -254,6 +257,7 @@ export function UsersTable({
                         variant="ghost"
                         size="icon-sm"
                         title="Reset password"
+                        aria-label={`Reset password for ${user.name}`}
                         onClick={() => onResetPasswordRequest(user)}
                       >
                         <KeyRound className="size-3.5" />
@@ -263,6 +267,7 @@ export function UsersTable({
                         variant="ghost"
                         size="icon-sm"
                         title="Delete staff user"
+                        aria-label={`Delete ${user.name}`}
                         disabled={isSelf}
                         className="text-error hover:bg-error-subtle hover:text-error disabled:opacity-40"
                         onClick={() => onDeleteRequest(user)}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { type FieldErrors, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
+import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { schoolSettingsFormSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,24 @@ const SECTION_META: Record<
     description: "Update summer, winter, and administrative office hours.",
   },
 };
+
+const SECTION_FIELDS: Record<SettingsSection, (keyof SettingsFormInput)[]> = {
+  branding: ["name", "logoUrl", "announcementText"],
+  contact: ["phone", "whatsapp", "email", "address", "mapEmbedUrl"],
+  timings: ["timings"],
+};
+
+function getFirstErrorMessage(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  if ("message" in err && typeof err.message === "string" && err.message) {
+    return err.message;
+  }
+  for (const val of Object.values(err)) {
+    const found = getFirstErrorMessage(val);
+    if (found) return found;
+  }
+  return null;
+}
 
 function toFormValues(data: SchoolSettings): SettingsFormInput {
   return {
@@ -119,6 +138,19 @@ export function SettingsSectionSheet({
     if (ok) onOpenChange(false);
   }
 
+  function onInvalid(errors: FieldErrors<SettingsFormInput>) {
+    if (!section) return;
+    const hasActiveSectionError = SECTION_FIELDS[section].some(
+      (key) => key in errors,
+    );
+    if (!hasActiveSectionError) {
+      toast.error(
+        getFirstErrorMessage(errors) ||
+          "Another settings section has invalid data. Please review and fix it.",
+      );
+    }
+  }
+
   const meta = section ? SECTION_META[section] : null;
 
   return (
@@ -136,7 +168,7 @@ export function SettingsSectionSheet({
 
         <form
           id="settings-section-form"
-          onSubmit={handleSubmit(handleFormSubmit)}
+          onSubmit={handleSubmit(handleFormSubmit, onInvalid)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >

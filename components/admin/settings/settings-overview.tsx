@@ -22,7 +22,7 @@ import {
 import type { OptionalModuleKey, SchoolSettings } from "./types";
 import Image from "next/image";
 
-export type SettingsSection = "contact" | "timings";
+export type SettingsSection = "branding" | "contact" | "timings";
 
 interface SettingsOverviewProps {
   data: SchoolSettings;
@@ -70,22 +70,22 @@ export function SettingsOverview({
 
   return (
     <div className="max-w-4xl space-y-5">
-      {/* Contact & Address */}
+      {/* Branding & Announcement */}
       <Card className="border-border bg-surface shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
           <div className="space-y-0.5">
             <CardTitle className="text-sm font-semibold text-foreground">
-              Contact &amp; Address
+              Branding &amp; Announcement
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              School identity, helpline numbers, email, and Google Maps embed
+              Institution name, logo, and top homepage announcement bar
             </CardDescription>
           </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => onEditSection("contact")}
+            onClick={() => onEditSection("branding")}
           >
             Edit
           </Button>
@@ -107,18 +107,57 @@ export function SettingsOverview({
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-foreground">
-                School Logo
+              <p className="truncate text-sm font-semibold text-foreground">
+                {data.name.trim() || "School Name Not Set"}
               </p>
               <p className="text-[11px] text-muted-foreground">
                 {data.logoUrl
-                  ? "Displayed on your public site, admin header, and browser tab"
+                  ? "Logo displayed on your public site, admin header, and browser tab"
                   : "No logo uploaded yet — showing initial badge"}
               </p>
             </div>
           </div>
-          <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <DetailItem label="School Name" value={data.name} />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/40 px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Announcement Bar
+              </p>
+              <p className="mt-0.5 text-sm font-medium text-foreground">
+                {data.announcementText.trim() || "Hidden on public website"}
+              </p>
+            </div>
+            <StatusBadge
+              variant={data.announcementText.trim() ? "published" : "draft"}
+              label={data.announcementText.trim() ? "Visible" : "Hidden"}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Contact & Location */}
+      <Card className="border-border bg-surface shadow-none">
+        <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
+          <div className="space-y-0.5">
+            <CardTitle className="text-sm font-semibold text-foreground">
+              Contact &amp; Location
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground">
+              Helpline numbers, email, campus address, and Google Maps embed
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onEditSection("contact")}
+          >
+            Edit
+          </Button>
+        </CardHeader>
+
+        <CardContent className="space-y-5 pt-5">
+          <dl className="grid gap-5 sm:grid-cols-3">
             <DetailItem label="Phone" value={data.phone} />
             <DetailItem label="WhatsApp" value={data.whatsapp} />
             <DetailItem label="Email" value={data.email} />
@@ -143,15 +182,15 @@ export function SettingsOverview({
         </CardContent>
       </Card>
 
-      {/* Timings & Announcement Bar */}
+      {/* Campus Timings */}
       <Card className="border-border bg-surface shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
           <div className="space-y-0.5">
             <CardTitle className="text-sm font-semibold text-foreground">
-              Timings &amp; Announcement Bar
+              Campus Timings
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Top homepage banner text and seasonal school hours
+              Seasonal school hours and administrative office timings
             </CardDescription>
           </div>
           <Button
@@ -164,21 +203,7 @@ export function SettingsOverview({
           </Button>
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/40 px-3.5 py-2.5">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Announcement Bar
-              </p>
-              <p className="mt-0.5 text-sm font-medium text-foreground">
-                {data.announcementText.trim() || "Hidden on public website"}
-              </p>
-            </div>
-            <StatusBadge
-              variant={data.announcementText.trim() ? "published" : "draft"}
-              label={data.announcementText.trim() ? "Visible" : "Hidden"}
-            />
-          </div>
+        <CardContent className="pt-5">
           <dl className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
               <DetailItem label="Summer Timing" value={data.timings.summer} />

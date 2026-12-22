@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/guards";
 import { sanitizeEnabledModules } from "@/lib/institution-capabilities";
 import { resolveGoogleMapEmbedUrl } from "@/lib/maps";
 import { controlDb } from "@/lib/prisma/resolver";
+import { cleanupPublicAsset } from "@/lib/storage";
 import type { SchoolType } from "@/lib/theme-tokens";
 import { updateSchoolSettingsSchema } from "@/lib/validators";
 import type { EnabledModules } from "@/types/school";
@@ -78,6 +79,8 @@ export async function PATCH(req: Request) {
 
   const current = await controlDb.orm.public.Schools.select(
     "schoolType",
+    "logoUrl",
+    "enabledModules",
     "institutionContent",
   )
     .where({ id: schoolId })
@@ -123,10 +126,23 @@ export async function PATCH(req: Request) {
     }
   }
 
-  const sanitizedModules = sanitizeEnabledModules(
+  // Only tenant-optional modules can be toggled by school_admin; preserve platform-controlled flags
+  const existingModules = sanitizeEnabledModules(
     lockedType,
-    data.enabledModules,
+    (current.enabledModules ?? {}) as Partial<EnabledModules>,
   );
+  const sanitizedModules = sanitizeEnabledModules(lockedType, {
+    ...existingModules,
+    ...(data.enabledModules?.achievements !== undefined
+      ? { achievements: data.enabledModules.achievements }
+      : {}),
+    ...(data.enabledModules?.mandatoryDisclosure !== undefined
+      ? { mandatoryDisclosure: data.enabledModules.mandatoryDisclosure }
+      : {}),
+    ...(data.enabledModules?.tcVerification !== undefined
+      ? { tcVerification: data.enabledModules.tcVerification }
+      : {}),
+  });
 
   const updated = await controlDb.orm.public.Schools.where({
     id: schoolId,
@@ -156,6 +172,16 @@ export async function PATCH(req: Request) {
 
   if (!updated) {
     return jsonError("School not found", 404);
+  }
+
+  const prevLogoUrl = current.logoUrl?.trim() || null;
+  const nextLogoUrl = updated.logoUrl?.trim() || null;
+  if (prevLogoUrl && prevLogoUrl !== nextLogoUrl) {
+    try {
+      await cleanupPublicAsset(schoolId, prevLogoUrl, "logo");
+    } catch (err) {
+      console.error("Failed to cleanup replaced school logo:", err);
+    }
   }
 
   const {

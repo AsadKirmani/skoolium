@@ -30,3 +30,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - **CMS — Faculty**: Added missing module guard on /api/admin/faculty, prevented omitted fields from being overwritten on partial PATCH, and added R2 photo cleanup on replace/delete.
 - **CMS — Programs**: Hardened partial PATCH in /api/admin/programs to strip all omitted fields and reset edit state on sheet close.
 - **CMS — About & Campus Life**: Enforced campusLife module guard on /api/admin/institution-content, added best-effort cleanup for college accreditation PDFs and About photos, and fixed principal portrait sizing in AboutOverview.
+- **Admin — Settings**: Added dedicated Branding & Announcement card so school name, logo, and announcement bar are editable; restricted tenant module toggles to optional modules only; added R2 cleanup on logo replacement/removal; added cross-section validation toast.
+
+- **Admin — Staff**: Fixed mobile role dropdown displaying raw role slugs by passing items={ROLE_OPTIONS} and added aria-labels to action buttons.
