@@ -1,19 +1,10 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/guards";
 import SettingsForm from "@/components/admin/settings/settings-form";
 import { FormSkeleton } from "@/components/admin/shared";
 
 async function AdminSettingsContent() {
-  const session = await getSession();
-
-  if (!session || !session.schoolId) {
-    redirect("/login");
-  }
-
-  if (session.role !== "school_admin") {
-    redirect("/admin");
-  }
+  await requireAdminPage({ permission: "school.profile.edit" });
 
   return <SettingsForm />;
 }

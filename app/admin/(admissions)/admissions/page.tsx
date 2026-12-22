@@ -1,19 +1,13 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/guards";
 import CrmBoard from "@/components/admin/admissions/admissions-board";
 import { TableSkeleton } from "@/components/admin/shared";
 
 async function AdminCrmContent() {
-  const session = await getSession();
-
-  if (!session || !session.schoolId) {
-    redirect("/login");
-  }
-
-  if (!["school_admin", "crm_manager"].includes(session.role)) {
-    redirect("/admin");
-  }
+  await requireAdminPage({
+    permission: "crm.enquiries.view_all",
+    module: "admissionCrm",
+  });
 
   return <CrmBoard />;
 }

@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { jsonError } from "@/lib/api-helpers";
 import { getSession, type UserRole } from "@/lib/auth";
 import { hasPermission, type Permission } from "@/lib/permissions";
@@ -8,6 +8,7 @@ import {
 } from "@/lib/prisma/resolver";
 import {
   isModuleAllowedForType,
+  sanitizeEnabledModules,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 import {
@@ -38,10 +39,7 @@ function isModuleActiveForSchool(
   enabledModules: Partial<EnabledModules> | undefined,
   module: GuardModuleKey,
 ): boolean {
-  return (
-    isModuleAllowedForType(schoolType, module) &&
-    Boolean(enabledModules?.[module])
-  );
+  return Boolean(sanitizeEnabledModules(schoolType, enabledModules)[module]);
 }
 
 export async function requireAdmin({
@@ -176,4 +174,72 @@ export async function requirePublicPage(
   }
 
   return resolved;
+}
+
+interface AdminPageGuardOptions {
+  permission: Permission;
+  module?: GuardModuleKey;
+  /** Redirect target when forbidden or module disabled (default: "/admin") */
+  redirectTo?: string;
+}
+
+export async function requireAdminPage({
+  permission,
+  module,
+  redirectTo = "/admin",
+}: AdminPageGuardOptions) {
+  const session = await getSession();
+  if (!session) {
+    redirect("/login");
+  }
+
+  // Super Admin works in /super-admin (no tenant schoolId)
+  if (session.role === "super_admin") {
+    redirect("/super-admin");
+  }
+
+  if (!session.schoolId) {
+    redirect("/login");
+  }
+
+  if (!hasPermission(session.role, permission)) {
+    redirect(redirectTo);
+  }
+
+  let resolved;
+  try {
+    resolved = await resolveTenantBySchoolId(session.schoolId);
+  } catch (err) {
+    if (err instanceof TenantResolutionError) {
+      redirect("/admin");
+    }
+    throw err;
+  }
+
+  const schoolType = resolved.school.schoolType as SchoolType;
+  const enabledModules = (resolved.school.enabledModules ??
+    {}) as EnabledModules;
+
+  if (module && !isModuleActiveForSchool(schoolType, enabledModules, module)) {
+    redirect(redirectTo);
+  }
+
+  return {
+    session: { ...session, schoolId: session.schoolId }, // schoolId narrowed to string
+    school: resolved.school,
+    schoolType,
+    enabledModules,
+    tenantDb: resolved.tenantDb,
+  };
+}
+
+export async function requireSuperAdminPage() {
+  const session = await getSession();
+  if (!session) {
+    redirect("/login");
+  }
+  if (session.role !== "super_admin") {
+    redirect("/admin");
+  }
+  return session;
 }

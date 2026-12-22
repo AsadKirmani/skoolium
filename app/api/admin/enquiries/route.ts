@@ -5,21 +5,16 @@ import { jsonError, jsonOk, parseJsonBody } from "@/lib/api-helpers";
 import { formatDateIst, isoDateTimeSchema } from "@/lib/date-utils";
 import { requireAdmin } from "@/lib/guards";
 import { buildCursorPage, parseCursorPageParams } from "@/lib/pagination";
-import { parseEnquiryMetadata } from "@/lib/validators";
+import { parseEnquiryMetadata, indianPhoneSchema, ENQUIRY_SOURCES} from "@/lib/validators";
 import type { SchoolType } from "@/types/school";
+import type { UserRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 
 const createLeadSchema = z
   .object({
     studentName: z.string().trim().min(2, "Student name is required").max(100),
     parentName: z.string().trim().min(2, "Parent name is required").max(100),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^[0-9+\-\s]{10,15}$/, "Valid phone number is required")
-      .refine(
-        (val) => val.replace(/\D/g, "").length >= 10,
-        "Enter at least 10 digits for phone number",
-      ),
+    phone: indianPhoneSchema,
     classApplyingFor: z.string().trim().min(1, "Class is required").max(60),
     source: z
       .enum(["website", "whatsapp", "walk_in", "call", "referral"])
@@ -164,7 +159,7 @@ export async function GET(req: Request) {
   }));
 
   const staff = allStaff.filter((u) =>
-    ["school_admin", "crm_manager"].includes(u.role),
+    hasPermission(u.role as UserRole, "crm.enquiries.update")
   );
 
   return jsonOk({
@@ -182,7 +177,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdmin({
+ const auth = await requireAdmin({
     permission: "crm.enquiries.create",
     module: "admissionCrm",
   });
@@ -262,7 +257,7 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    permission: "crm.enquiries.assign",
+    permission: "crm.enquiries.update",
     module: "admissionCrm",
   });
   if (!auth.ok) return auth.response;
@@ -285,6 +280,12 @@ export async function PATCH(req: Request) {
   const schoolId = auth.session.schoolId;
   const userId = auth.session.userId;
   const { id, stageId, assignedTo, nextFollowUpAt, remark } = parsed.data;
+  if (
+    assignedTo !== undefined &&
+    !hasPermission(auth.session.role, "crm.enquiries.assign")
+  ) {
+    return jsonError("Forbidden: missing permission to assign enquiries", 403);
+  }
 
   let assignedStaffName: string | null = null;
   if (assignedTo) {
@@ -300,7 +301,7 @@ export async function PATCH(req: Request) {
     if (
       !targetUser ||
       !targetUser.isActive ||
-      !["school_admin", "crm_manager"].includes(targetUser.role)
+      !hasPermission(targetUser.role as UserRole, "crm.enquiries.update")
     ) {
       return jsonError(
         "Assigned staff must be an active admin or CRM manager in this school",

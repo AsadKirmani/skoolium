@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { UserRole } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { Loader2, Search, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -51,9 +53,17 @@ export default function AdmissionsBoard() {
     null,
   );
 
-  const canAssign =
-    currentUser?.role === "school_admin" || currentUser?.role === "crm_manager";
-  const canExport = currentUser?.role === "school_admin";
+  const userRole = currentUser?.role as UserRole | undefined;
+
+  const canCreate = Boolean(
+    userRole && hasPermission(userRole, "crm.enquiries.create"),
+  );
+  const canAssign = Boolean(
+    userRole && hasPermission(userRole, "crm.enquiries.assign"),
+  );
+  const canExport = Boolean(
+    userRole && hasPermission(userRole, "crm.enquiries.export"),
+  );
 
   const stageOptions = useMemo(
     () => stages.map((st) => ({ label: st.name, value: st.id })),
@@ -80,7 +90,8 @@ export default function AdmissionsBoard() {
 
   const activeEnquiry = leads.find((l) => l.id === selectedEnquiryId) ?? null;
   const activeDialPhone = activeEnquiry?.phone.replace(/[^0-9+]/g, "") ?? "";
-  const activeWaPhone = activeEnquiry?.phone.replace(/\D/g, "").slice(-10) ?? "";
+  const activeWaPhone =
+    activeEnquiry?.phone.replace(/\D/g, "").slice(-10) ?? "";
 
   const hasActiveFilters =
     search.trim() !== "" || stageFilter !== "all" || quickFilter !== "all";
@@ -103,9 +114,11 @@ export default function AdmissionsBoard() {
               Export CSV
             </Button>
           )}
-          <Button type="button" onClick={() => setAddModalOpen(true)}>
-            Add Enquiry
-          </Button>
+          {canCreate && (
+            <Button type="button" onClick={() => setAddModalOpen(true)}>
+              Add Enquiry
+            </Button>
+          )}
         </>
       }
     >
@@ -131,9 +144,11 @@ export default function AdmissionsBoard() {
           title="No admission enquiries yet"
           description="Walk-in, phone, and website enquiries will appear here for stage tracking and parent follow-ups."
           action={
-            <Button type="button" onClick={() => setAddModalOpen(true)}>
-              Add First Enquiry
-            </Button>
+            canCreate ? (
+              <Button type="button" onClick={() => setAddModalOpen(true)}>
+                Add First Enquiry
+              </Button>
+            ) : undefined
           }
         />
       ) : filteredLeads.length === 0 ? (
