@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import {
   AlertCircle,
   ArrowRight,
@@ -13,7 +13,7 @@ import {
   EyeOff,
   Globe,
   Layers,
-  Loader,
+  Loader2,
   Lock,
   Mail,
   Moon,
@@ -21,6 +21,7 @@ import {
   Sun,
   Users,
 } from "lucide-react";
+import { loginSchema } from "@/lib/validators";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,11 +63,6 @@ const HIGHLIGHTS = [
       "Strict role-based access control for School Admins, Website Coordinators, and Admissions Officers.",
   },
 ];
-
-const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid work email address"),
-  password: z.string().min(1, "Enter your password"),
-});
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
@@ -136,8 +132,8 @@ export function LoginForm() {
       {/* Top Floating Bar */}
       <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-4 pt-5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2.5 lg:invisible">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <Layers className="h-4 w-4" />
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+            <Layers className="size-4" />
           </div>
           <span className="text-sm font-bold tracking-tight">Skoolium</span>
         </div>
@@ -148,10 +144,10 @@ export function LoginForm() {
           size="icon"
           aria-label="Toggle theme"
           onClick={() => setTheme(isDark ? "light" : "dark")}
-          className="h-8 w-8 rounded-full bg-card/80 backdrop-blur"
+          className="size-8 rounded-full bg-card/80 backdrop-blur"
         >
-          <Sun className="hidden h-4 w-4 dark:block" />
-          <Moon className="block h-4 w-4 dark:hidden" />
+          <Sun className="hidden size-4 dark:block" />
+          <Moon className="block size-4 dark:hidden" />
         </Button>
       </div>
 
@@ -161,8 +157,8 @@ export function LoginForm() {
         <div className="hidden flex-col justify-between space-y-8 lg:col-span-6 lg:flex">
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <Layers className="h-5 w-5" />
+              <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                <Layers className="size-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -201,8 +197,8 @@ export function LoginForm() {
                   key={item.title}
                   className="flex items-start gap-3.5 rounded-xl border border-border/70 bg-card/60 p-3.5 backdrop-blur-xs"
                 >
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Icon className="h-4 w-4" />
+                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Icon className="size-4" />
                   </div>
                   <div>
                     <h2 className="text-xs font-semibold text-foreground">
@@ -250,7 +246,7 @@ export function LoginForm() {
                     role="alert"
                     className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
                   >
-                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                     <span>{serverError}</span>
                   </div>
                 )}
@@ -262,7 +258,7 @@ export function LoginForm() {
                     <div className="space-y-1.5">
                       <Label htmlFor="login-email">Work Email</Label>
                       <div className="relative">
-                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           id="login-email"
                           type="email"
@@ -293,7 +289,7 @@ export function LoginForm() {
                     <div className="space-y-1.5">
                       <Label htmlFor="login-password">Password</Label>
                       <div className="relative">
-                        <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           id="login-password"
                           type={showPassword ? "text" : "password"}
@@ -316,9 +312,9 @@ export function LoginForm() {
                           className="absolute inset-y-0 right-0 h-full w-10 text-muted-foreground hover:text-foreground"
                         >
                           {showPassword ? (
-                            <EyeOff className="h-4 w-4" />
+                            <EyeOff className="size-4" />
                           ) : (
-                            <Eye className="h-4 w-4" />
+                            <Eye className="size-4" />
                           )}
                         </Button>
                       </div>
@@ -342,13 +338,13 @@ export function LoginForm() {
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader className="h-4 w-4 animate-spin" />
+                      <Loader2 className="size-4 animate-spin" />
                       <span>Signing in...</span>
                     </>
                   ) : (
                     <>
                       <span>Sign In to Workspace</span>
-                      <ArrowRight className="h-4 w-4" />
+                      <ArrowRight className="size-4" />
                     </>
                   )}
                 </Button>
@@ -359,7 +355,7 @@ export function LoginForm() {
 
             <CardFooter className="flex items-center justify-between py-3.5 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <Shield className="h-3.5 w-3.5 text-primary" />
+                <Shield className="size-3.5 text-primary" />
                 Encrypted session
               </span>
               <span>Contact your school admin for access</span>

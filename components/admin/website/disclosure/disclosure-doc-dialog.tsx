@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createDisclosureDocSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,61 +16,76 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormInput, FormMediaUpload } from "@/components/admin/shared";
-import { EMPTY_DOC_FORM, type DisclosureDocFormValues } from "./types";
+import {
+  type DisclosureDocFormValues,
+  type DisclosureDoc,
+} from "./types";
 
-const disclosureDocSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(1, "Enter document code (e.g. B.1)")
-    .max(20, "Code is too long"),
-  title: z
-    .string()
-    .trim()
-    .min(2, "Enter document title")
-    .max(120, "Document title is too long"),
-  fileUrl: z.string().trim().min(1, "Upload a PDF document"),
-  fileSizeLabel: z.string().trim().max(30, "Label is too long"),
-  displayOrder: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^\d+$/.test(val),
-      "Enter a valid non-negative number",
-    ),
-});
+type DisclosureDocInput = z.input<typeof createDisclosureDocSchema>;
+type DisclosureDocOutput = z.output<typeof createDisclosureDocSchema>;
 
-type DisclosureDocSchemaValues = z.infer<typeof disclosureDocSchema>;
+const EMPTY_DOC_FORM: DisclosureDocInput = {
+  code: "",
+  title: "",
+  fileUrl: "",
+  fileSizeLabel: "",
+  displayOrder: "0",
+};
 
 interface DisclosureDocDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editing?: DisclosureDoc | null;
   saving: boolean;
-  onSubmit: (values: DisclosureDocFormValues) => Promise<boolean>;
+  onSubmit: (
+    values: DisclosureDocFormValues,
+    editingId?: string,
+  ) => Promise<boolean>;
 }
 
 export function DisclosureDocDialog({
   open,
   onOpenChange,
+  editing = null,
   saving,
   onSubmit,
 }: DisclosureDocDialogProps) {
-  const { control, handleSubmit, reset } = useForm<DisclosureDocSchemaValues>({
-    resolver: zodResolver(disclosureDocSchema),
+  const { control, handleSubmit, reset } = useForm<
+    DisclosureDocInput,
+    unknown,
+    DisclosureDocOutput
+  >({
+    resolver: zodResolver(createDisclosureDocSchema),
     mode: "onTouched",
     defaultValues: EMPTY_DOC_FORM,
   });
 
   useEffect(() => {
-    if (open) reset(EMPTY_DOC_FORM);
-  }, [open, reset]);
+    if (!open) return;
+    if (editing) {
+      reset({
+        code: editing.code,
+        title: editing.title,
+        fileUrl: editing.fileUrl,
+        fileSizeLabel: editing.fileSizeLabel ?? "",
+        displayOrder: String(editing.displayOrder),
+      });
+    } else {
+      reset(EMPTY_DOC_FORM);
+    }
+  }, [open, editing, reset]);
 
-  async function handleFormSubmit(values: DisclosureDocSchemaValues) {
-    const ok = await onSubmit({
-      ...EMPTY_DOC_FORM,
-      ...values,
-      displayOrder: values.displayOrder || "0",
-    });
+  async function handleFormSubmit(values: DisclosureDocOutput) {
+    const ok = await onSubmit(
+      {
+        code: values.code,
+        title: values.title,
+        fileUrl: values.fileUrl,
+        fileSizeLabel: values.fileSizeLabel ?? "",
+        displayOrder: String(values.displayOrder),
+      },
+      editing?.id,
+    );
     if (ok) onOpenChange(false);
   }
 
@@ -82,10 +98,14 @@ export function DisclosureDocDialog({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Statutory Document</DialogTitle>
+          <DialogTitle>
+            {editing
+              ? `Edit Document — ${editing.code}`
+              : "Add Disclosure Document"}
+          </DialogTitle>
           <DialogDescription>
-            Upload official PDFs such as affiliation certificates, safety NOCs,
-            or fee schedules.
+            Upload statutory PDF certificates required under Mandatory Public
+            Disclosure (Appendix IX).
           </DialogDescription>
         </DialogHeader>
 
@@ -95,44 +115,13 @@ export function DisclosureDocDialog({
           noValidate
           className="space-y-4 py-1"
         >
-          <div className="grid gap-4 sm:grid-cols-3">
-            <FormInput
-              control={control}
-              name="code"
-              label="Code"
-              placeholder="e.g. B.1"
-              required
-              disabled={saving}
-            />
-
-            <FormInput
-              control={control}
-              name="title"
-              label="Document Title"
-              placeholder="e.g. Fire Safety NOC"
-              required
-              disabled={saving}
-              fieldClassName="sm:col-span-2"
-            />
-          </div>
-
-          <FormMediaUpload
-            control={control}
-            name="fileUrl"
-            label="PDF Document"
-            purpose="disclosure"
-            kind="pdf"
-            required
-            disabled={saving}
-          />
-
           <div className="grid gap-4 sm:grid-cols-2">
             <FormInput
               control={control}
-              name="fileSizeLabel"
-              label="File Size Label"
-              hint="Optional label shown next to download link"
-              placeholder="e.g. 1.2 MB"
+              name="code"
+              label="Document Code"
+              placeholder="e.g. B1, B2, C1"
+              required
               disabled={saving}
             />
 
@@ -146,6 +135,33 @@ export function DisclosureDocDialog({
               disabled={saving}
             />
           </div>
+
+          <FormInput
+            control={control}
+            name="title"
+            label="Document Title"
+            placeholder="e.g. Copy of Affiliation / Upgradation Letter"
+            required
+            disabled={saving}
+          />
+
+          <FormMediaUpload
+            control={control}
+            name="fileUrl"
+            label="PDF Document"
+            purpose="disclosure"
+            kind="pdf"
+            required
+            disabled={saving}
+          />
+
+          <FormInput
+            control={control}
+            name="fileSizeLabel"
+            label="File Size / Note (Optional)"
+            placeholder="e.g. PDF · 1.2 MB"
+            disabled={saving}
+          />
         </form>
 
         <DialogFooter>
@@ -159,7 +175,7 @@ export function DisclosureDocDialog({
           </Button>
           <Button type="submit" form="disclosure-doc-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
-            Add Document
+            {editing ? "Save Changes" : "Add Document"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Loader } from "lucide-react";
+import type { z } from "zod";
+import { Loader2 } from "lucide-react";
+import { onboardSchoolSchema } from "@/lib/validators";
+import { normalizeDomainHost } from "@/lib/url-helpers";
 import type {
   DomainSyncResult,
   InstitutionType,
   OnboardSchoolInput,
 } from "./types";
-import { normalizeDomainHost } from "@/lib/url-helpers";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,48 +51,6 @@ const INSTITUTION_TYPE_OPTIONS = [
   { value: "college", label: "College / Higher Education" },
 ] as const;
 
-const onboardSchoolSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "School name must be at least 2 characters")
-    .max(120, "School name is too long"),
-  slug: z
-    .string()
-    .trim()
-    .min(2, "Subdomain slug must be at least 2 characters")
-    .max(50, "Subdomain slug is too long")
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "Use lowercase letters, numbers, and hyphens only",
-    ),
-  schoolType: z.enum(["k12", "preschool", "college"]),
-  customDomain: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || Boolean(normalizeDomainHost(val)),
-      "Enter a valid domain (e.g. stxaviers.in)",
-    ),
-  adminName: z
-    .string()
-    .trim()
-    .min(2, "Admin name must be at least 2 characters")
-    .max(100, "Admin name is too long"),
-  adminEmail: z.string().trim().email("Enter a valid admin email address"),
-  adminPassword: z
-    .string()
-    .min(10, "Initial password must be at least 10 characters")
-    .max(128, "Password is too long"),
-  tenantDatabaseUrl: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^postgres(ql)?:\/\/.+/i.test(val),
-      "Enter a valid PostgreSQL URL (postgresql://...)",
-    ),
-});
-
 type OnboardFormValues = z.infer<typeof onboardSchoolSchema>;
 
 const INITIAL_FORM: OnboardFormValues = {
@@ -105,11 +64,7 @@ const INITIAL_FORM: OnboardFormValues = {
   tenantDatabaseUrl: "",
 };
 
-export function OnboardSchoolForm(props: OnboardSchoolFormProps) {
-  return props.open ? <OnboardSchoolFormContent {...props} /> : null;
-}
-
-function OnboardSchoolFormContent({
+export function OnboardSchoolForm({
   onSubmit,
   onSuccess,
   onOpenChange,
@@ -127,6 +82,19 @@ function OnboardSchoolFormContent({
     mode: "onTouched",
     defaultValues: INITIAL_FORM,
   });
+
+  // Clear the error during render when the form is reopened.
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setFormError(null);
+  }
+
+  useEffect(() => {
+    if (open) {
+      reset(INITIAL_FORM);
+    }
+  }, [open, reset]);
 
   async function handleFormSubmit(values: OnboardFormValues) {
     setFormError(null);
@@ -300,7 +268,7 @@ function OnboardSchoolFormContent({
             form="onboard-school-form"
             disabled={isSubmitting}
           >
-            {isSubmitting && <Loader className="size-3.5 animate-spin" />}
+            {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
             {isSubmitting ? "Creating Tenant..." : "Create School & Admin"}
           </Button>
         </DialogFooter>

@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createTcSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -20,69 +21,68 @@ import {
   FormInput,
   FormMediaUpload,
 } from "@/components/admin/shared";
-import { createEmptyTcForm, type TcFormValues } from "./types";
+import { createEmptyTcForm, type TcFormValues, type TcRecord } from "./types";
 
-const tcFormSchema = z.object({
-  tcNumber: z
-    .string()
-    .trim()
-    .min(2, "Enter TC number (e.g. TC/2026/001)")
-    .max(50, "TC number is too long"),
-  admissionNo: z
-    .string()
-    .trim()
-    .min(1, "Enter admission number")
-    .max(50, "Admission number is too long"),
-  studentName: z
-    .string()
-    .trim()
-    .min(2, "Enter student name (at least 2 characters)")
-    .max(100, "Student name is too long"),
-  fatherName: z
-    .string()
-    .trim()
-    .min(2, "Enter father's name (at least 2 characters)")
-    .max(100, "Father's name is too long"),
-  classLastStudied: z
-    .string()
-    .trim()
-    .min(1, "Enter class last studied")
-    .max(50, "Class name is too long"),
-  issueDate: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid issue date"),
-  fileUrl: z.string().trim(),
-  isVerified: z.boolean(),
-});
-
-type TcSchemaValues = z.infer<typeof tcFormSchema>;
+type TcSchemaInput = z.input<typeof createTcSchema>;
+type TcSchemaOutput = z.output<typeof createTcSchema>;
 
 interface TcFormSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editing?: TcRecord | null;
   saving: boolean;
-  onSubmit: (values: TcFormValues) => Promise<boolean>;
+  onSubmit: (values: TcFormValues, editingId?: string) => Promise<boolean>;
 }
 
 export function TcFormSheet({
   open,
   onOpenChange,
+  editing = null,
   saving,
   onSubmit,
 }: TcFormSheetProps) {
-  const { control, handleSubmit, reset } = useForm<TcSchemaValues>({
-    resolver: zodResolver(tcFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    TcSchemaInput,
+    unknown,
+    TcSchemaOutput
+  >({
+    resolver: zodResolver(createTcSchema),
     mode: "onTouched",
     defaultValues: createEmptyTcForm(),
   });
 
   useEffect(() => {
-    if (open) reset(createEmptyTcForm());
-  }, [open, reset]);
+    if (!open) return;
+    if (editing) {
+      reset({
+        tcNumber: editing.tcNumber,
+        admissionNo: editing.admissionNo,
+        studentName: editing.studentName,
+        fatherName: editing.fatherName,
+        classLastStudied: editing.classLastStudied,
+        issueDate: editing.issueDate,
+        fileUrl: editing.fileUrl ?? "",
+        isVerified: editing.isVerified,
+      });
+    } else {
+      reset(createEmptyTcForm());
+    }
+  }, [open, editing, reset]);
 
-  async function handleFormSubmit(values: TcSchemaValues) {
-    const ok = await onSubmit(values);
+  async function handleFormSubmit(values: TcSchemaOutput) {
+    const ok = await onSubmit(
+      {
+        tcNumber: values.tcNumber,
+        admissionNo: values.admissionNo,
+        studentName: values.studentName,
+        fatherName: values.fatherName,
+        classLastStudied: values.classLastStudied,
+        issueDate: values.issueDate,
+        fileUrl: values.fileUrl ?? "",
+        isVerified: values.isVerified,
+      },
+      editing?.id,
+    );
     if (ok) onOpenChange(false);
   }
 
@@ -95,10 +95,14 @@ export function TcFormSheet({
     >
       <SheetContent side="right" className="flex w-full flex-col sm:max-w-lg">
         <SheetHeader className="border-b border-border pb-4">
-          <SheetTitle>Add Transfer Certificate</SheetTitle>
+          <SheetTitle>
+            {editing
+              ? `Edit TC — ${editing.tcNumber}`
+              : "Issue Transfer Certificate"}
+          </SheetTitle>
           <SheetDescription>
-            Verified certificates can be looked up by parents and institutions
-            on your public TC verification page.
+            Records added here can be verified online by parents and receiving
+            schools using TC and Admission numbers.
           </SheetDescription>
         </SheetHeader>
 
@@ -113,7 +117,7 @@ export function TcFormSheet({
               control={control}
               name="tcNumber"
               label="TC Number"
-              placeholder="TC/2026/001"
+              placeholder="e.g. TC/2026/014"
               required
               disabled={saving}
             />
@@ -122,7 +126,7 @@ export function TcFormSheet({
               control={control}
               name="admissionNo"
               label="Admission Number"
-              placeholder="ADM-101"
+              placeholder="e.g. ADM-1024"
               required
               disabled={saving}
             />
@@ -133,7 +137,7 @@ export function TcFormSheet({
               control={control}
               name="studentName"
               label="Student Name"
-              placeholder="Riya Verma"
+              placeholder="Full name as on records"
               required
               disabled={saving}
             />
@@ -142,7 +146,7 @@ export function TcFormSheet({
               control={control}
               name="fatherName"
               label="Father's Name"
-              placeholder="Anil Verma"
+              placeholder="Father / Guardian name"
               required
               disabled={saving}
             />
@@ -153,7 +157,7 @@ export function TcFormSheet({
               control={control}
               name="classLastStudied"
               label="Class Last Studied"
-              placeholder="Class X"
+              placeholder="e.g. Class X"
               required
               disabled={saving}
             />
@@ -171,8 +175,8 @@ export function TcFormSheet({
           <FormMediaUpload
             control={control}
             name="fileUrl"
-            label="Certificate PDF"
-            hint="Optional scanned copy stored in private bucket"
+            label="Signed TC Copy (PDF)"
+            hint="Optional scanned PDF stored privately for admin access"
             purpose="tc"
             kind="pdf"
             disabled={saving}
@@ -188,12 +192,11 @@ export function TcFormSheet({
                     Mark as Verified
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Allow this record to appear in public TC verification
-                    lookups
+                    Shows a Verified badge during public TC lookup
                   </p>
                 </div>
                 <Switch
-                  checked={field.value}
+                  checked={Boolean(field.value)}
                   disabled={saving}
                   onCheckedChange={field.onChange}
                 />
@@ -213,7 +216,7 @@ export function TcFormSheet({
           </Button>
           <Button type="submit" form="tc-sheet-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
-            Save TC Record
+            {editing ? "Save Changes" : "Add TC Record"}
           </Button>
         </SheetFooter>
       </SheetContent>

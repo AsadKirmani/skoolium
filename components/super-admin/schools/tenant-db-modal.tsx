@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Loader } from "lucide-react";
+import type { z } from "zod";
+import { Loader2 } from "lucide-react";
+import { buildTenantDbSchema } from "@/lib/validators";
 import type { ProvisioningStatus, SchoolRow } from "./types";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,23 +35,6 @@ const STATUS_OPTIONS = [
   { value: "pending", label: "Pending (Setup Incomplete)" },
   { value: "suspended", label: "Suspended (Blocked)" },
 ] as const;
-
-function buildTenantDbSchema(isPending: boolean) {
-  return z.object({
-    tenantDatabaseUrl: z
-      .string()
-      .trim()
-      .refine(
-        (val) => !isPending || val.length > 0,
-        "Tenant Database URL is required to activate a pending school",
-      )
-      .refine(
-        (val) => val === "" || /^postgres(ql)?:\/\/.+/i.test(val),
-        "Enter a valid PostgreSQL connection URL (postgresql://...)",
-      ),
-    provisioningStatus: z.enum(["active", "pending", "suspended"]),
-  });
-}
 
 type TenantDbFormValues = z.infer<ReturnType<typeof buildTenantDbSchema>>;
 
@@ -122,9 +106,7 @@ export function TenantDbModal({
             control={control}
             name="tenantDatabaseUrl"
             label={
-              isPending
-                ? "Tenant Database URL"
-                : "Tenant Database URL (Optional)"
+              isPending ? "Tenant Database URL" : "Tenant Database URL (Optional)"
             }
             required={isPending}
             autoComplete="off"
@@ -158,7 +140,7 @@ export function TenantDbModal({
             Cancel
           </Button>
           <Button type="submit" form="tenant-db-form" disabled={isSubmitting}>
-            {isSubmitting && <Loader className="size-3.5 animate-spin" />}
+            {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
             {isSubmitting ? "Saving..." : "Save Database Config"}
           </Button>
         </DialogFooter>

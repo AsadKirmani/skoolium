@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Globe, RefreshCw, Trash2 } from "lucide-react";
-import type { SchoolRow } from "./types";
-import type { VercelDomainStatus } from "@/lib/vercel-domains";
+import { customDomainSchema } from "@/lib/validators";
 import { normalizeDomainHost } from "@/lib/url-helpers";
+import type { VercelDomainStatus } from "@/lib/vercel-domains";
+import type { SchoolRow } from "./types";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,17 +38,6 @@ interface CustomDomainModalProps {
     domainStatus?: VercelDomainStatus | null;
   }>;
 }
-
-const customDomainSchema = z.object({
-  domainInput: z
-    .string()
-    .trim()
-    .min(1, "Enter a custom domain (e.g. stxaviers.in)")
-    .refine(
-      (val) => Boolean(normalizeDomainHost(val)),
-      "Enter a valid custom domain without https:// (e.g. stxaviers.in)",
-    ),
-});
 
 type CustomDomainValues = z.infer<typeof customDomainSchema>;
 
@@ -156,7 +146,7 @@ export function CustomDomainModal({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <Globe className="h-4 w-4 text-primary" />
+            <Globe className="size-4 text-primary" />
             <span>Custom Domain Settings</span>
           </DialogTitle>
           <DialogDescription>{school.name}</DialogDescription>
@@ -206,7 +196,7 @@ export function CustomDomainModal({
                     className="gap-1.5"
                   >
                     <RefreshCw
-                      className={`h-3.5 w-3.5 ${verifying ? "animate-spin" : ""}`}
+                      className={`size-3.5 ${verifying ? "animate-spin" : ""}`}
                     />
                     <span>{verifying ? "Checking..." : "Verify DNS"}</span>
                   </Button>
@@ -219,7 +209,7 @@ export function CustomDomainModal({
                     onClick={handleRemove}
                     className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="size-3.5" />
                     <span>{removing ? "Removing..." : "Remove"}</span>
                   </Button>
                 </>
