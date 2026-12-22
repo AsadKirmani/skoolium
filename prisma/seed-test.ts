@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
-import { db } from "./db";
+import { controlDb, getTenantDb } from "../lib/prisma/resolver";
 import { getDefaultEnabledModules } from "../lib/institution-capabilities";
-import type { SchoolType, TenantThemeConfig } from "../lib/theme-tokens";
+import type { SchoolType } from "../lib/theme-tokens";
 
 const PASSWORD = process.env.QA_PASSWORD || "daabd789ff4ygye34ffd";
 
@@ -24,80 +24,48 @@ const DEFAULT_STAGES = [
   { name: "Lost", position: 6, isFinal: true },
 ];
 
-function buildTheme(schoolType: SchoolType): TenantThemeConfig {
-  if (schoolType === "preschool") {
-    return {
-      school_type: "preschool",
-      preset_id: "sunny_play",
-      tokens: {
-        primary: "#b45309",
-        primary_foreground: "#FFFFFF",
-        accent: "#0284c7",
-        accent_foreground: "#FFFFFF",
-        radius: "1rem",
-        font_heading: "Fredoka",
-      },
-    };
-  }
-
-  return {
-    school_type: "k12",
-    preset_id: "classic_crest",
-    tokens: {
-      primary: "#112b4f",
-      primary_foreground: "#FFFFFF",
-      accent: "#8a5300",
-      accent_foreground: "#FFFFFF",
-      radius: "0.375rem",
-      font_heading: "Merriweather",
-    },
-  };
-}
-
-async function upsertSchool(slug: string, name: string, schoolType: SchoolType) {
-  const existing = await db.orm.public.Schools.select("id")
+async function upsertSchool(
+  slug: string,
+  name: string,
+  schoolType: SchoolType,
+) {
+  const existing = await controlDb.orm.public.Schools.select(
+    "id",
+    "tenantKey",
+    "dbConnectionRef",
+    "provisioningStatus",
+  )
     .where({ slug })
     .first();
 
-  const enabledModules = getDefaultEnabledModules(schoolType);
-
-  if (existing) {
-    await db.orm.public.Schools.where({ id: existing.id }).update({
-      name,
-      schoolType,
-      isActive: true,
-      enabledModules,
-    });
-
-    const existingStage = await db.orm.public.CrmStages.select("id")
-      .where({ schoolId: existing.id })
-      .first();
-
-    if (!existingStage) {
-      await db.orm.public.CrmStages.createAll(
-        DEFAULT_STAGES.map((s) => ({ ...s, schoolId: existing.id })),
-      );
-    }
-
-    return existing.id;
+  if (
+    !existing ||
+    existing.provisioningStatus !== "active" ||
+    !existing.dbConnectionRef
+  ) {
+    throw new Error(
+      `School "${slug}" is missing or not provisioned in controlDb. Provision it first via scripts/provision-school.ts before running seed-test.`,
+    );
   }
 
-  const created = await db.orm.public.Schools.create({
+  const enabledModules = getDefaultEnabledModules(schoolType);
+
+  await controlDb.orm.public.Schools.where({ id: existing.id }).update({
     name,
-    slug,
-    customDomain: null,
     schoolType,
     isActive: true,
-    announcementText: `Admissions Open at ${name}`,
-    themeConfig: buildTheme(schoolType),
     enabledModules,
   });
 
-  await db.orm.public.CrmStages.createAll(
-    DEFAULT_STAGES.map((s) => ({ ...s, schoolId: created.id })),
-  );
+  const tenantDb = getTenantDb(existing.tenantKey, existing.dbConnectionRef);
+  const existingStage =
+    await tenantDb.orm.public.CrmStages.select("id").first();
 
-  return created.id;
+  if (!existingStage) {
+    await tenantDb.orm.public.CrmStages.createAll(DEFAULT_STAGES);
+  }
+
+  return existing.id;
 }
 
 async function upsertUser(params: {
@@ -108,12 +76,12 @@ async function upsertUser(params: {
   passwordHash: string;
 }) {
   const email = params.email.toLowerCase().trim();
-  const existing = await db.orm.public.Users.select("id")
+  const existing = await controlDb.orm.public.Users.select("id")
     .where({ email })
     .first();
 
   if (existing) {
-    await db.orm.public.Users.where({ id: existing.id }).update({
+    await controlDb.orm.public.Users.where({ id: existing.id }).update({
       schoolId: params.schoolId,
       name: params.name,
       role: params.role,
@@ -123,7 +91,7 @@ async function upsertUser(params: {
     return;
   }
 
-  await db.orm.public.Users.create({
+  await controlDb.orm.public.Users.create({
     schoolId: params.schoolId,
     name: params.name,
     email,

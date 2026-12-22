@@ -8,18 +8,32 @@ test.describe("Admission CRM End-to-End Workflow", () => {
   let createdEnquiryId: string | null = null;
 
   test.afterAll(async () => {
-    if (createdEnquiryId && process.env.DATABASE_URL) {
-      try {
-        const { db } = await import("../../prisma/db");
-        await db.orm.public.EnquiryLogs.where({ enquiryId: createdEnquiryId })
-          .delete()
-          .catch(() => {});
-        await db.orm.public.AdmissionEnquiries.where({ id: createdEnquiryId })
-          .delete()
-          .catch(() => {});
-      } catch {
-        // Ignore cleanup errors if DB connection is unavailable
-      }
+    if (!createdEnquiryId) return;
+    try {
+      const { controlDb, getTenantDb } =
+        await import("../../lib/prisma/resolver");
+      const school = await controlDb.orm.public.Schools.select(
+        "tenantKey",
+        "dbConnectionRef",
+      )
+        .where({ slug: SLUG_A })
+        .first();
+
+      if (!school?.dbConnectionRef) return;
+      const tenantDb = getTenantDb(school.tenantKey, school.dbConnectionRef);
+
+      await tenantDb.orm.public.EnquiryLogs.where({
+        enquiryId: createdEnquiryId,
+      })
+        .delete()
+        .catch(() => {});
+      await tenantDb.orm.public.AdmissionEnquiries.where({
+        id: createdEnquiryId,
+      })
+        .delete()
+        .catch(() => {});
+    } catch {
+      // Ignore cleanup errors if DB connection is unavailable
     }
   });
 

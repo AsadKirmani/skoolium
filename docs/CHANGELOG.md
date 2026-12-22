@@ -4,6 +4,7 @@ All notable changes to Skoolium will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.1.0] - 2026-12-22
 
 ### Added
 

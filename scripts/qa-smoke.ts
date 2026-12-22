@@ -32,7 +32,13 @@ interface CheckResult {
 
 const results: CheckResult[] = [];
 const cleanupTasks: Array<() => Promise<void>> = [];
-const createdEnquiryIds: string[] = [];
+const createdEnquiries: Array<{ slug: string; id: string }> = [];
+
+function trackEnquiry(slug: string, id: string) {
+  if (!createdEnquiries.some((entry) => entry.id === id)) {
+    createdEnquiries.push({ slug, id });
+  }
+}
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -155,16 +161,36 @@ async function runCleanup() {
     await cleanupTasks[i]().catch(() => {});
   }
 
-  if (createdEnquiryIds.length > 0 && process.env.DATABASE_URL) {
+  if (createdEnquiries.length > 0) {
     try {
-      const { db } = await import("../prisma/db");
-      for (const enquiryId of createdEnquiryIds) {
-        await db.orm.public.EnquiryLogs.where({ enquiryId })
-          .delete()
-          .catch(() => {});
-        await db.orm.public.AdmissionEnquiries.where({ id: enquiryId })
-          .delete()
-          .catch(() => {});
+      const { controlDb, getTenantDb } = await import("../lib/prisma/resolver");
+      const bySlug = new Map<string, string[]>();
+
+      for (const entry of createdEnquiries) {
+        const ids = bySlug.get(entry.slug) ?? [];
+        ids.push(entry.id);
+        bySlug.set(entry.slug, ids);
+      }
+
+      for (const [slug, ids] of bySlug) {
+        const school = await controlDb.orm.public.Schools.select(
+          "tenantKey",
+          "dbConnectionRef",
+        )
+          .where({ slug })
+          .first();
+
+        if (!school?.dbConnectionRef) continue;
+        const tenantDb = getTenantDb(school.tenantKey, school.dbConnectionRef);
+
+        for (const enquiryId of ids) {
+          await tenantDb.orm.public.EnquiryLogs.where({ enquiryId })
+            .delete()
+            .catch(() => {});
+          await tenantDb.orm.public.AdmissionEnquiries.where({ id: enquiryId })
+            .delete()
+            .catch(() => {});
+        }
       }
     } catch {
       // Ignore if running over HTTP without direct DB access
@@ -362,7 +388,7 @@ async function main() {
         );
         const aLead = extractRecord(aLeadRes.json);
         if (typeof aLead?.id === "string") {
-          createdEnquiryIds.push(aLead.id);
+          trackEnquiry(SLUGS.schoolA, aLead.id);
 
           const crossAssign = await api("/api/admin/enquiries", {
             method: "PATCH",
@@ -697,7 +723,7 @@ async function main() {
 
         const submittedRec = extractRecord(submit.json, "enquiry");
         if (typeof submittedRec?.id === "string") {
-          createdEnquiryIds.push(submittedRec.id);
+          trackEnquiry(SLUGS.schoolB, submittedRec.id);
         }
 
         const csv = await api("/api/admin/enquiries/export", {
@@ -753,11 +779,8 @@ async function main() {
 
         for (const r of concurrent) {
           const rec = extractRecord(r.json, "enquiry");
-          if (
-            typeof rec?.id === "string" &&
-            !createdEnquiryIds.includes(rec.id)
-          ) {
-            createdEnquiryIds.push(rec.id);
+          if (typeof rec?.id === "string") {
+            trackEnquiry(SLUGS.schoolA, rec.id);
           }
         }
 
@@ -807,7 +830,7 @@ async function main() {
           });
           const burstRec = extractRecord(r.json, "enquiry");
           if (typeof burstRec?.id === "string") {
-            createdEnquiryIds.push(burstRec.id);
+            trackEnquiry(SLUGS.schoolA, burstRec.id);
           }
           if (r.status === 429) {
             hit429 = true;
