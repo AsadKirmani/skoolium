@@ -14,28 +14,37 @@ import {
 // 1. NOTICES & GALLERY
 // ==========================================
 
+const noticeBaseFields = {
+  title: z
+    .string()
+    .trim()
+    .min(3, "Notice title must be at least 3 characters")
+    .max(220, "Notice title is too long"),
+  category: z.string().trim().min(1, "Select a category").max(40),
+  noticeDate: z.string().trim().min(2, "Notice date is required").max(40),
+  attachmentUrl: optionalUrlSchema,
+  isPublished: z.boolean(),
+};
+
 export const createNoticeSchema = z
   .object({
-    title: z
-      .string()
-      .trim()
-      .min(3, "Notice title must be at least 3 characters")
-      .max(220, "Notice title is too long"),
-    category: z
-      .string()
-      .trim()
-      .min(1, "Select a category")
-      .max(40)
-      .default("General"),
-    noticeDate: z.string().trim().min(2, "Notice date is required").max(40),
-    attachmentUrl: optionalUrlSchema,
-    isPublished: z.boolean().default(false),
+    title: noticeBaseFields.title,
+    category: noticeBaseFields.category.default("General"),
+    noticeDate: noticeBaseFields.noticeDate,
+    attachmentUrl: noticeBaseFields.attachmentUrl,
+    isPublished: noticeBaseFields.isPublished.default(false),
   })
   .strict();
 
-export const updateNoticeSchema = createNoticeSchema
-  .partial()
-  .extend({ id: z.string().uuid("Invalid notice ID") })
+export const updateNoticeSchema = z
+  .object({
+    id: z.string().uuid("Invalid notice ID"),
+    title: noticeBaseFields.title.optional(),
+    category: noticeBaseFields.category.optional(),
+    noticeDate: noticeBaseFields.noticeDate.optional(),
+    attachmentUrl: noticeBaseFields.attachmentUrl.optional(),
+    isPublished: noticeBaseFields.isPublished.optional(),
+  })
   .strict();
 
 export const toggleNoticePublishSchema = z

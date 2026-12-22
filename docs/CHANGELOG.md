@@ -26,3 +26,4 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Split `PATCH /api/admin/enquiries` permission checks between `crm.enquiries.update` and `crm.enquiries.assign`.
 - Fixed `ENQUIRY_SOURCES` value mismatch (`phone` -> `call`) in admissions types.
 - Fixed `react-hooks/set-state-in-effect` lint errors in Gallery and TC hooks.
+- **CMS — Notices**: Enabled full edit support in PATCH /api/admin/notices, prevented partial updates from resetting category/publish defaults, and fixed effect lint in useNotices.

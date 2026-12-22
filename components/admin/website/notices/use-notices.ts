@@ -1,8 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { NoticeFormValues, NoticeItem } from "./types";
+
+async function fetchNotices(signal?: AbortSignal): Promise<NoticeItem[]> {
+  const res = await fetch("/api/admin/notices", { signal });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error || "Failed to load notices");
+  }
+  return (data?.notices as NoticeItem[]) ?? [];
+}
 
 export function useNotices() {
   const [notices, setNotices] = useState<NoticeItem[]>([]);
@@ -11,29 +20,29 @@ export function useNotices() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const loadNotices = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch("/api/admin/notices", { signal });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to load notices");
-      }
-      setNotices(data?.notices ?? []);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      toast.error(
-        err instanceof Error ? err.message : "Failed to load notices",
-      );
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     const controller = new AbortController();
-    void loadNotices(controller.signal);
+
+    fetchNotices(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setNotices(items);
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        toast.error(
+          err instanceof Error ? err.message : "Failed to load notices",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
     return () => controller.abort();
-  }, [loadNotices]);
+  }, []);
 
   async function saveNotice(
     values: NoticeFormValues,
@@ -64,6 +73,17 @@ export function useNotices() {
         );
       }
 
+      if (data?.id) {
+        const saved = data as NoticeItem;
+        setNotices((prev) =>
+          editingId
+            ? prev.map((item) => (item.id === editingId ? saved : item))
+            : [saved, ...prev],
+        );
+      } else {
+        setNotices(await fetchNotices());
+      }
+
       toast.success(
         editingId
           ? "Notice updated"
@@ -71,7 +91,6 @@ export function useNotices() {
             ? "Notice published"
             : "Notice saved as draft",
       );
-      await loadNotices();
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save notice");

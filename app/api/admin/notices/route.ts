@@ -5,10 +5,7 @@ import {
   parseJsonBody,
 } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
-import {
-  createNoticeSchema,
-  toggleNoticePublishSchema,
-} from "@/lib/validators";
+import { createNoticeSchema, updateNoticeSchema } from "@/lib/validators";
 
 export async function GET() {
   const auth = await requireAdmin({
@@ -72,7 +69,7 @@ export async function PATCH(req: Request) {
   const body = await parseJsonBody(req);
   if (!body.ok) return body.response;
 
-  const parsed = toggleNoticePublishSchema.safeParse(body.data);
+  const parsed = updateNoticeSchema.safeParse(body.data);
   if (!parsed.success) {
     return jsonError(
       parsed.error.issues[0]?.message || "Invalid update payload",
@@ -80,9 +77,37 @@ export async function PATCH(req: Request) {
     );
   }
 
+  const rawObj =
+    body.data && typeof body.data === "object"
+      ? (body.data as Record<string, unknown>)
+      : {};
+
+  const { id, title, category, noticeDate, attachmentUrl, isPublished } =
+    parsed.data;
+
+  const updates: {
+    title?: string;
+    category?: string;
+    noticeDate?: string;
+    attachmentUrl?: string | null;
+    isPublished?: boolean;
+  } = {};
+
+  if (title !== undefined) updates.title = title;
+  if (category !== undefined) updates.category = category;
+  if (noticeDate !== undefined) updates.noticeDate = noticeDate;
+  if ("attachmentUrl" in rawObj) {
+    updates.attachmentUrl = attachmentUrl ? attachmentUrl : null;
+  }
+  if (isPublished !== undefined) updates.isPublished = isPublished;
+
+  if (Object.keys(updates).length === 0) {
+    return jsonError("Provide at least one field to update", 400);
+  }
+
   const updated = await auth.tenantDb.orm.public.Notices.where({
-    id: parsed.data.id,
-  }).update({ isPublished: parsed.data.isPublished });
+    id,
+  }).update(updates);
 
   if (!updated) {
     return jsonError("Notice not found", 404);

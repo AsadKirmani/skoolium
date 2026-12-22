@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, } from "lucide-react";
+import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
@@ -48,16 +48,11 @@ export function NoticesManager() {
 
   return (
     <AdminPage
-        title="Notice Board"
-        description="Publish, schedule, or archive official circulars shown on your public homepage."
-        count={!loading ? notices.length : undefined}
-        actions={
-          <Button onClick={openCreate}>
-            New Notice
-          </Button>
-        }
-      >
-
+      title="Notice Board"
+      description="Publish, schedule, or archive official circulars shown on your public homepage."
+      count={!loading ? notices.length : undefined}
+      actions={<Button onClick={openCreate}>New Notice</Button>}
+    >
       {loading ? (
         <TableSkeleton rows={5} columns={5} />
       ) : notices.length === 0 ? (
@@ -65,11 +60,7 @@ export function NoticesManager() {
           icon={<Bell />}
           title="No notices published yet"
           description="Create your first notice or circular to keep parents and students informed."
-          action={
-            <Button onClick={openCreate}>
-              Create First Notice
-            </Button>
-          }
+          action={<Button onClick={openCreate}>Create First Notice</Button>}
         />
       ) : (
         <NoticesTable
@@ -83,7 +74,10 @@ export function NoticesManager() {
 
       <NoticeFormDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={(next) => {
+          setDialogOpen(next);
+          if (!next) setEditing(null);
+        }}
         editing={editing}
         saving={saving}
         onSubmit={saveNotice}
