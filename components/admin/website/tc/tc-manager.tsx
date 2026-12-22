@@ -13,12 +13,13 @@ import {
 import { TcFormSheet } from "./tc-form-sheet";
 import { TcTable } from "./tc-table";
 import { useTcRecords } from "./use-tc";
-import type { TcRecord, TcStatusFilter } from "./types";
+import type { TcFormValues, TcRecord, TcStatusFilter } from "./types";
 
 export function TcManager() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<TcStatusFilter>("all");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<TcRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TcRecord | null>(null);
 
   const {
@@ -32,6 +33,7 @@ export function TcManager() {
     deletingId,
     loadMore,
     createRecord,
+    updateRecord,
     toggleVerified,
     openTcPdf,
     deleteRecord,
@@ -54,6 +56,26 @@ export function TcManager() {
     });
   }, [records, query, statusFilter]);
 
+  function openCreate() {
+    setEditingRecord(null);
+    setSheetOpen(true);
+  }
+
+  function openEdit(record: TcRecord) {
+    setEditingRecord(record);
+    setSheetOpen(true);
+  }
+
+  async function handleSave(
+    values: TcFormValues,
+    editingId?: string,
+  ): Promise<boolean> {
+    if (editingId) {
+      return updateRecord(editingId, values);
+    }
+    return createRecord(values);
+  }
+
   async function confirmDelete() {
     if (!deleteTarget) return;
     const ok = await deleteRecord(deleteTarget.id);
@@ -65,9 +87,7 @@ export function TcManager() {
       title="Transfer Certificates"
       description="Manage and verify issued Transfer Certificates for public online verification."
       count={!loading ? records.length : undefined}
-      actions={
-        <Button onClick={() => setSheetOpen(true)}>Add TC Record</Button>
-      }
+      actions={<Button onClick={openCreate}>Add TC Record</Button>}
     >
       {!loading && (records.length > 0 || hasActiveFilters) && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -111,11 +131,7 @@ export function TcManager() {
           icon={<Award />}
           title="No Transfer Certificates added yet"
           description="Issue and verify student TC records so parents and institutions can validate them online."
-          action={
-            <Button onClick={() => setSheetOpen(true)}>
-              Add First TC Record
-            </Button>
-          }
+          action={<Button onClick={openCreate}>Add First TC Record</Button>}
         />
       ) : filteredRecords.length === 0 ? (
         <EmptyState
@@ -140,6 +156,7 @@ export function TcManager() {
             records={filteredRecords}
             togglingId={togglingId}
             openingFileId={openingFileId}
+            onEdit={openEdit}
             onToggleVerified={toggleVerified}
             onOpenPdf={openTcPdf}
             onDeleteRequest={setDeleteTarget}
@@ -167,9 +184,13 @@ export function TcManager() {
 
       <TcFormSheet
         open={sheetOpen}
-        onOpenChange={setSheetOpen}
+        onOpenChange={(next) => {
+          setSheetOpen(next);
+          if (!next) setEditingRecord(null);
+        }}
+        editing={editingRecord}
         saving={saving}
-        onSubmit={createRecord}
+        onSubmit={handleSave}
       />
 
       <ConfirmDialog

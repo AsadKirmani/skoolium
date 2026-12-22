@@ -9,6 +9,46 @@ interface UseTcFilters {
   statusFilter?: TcStatusFilter;
 }
 
+interface TcPageResult {
+  records: TcRecord[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+function buildTcUrl(
+  query: string,
+  statusFilter: TcStatusFilter,
+  cursor?: string | null,
+): string {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", cursor);
+  if (statusFilter !== "all") params.set("status", statusFilter);
+  const trimmedQ = query.trim();
+  if (trimmedQ) params.set("q", trimmedQ);
+
+  const qs = params.toString();
+  return qs ? `/api/admin/tc?${qs}` : "/api/admin/tc";
+}
+
+async function fetchTcPage(
+  url: string,
+  signal?: AbortSignal,
+): Promise<TcPageResult> {
+  const res = await fetch(url, {
+    credentials: "same-origin",
+    signal,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error || "Failed to load TC records");
+  }
+  return {
+    records: (data?.records as TcRecord[]) ?? [],
+    nextCursor: (data?.nextCursor as string | null) ?? null,
+    hasMore: Boolean(data?.hasMore),
+  };
+}
+
 export function useTcRecords(filters?: UseTcFilters) {
   const query = filters?.query ?? "";
   const statusFilter = filters?.statusFilter ?? "all";
@@ -26,50 +66,25 @@ export function useTcRecords(filters?: UseTcFilters) {
   const requestSeqRef = useRef(0);
   const isInitialMountRef = useRef(true);
 
-  const buildUrl = useCallback(
-    (cursor?: string | null) => {
-      const params = new URLSearchParams();
-      if (cursor) params.set("cursor", cursor);
-      if (statusFilter !== "all") params.set("status", statusFilter);
-      const trimmedQ = query.trim();
-      if (trimmedQ) params.set("q", trimmedQ);
-
-      const qs = params.toString();
-      return qs ? `/api/admin/tc?${qs}` : "/api/admin/tc";
-    },
-    [query, statusFilter],
-  );
-
-  const loadRecords = useCallback(
-    async (signal?: AbortSignal) => {
-      const seq = ++requestSeqRef.current;
-      try {
-        const res = await fetch(buildUrl(), {
-          credentials: "same-origin",
-          signal,
-        });
-        const data = await res.json().catch(() => null);
-        if (seq !== requestSeqRef.current) return;
-        if (!res.ok) {
-          throw new Error(data?.error || "Failed to load TC records");
-        }
-        setRecords((data?.records as TcRecord[]) ?? []);
-        setNextCursor((data?.nextCursor as string | null) ?? null);
-        setHasMore(Boolean(data?.hasMore));
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (seq !== requestSeqRef.current) return;
-        toast.error(
-          err instanceof Error ? err.message : "Failed to load TC records",
-        );
-      } finally {
-        if (!signal?.aborted && seq === requestSeqRef.current) {
-          setLoading(false);
-        }
+  const refreshRecords = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+    try {
+      const page = await fetchTcPage(buildTcUrl(query, statusFilter));
+      if (seq !== requestSeqRef.current) return;
+      setRecords(page.records);
+      setNextCursor(page.nextCursor);
+      setHasMore(page.hasMore);
+    } catch (err) {
+      if (seq !== requestSeqRef.current) return;
+      toast.error(
+        err instanceof Error ? err.message : "Failed to load TC records",
+      );
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
       }
-    },
-    [buildUrl],
-  );
+    }
+  }, [query, statusFilter]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,14 +92,35 @@ export function useTcRecords(filters?: UseTcFilters) {
     isInitialMountRef.current = false;
 
     const timer = window.setTimeout(() => {
-      void loadRecords(controller.signal);
+      const seq = ++requestSeqRef.current;
+      fetchTcPage(buildTcUrl(query, statusFilter), controller.signal)
+        .then((page) => {
+          if (controller.signal.aborted || seq !== requestSeqRef.current) {
+            return;
+          }
+          setRecords(page.records);
+          setNextCursor(page.nextCursor);
+          setHasMore(page.hasMore);
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          if (seq !== requestSeqRef.current) return;
+          toast.error(
+            err instanceof Error ? err.message : "Failed to load TC records",
+          );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted && seq === requestSeqRef.current) {
+            setLoading(false);
+          }
+        });
     }, delayMs);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [loadRecords]);
+  }, [query, statusFilter]);
 
   const loadMore = useCallback(async () => {
     if (!nextCursor || loading || loadingMore) return;
@@ -92,23 +128,20 @@ export function useTcRecords(filters?: UseTcFilters) {
     const seq = ++requestSeqRef.current;
     setLoadingMore(true);
     try {
-      const res = await fetch(buildUrl(nextCursor), {
-        credentials: "same-origin",
-      });
-      const data = await res.json().catch(() => null);
+      const page = await fetchTcPage(
+        buildTcUrl(query, statusFilter, nextCursor),
+      );
       if (seq !== requestSeqRef.current) return;
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to load more TC records");
-      }
 
-      const incoming = (data?.records as TcRecord[]) ?? [];
       setRecords((prev) => {
         const seen = new Set(prev.map((item) => item.id));
-        const uniqueIncoming = incoming.filter((item) => !seen.has(item.id));
+        const uniqueIncoming = page.records.filter(
+          (item) => !seen.has(item.id),
+        );
         return [...prev, ...uniqueIncoming];
       });
-      setNextCursor((data?.nextCursor as string | null) ?? null);
-      setHasMore(Boolean(data?.hasMore));
+      setNextCursor(page.nextCursor);
+      setHasMore(page.hasMore);
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       toast.error(
@@ -119,7 +152,7 @@ export function useTcRecords(filters?: UseTcFilters) {
         setLoadingMore(false);
       }
     }
-  }, [buildUrl, loading, loadingMore, nextCursor]);
+  }, [query, statusFilter, loading, loadingMore, nextCursor]);
 
   async function createRecord(values: TcFormValues): Promise<boolean> {
     setSaving(true);
@@ -146,11 +179,61 @@ export function useTcRecords(filters?: UseTcFilters) {
       }
 
       toast.success("Transfer Certificate record added");
-      await loadRecords();
+      await refreshRecords();
       return true;
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to save TC record",
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateRecord(
+    id: string,
+    values: TcFormValues,
+  ): Promise<boolean> {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/tc", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          id,
+          tcNumber: values.tcNumber.trim(),
+          admissionNo: values.admissionNo.trim(),
+          studentName: values.studentName.trim(),
+          fatherName: values.fatherName.trim(),
+          classLastStudied: values.classLastStudied.trim(),
+          issueDate: values.issueDate,
+          fileUrl: values.fileUrl.trim() || null,
+          isVerified: values.isVerified,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to update TC record");
+      }
+
+      if (data?.record) {
+        setRecords((prev) =>
+          prev.map((item) =>
+            item.id === id ? (data.record as TcRecord) : item,
+          ),
+        );
+      } else {
+        await refreshRecords();
+      }
+
+      toast.success("Transfer Certificate record updated");
+      return true;
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update TC record",
       );
       return false;
     } finally {
@@ -201,9 +284,12 @@ export function useTcRecords(filters?: UseTcFilters) {
   async function openTcPdf(tcId: string) {
     setOpeningFileId(tcId);
     try {
-      const res = await fetch(`/api/admin/tc/${encodeURIComponent(tcId)}/file`, {
-        credentials: "same-origin",
-      });
+      const res = await fetch(
+        `/api/admin/tc/${encodeURIComponent(tcId)}/file`,
+        {
+          credentials: "same-origin",
+        },
+      );
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.url) {
         throw new Error(data?.error || "Could not open TC document");
@@ -255,6 +341,7 @@ export function useTcRecords(filters?: UseTcFilters) {
     deletingId,
     loadMore,
     createRecord,
+    updateRecord,
     toggleVerified,
     openTcPdf,
     deleteRecord,

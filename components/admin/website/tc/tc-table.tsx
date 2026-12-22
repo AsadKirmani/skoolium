@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Loader2, Trash2 } from "lucide-react";
+import { ExternalLink, Loader2, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -18,6 +18,7 @@ interface TcTableProps {
   records: TcRecord[];
   togglingId: string | null;
   openingFileId: string | null;
+  onEdit: (record: TcRecord) => void;
   onToggleVerified: (record: TcRecord, nextVerified: boolean) => void;
   onOpenPdf: (tcId: string) => void;
   onDeleteRequest: (record: TcRecord) => void;
@@ -27,6 +28,7 @@ export function TcTable({
   records,
   togglingId,
   openingFileId,
+  onEdit,
   onToggleVerified,
   onOpenPdf,
   onDeleteRequest,
@@ -67,9 +69,7 @@ export function TcTable({
                   size="sm"
                   checked={rec.isVerified}
                   disabled={togglingId === rec.id}
-                  onCheckedChange={(checked) =>
-                    onToggleVerified(rec, checked)
-                  }
+                  onCheckedChange={(checked) => onToggleVerified(rec, checked)}
                   aria-label={`Toggle verified status for ${rec.tcNumber}`}
                 />
                 <StatusBadge
@@ -85,6 +85,7 @@ export function TcTable({
                     variant="ghost"
                     size="icon-sm"
                     title="Open TC PDF"
+                    aria-label={`Open PDF for ${rec.tcNumber}`}
                     disabled={openingFileId === rec.id}
                     onClick={() => onOpenPdf(rec.id)}
                   >
@@ -99,7 +100,18 @@ export function TcTable({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  title="Edit record"
+                  aria-label={`Edit ${rec.tcNumber}`}
+                  onClick={() => onEdit(rec)}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   title="Delete record"
+                  aria-label={`Delete ${rec.tcNumber}`}
                   className="text-error hover:bg-error-subtle hover:text-error"
                   onClick={() => onDeleteRequest(rec)}
                 >
@@ -139,7 +151,7 @@ export function TcTable({
                 key={rec.id}
                 className="border-border hover:bg-surface-muted/40"
               >
-                <TableCell className="py-3 whitespace-nowrap">
+                <TableCell className="whitespace-nowrap py-3">
                   <p className="font-mono text-xs font-semibold text-foreground">
                     {rec.tcNumber}
                   </p>
@@ -157,7 +169,7 @@ export function TcTable({
                   </p>
                 </TableCell>
 
-                <TableCell className="py-3 text-xs whitespace-nowrap">
+                <TableCell className="whitespace-nowrap py-3 text-xs">
                   <p className="font-medium text-foreground">
                     {rec.classLastStudied}
                   </p>
@@ -192,6 +204,7 @@ export function TcTable({
                         variant="ghost"
                         size="icon-sm"
                         title="Open TC PDF"
+                        aria-label={`Open PDF for ${rec.tcNumber}`}
                         disabled={openingFileId === rec.id}
                         onClick={() => onOpenPdf(rec.id)}
                       >
@@ -206,7 +219,18 @@ export function TcTable({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      title="Edit record"
+                      aria-label={`Edit ${rec.tcNumber}`}
+                      onClick={() => onEdit(rec)}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       title="Delete record"
+                      aria-label={`Delete ${rec.tcNumber}`}
                       className="text-error hover:bg-error-subtle hover:text-error"
                       onClick={() => onDeleteRequest(rec)}
                     >
