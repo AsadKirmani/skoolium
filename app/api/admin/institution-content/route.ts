@@ -29,6 +29,22 @@ function stripUndefined(obj: JsonObject): JsonObject {
   ) as JsonObject;
 }
 
+function extractAccreditationUrls(categoryData: JsonObject): Set<string> {
+  const urls = new Set<string>();
+  const docs = categoryData.accreditationDocs;
+  if (!Array.isArray(docs)) return urls;
+
+  for (const doc of docs) {
+    if (doc && typeof doc === "object" && !Array.isArray(doc)) {
+      const fileUrl = (doc as JsonObject).fileUrl;
+      if (typeof fileUrl === "string" && fileUrl.trim()) {
+        urls.add(fileUrl.trim());
+      }
+    }
+  }
+  return urls;
+}
+
 function buildScopedContent(
   rawContent: JsonObject,
   schoolType: string,
@@ -45,6 +61,7 @@ function buildScopedContent(
 export async function GET() {
   const auth = await requireAdmin({
     permission: "cms.content.view",
+    module: "campusLife",
   });
   if (!auth.ok) return auth.response;
 
@@ -73,6 +90,7 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
     permission: "cms.content.write",
+    module: "campusLife",
   });
   if (!auth.ok) return auth.response;
 
@@ -116,22 +134,38 @@ export async function PATCH(req: Request) {
     institutionContent: nextInstitutionContent,
   });
 
-  // Truly best-effort cleanup of replaced/removed campus PDFs in R2
-  const cleanupResults = await Promise.allSettled(
-    CAMPUS_PDF_FIELDS.map(async (field) => {
-      const prevUrl =
-        typeof existingCategoryData[field] === "string"
-          ? existingCategoryData[field].trim()
-          : "";
-      const nextUrl =
-        typeof nextCategoryData[field] === "string"
-          ? nextCategoryData[field].trim()
-          : "";
+  // Best-effort cleanup of replaced/removed campus PDFs in R2
+  const urlsToCleanup = new Set<string>();
 
-      if (prevUrl && prevUrl !== nextUrl) {
-        await cleanupPublicAsset(schoolId, prevUrl, "campus");
+  for (const field of CAMPUS_PDF_FIELDS) {
+    const prevUrl =
+      typeof existingCategoryData[field] === "string"
+        ? existingCategoryData[field].trim()
+        : "";
+    const nextUrl =
+      typeof nextCategoryData[field] === "string"
+        ? nextCategoryData[field].trim()
+        : "";
+
+    if (prevUrl && prevUrl !== nextUrl) {
+      urlsToCleanup.add(prevUrl);
+    }
+  }
+
+  if (schoolType === "college") {
+    const prevDocUrls = extractAccreditationUrls(existingCategoryData);
+    const nextDocUrls = extractAccreditationUrls(nextCategoryData);
+    for (const prevUrl of prevDocUrls) {
+      if (!nextDocUrls.has(prevUrl)) {
+        urlsToCleanup.add(prevUrl);
       }
-    }),
+    }
+  }
+
+  const cleanupResults = await Promise.allSettled(
+    Array.from(urlsToCleanup, (url) =>
+      cleanupPublicAsset(schoolId, url, "campus"),
+    ),
   );
 
   for (const res of cleanupResults) {

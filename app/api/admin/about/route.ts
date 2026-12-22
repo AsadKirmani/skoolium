@@ -86,7 +86,11 @@ export async function PATCH(req: NextRequest) {
       : null;
 
   if (prevPhoto && prevPhoto !== nextPhoto) {
-    await cleanupPublicAsset(schoolId, prevPhoto, "about");
+    try {
+      await cleanupPublicAsset(schoolId, prevPhoto, "about");
+    } catch (err) {
+      console.error("Failed to cleanup replaced principal photo:", err);
+    }
   }
 
   return jsonOk({ ok: true, about: nextAbout });

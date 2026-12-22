@@ -103,12 +103,12 @@ export function AboutOverview({ about, onEditSection }: AboutOverviewProps) {
         <CardContent className="space-y-5 pt-5">
           <div className="flex items-center gap-4">
             {about.principalPhotoUrl ? (
-              <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl">
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-muted">
                 <Image
                   src={about.principalPhotoUrl}
                   alt={about.principalName || "Principal"}
                   fill
-                  sizes="(max-width: 768px) 100vw, 320px"
+                  sizes="64px"
                   className="object-cover object-top"
                 />
               </div>
