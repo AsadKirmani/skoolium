@@ -28,3 +28,4 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Fixed `react-hooks/set-state-in-effect` lint errors in Gallery and TC hooks.
 - **CMS — Notices**: Enabled full edit support in PATCH /api/admin/notices, prevented partial updates from resetting category/publish defaults, and fixed effect lint in useNotices.
 - **CMS — Faculty**: Added missing module guard on /api/admin/faculty, prevented omitted fields from being overwritten on partial PATCH, and added R2 photo cleanup on replace/delete.
+- **CMS — Programs**: Hardened partial PATCH in /api/admin/programs to strip all omitted fields and reset edit state on sheet close.

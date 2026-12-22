@@ -102,9 +102,11 @@ export async function PATCH(req: Request) {
       : {};
   const { id, ...updates } = parsed.data;
 
-  // Prevent Zod defaults on createProgramSchema from overwriting omitted fields
-  if (!("category" in rawObj)) {
-    delete updates.category;
+  // Strip any omitted fields so Zod defaults/transforms never overwrite existing data
+  for (const key of Object.keys(updates) as (keyof typeof updates)[]) {
+    if (!(key in rawObj)) {
+      delete updates[key];
+    }
   }
   if (!("displayOrder" in rawObj)) {
     delete updates.displayOrder;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import type { SchoolType } from "@/types/school";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,26 +56,17 @@ export function ProgramsManager({
 
   return (
     <AdminPage
-        title={copy.pageTitle}
-        description={copy.pageDescription}
-        count={items.length}
-        actions={
-          <Button onClick={openCreate}>
-            {copy.ctaLabel}
-          </Button>
-        }
-      >
-
+      title={copy.pageTitle}
+      description={copy.pageDescription}
+      count={items.length}
+      actions={<Button onClick={openCreate}>{copy.ctaLabel}</Button>}
+    >
       {items.length === 0 ? (
         <EmptyState
           icon={<BookOpen />}
           title={copy.emptyTitle}
           description={copy.emptyDescription}
-          action={
-            <Button onClick={openCreate}>
-              {copy.ctaLabel}
-            </Button>
-          }
+          action={<Button onClick={openCreate}>{copy.ctaLabel}</Button>}
         />
       ) : (
         <ProgramsGrid
@@ -89,7 +80,10 @@ export function ProgramsManager({
 
       <ProgramFormSheet
         open={sheetOpen}
-        onOpenChange={setSheetOpen}
+        onOpenChange={(next) => {
+          setSheetOpen(next);
+          if (!next) setEditing(null);
+        }}
         schoolType={schoolType}
         editing={editing}
         saving={saving}
