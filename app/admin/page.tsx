@@ -97,8 +97,12 @@ async function AdminOverviewContent() {
     return <CrmManagerDashboard data={data} />;
   }
 
-  const data = await getSchoolAdminDashboardData(ctx);
-  return <SchoolAdminDashboard data={data} />;
+  if (session.role === "school_admin") {
+    const data = await getSchoolAdminDashboardData(ctx);
+    return <SchoolAdminDashboard data={data} />;
+  }
+
+  redirect("/login");
 }
 
 export default function AdminDashboardPage() {

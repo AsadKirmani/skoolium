@@ -90,21 +90,21 @@ const NAV_ITEMS: NavItem[] = [
     label: "About School",
     icon: Info,
     group: "website",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/notices",
     label: "Notice Board",
     icon: FileText,
     group: "website",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/gallery",
     label: "Photo Gallery",
     icon: Images,
     group: "website",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/programs",
@@ -112,7 +112,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: BookOpen,
     group: "website",
     requiredModule: "programs",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/faculty",
@@ -120,7 +120,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: UserCheck,
     group: "website",
     requiredModule: "faculty",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/campus-life",
@@ -128,7 +128,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: Compass,
     group: "website",
     requiredModule: "campusLife",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/achievements",
@@ -136,7 +136,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: Trophy,
     group: "website",
     requiredModule: "achievements",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/disclosure",
@@ -144,7 +144,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: FileCheck,
     group: "website",
     requiredModule: "mandatoryDisclosure",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
   {
     href: "/admin/tc",
@@ -152,7 +152,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: Award,
     group: "website",
     requiredModule: "tcVerification",
-    requiredPermission: "cms.content.write",
+    requiredPermission: "cms.content.view",
   },
 
   // --- School Office ---
