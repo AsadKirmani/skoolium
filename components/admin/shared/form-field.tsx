@@ -27,7 +27,11 @@ export function FormField({
     <div className={cn("space-y-1.5", className)}>
       <Label htmlFor={htmlFor} className="text-xs font-medium text-foreground">
         {label}
-        {required && <span className="ml-0.5 text-error">*</span>}
+        {required && (
+          <span aria-hidden="true" className="ml-0.5 text-error">
+            *
+          </span>
+        )}
       </Label>
       {children}
       {error ? (

@@ -15,12 +15,15 @@ import {
 interface DatePickerProps {
   value: string;
   onChange: (ymd: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   disabled?: boolean;
   allowClear?: boolean;
   fromYear?: number;
   toYear?: number;
   id?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   className?: string;
 }
 
@@ -48,12 +51,15 @@ function formatLocalDateToYmd(date: Date): string {
 export function DatePicker({
   value,
   onChange,
+  onBlur,
   placeholder = "Pick a date",
   disabled = false,
   allowClear = false,
   fromYear = 2000,
   toYear = new Date().getFullYear() + 5,
   id,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
   className,
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false);
@@ -61,7 +67,13 @@ export function DatePicker({
 
   return (
     <div className={cn("relative flex min-w-0 items-center", className)}>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) onBlur?.();
+        }}
+      >
         <PopoverTrigger
           disabled={disabled}
           render={
@@ -70,10 +82,13 @@ export function DatePicker({
               type="button"
               variant="outline"
               disabled={disabled}
+              aria-invalid={ariaInvalid}
+              aria-describedby={ariaDescribedBy}
               className={cn(
                 "h-9 w-full justify-start font-normal text-left",
                 !selected && "text-muted-foreground",
                 allowClear && selected && "pr-8",
+                ariaInvalid && "border-destructive ring-3 ring-destructive/20",
               )}
             />
           }
@@ -95,6 +110,7 @@ export function DatePicker({
             onSelect={(day) => {
               if (day) {
                 onChange(formatLocalDateToYmd(day));
+                onBlur?.();
                 setOpen(false);
               }
             }}
@@ -106,7 +122,10 @@ export function DatePicker({
         <button
           type="button"
           aria-label="Clear date"
-          onClick={() => onChange("")}
+          onClick={() => {
+            onChange("");
+            onBlur?.();
+          }}
           className="absolute right-2 inline-flex size-5 items-center justify-center rounded text-muted-foreground transition hover:bg-accent hover:text-foreground cursor-pointer"
         >
           <X className="size-3" />

@@ -227,10 +227,17 @@ export function FormSelect<
               onValueChange={(val) => {
                 if (val !== null) field.onChange(val);
               }}
+              onOpenChange={(open) => {
+                if (!open) field.onBlur();
+              }}
             >
               <SelectTrigger
                 id={fieldId}
+                ref={field.ref}
                 aria-invalid={fieldState.invalid}
+                aria-describedby={
+                  fieldState.invalid ? `${fieldId}-error` : undefined
+                }
                 className={cn(
                   "w-full",
                   fieldState.invalid &&
@@ -268,7 +275,10 @@ type FormDatePickerProps<
   TContext = unknown,
   TTransformed = T,
 > = BaseRhfFieldProps<T, TContext, TTransformed> &
-  Omit<React.ComponentProps<typeof DatePicker>, "value" | "onChange">;
+  Omit<
+    React.ComponentProps<typeof DatePicker>,
+    "value" | "onChange" | "onBlur" | "aria-invalid" | "aria-describedby"
+  >;
 
 export function FormDatePicker<
   T extends FieldValues,
@@ -306,11 +316,12 @@ export function FormDatePicker<
             id={fieldId}
             value={field.value ?? ""}
             onChange={field.onChange}
-            className={cn(
-              fieldState.invalid &&
-                "[&_button]:border-destructive [&_button]:ring-3 [&_button]:ring-destructive/20",
-              className,
-            )}
+            onBlur={field.onBlur}
+            aria-invalid={fieldState.invalid}
+            aria-describedby={
+              fieldState.invalid ? `${fieldId}-error` : undefined
+            }
+            className={className}
           />
         </FormField>
       )}
@@ -327,7 +338,15 @@ type FormMediaUploadProps<
   TContext = unknown,
   TTransformed = T,
 > = BaseRhfFieldProps<T, TContext, TTransformed> &
-  Omit<React.ComponentProps<typeof MediaUpload>, "value" | "onChange">;
+  Omit<
+    React.ComponentProps<typeof MediaUpload>,
+    | "value"
+    | "onChange"
+    | "onBlur"
+    | "invalid"
+    | "aria-invalid"
+    | "aria-describedby"
+  >;
 
 export function FormMediaUpload<
   T extends FieldValues,
@@ -340,8 +359,12 @@ export function FormMediaUpload<
   required,
   hint,
   fieldClassName,
+  id,
   ...uploadProps
 }: FormMediaUploadProps<T, TContext, TTransformed>) {
+  const autoId = React.useId();
+  const fieldId = id ?? autoId;
+
   return (
     <Controller
       control={control}
@@ -349,6 +372,7 @@ export function FormMediaUpload<
       render={({ field, fieldState }) => (
         <FormField
           label={label}
+          htmlFor={fieldId}
           required={required}
           hint={hint}
           error={fieldState.error?.message}
@@ -356,9 +380,15 @@ export function FormMediaUpload<
         >
           <MediaUpload
             {...uploadProps}
+            id={fieldId}
             value={field.value ?? ""}
             onChange={field.onChange}
+            onBlur={field.onBlur}
             invalid={fieldState.invalid}
+            aria-invalid={fieldState.invalid}
+            aria-describedby={
+              fieldState.invalid ? `${fieldId}-error` : undefined
+            }
           />
         </FormField>
       )}
@@ -430,8 +460,8 @@ export function FormPasswordInput<
               type="button"
               variant="ghost"
               size="icon-sm"
-              tabIndex={-1}
               disabled={disabled}
+              aria-pressed={showPassword}
               aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={() => setShowPassword((v) => !v)}
               className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"

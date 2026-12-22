@@ -16,9 +16,11 @@ import { Progress } from "@/components/ui/progress";
 import Image from "next/image";
 
 interface MediaUploadProps {
+  id?: string;
   purpose: UploadPurpose;
   value: string;
   onChange: (url: string) => void;
+  onBlur?: () => void;
   kind?: "image" | "pdf";
   accept?: string;
   maxSizeMb?: number;
@@ -26,6 +28,7 @@ interface MediaUploadProps {
   helperText?: string;
   disabled?: boolean;
   invalid?: boolean;
+  "aria-describedby"?: string;
   className?: string;
 }
 
@@ -72,9 +75,11 @@ function uploadWithProgress(
 }
 
 export function MediaUpload({
+  id,
   purpose,
   value,
   onChange,
+  onBlur,
   kind = "image",
   accept,
   maxSizeMb,
@@ -82,6 +87,7 @@ export function MediaUpload({
   helperText,
   disabled = false,
   invalid = false,
+  "aria-describedby": ariaDescribedBy,
   className,
 }: MediaUploadProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -138,6 +144,7 @@ export function MediaUpload({
       );
 
       onChange(storedValue);
+      onBlur?.();
       toast.success(kind === "pdf" ? "PDF uploaded" : "Image uploaded");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Upload failed");
@@ -152,10 +159,14 @@ export function MediaUpload({
     <div className={cn("space-y-2", className)}>
       <input
         ref={inputRef}
+        id={id}
         type="file"
+        tabIndex={-1}
         accept={effectiveAccept}
         disabled={disabled || uploading}
-        className="hidden"
+        aria-invalid={invalid}
+        aria-describedby={ariaDescribedBy}
+        className="sr-only"
         onChange={(e) => void handleFile(e.target.files?.[0])}
       />
 
@@ -223,29 +234,23 @@ export function MediaUpload({
               variant="destructive-subtle"
               size="xs"
               disabled={disabled || uploading}
-              onClick={() => onChange("")}
+              onClick={() => {
+                onChange("");
+                onBlur?.();
+              }}
             >
               Remove
             </Button>
           </div>
         </div>
       ) : (
-        <div
-          role="button"
-          tabIndex={disabled || uploading ? -1 : 0}
-          onClick={() => {
-            if (!disabled && !uploading) inputRef.current?.click();
-          }}
-          onKeyDown={(e) => {
-            if (
-              (e.key === "Enter" || e.key === " ") &&
-              !disabled &&
-              !uploading
-            ) {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
+        <button
+          type="button"
+          disabled={disabled || uploading}
+          data-invalid={invalid || undefined}
+          aria-describedby={ariaDescribedBy}
+          onClick={() => inputRef.current?.click()}
+          onBlur={onBlur}
           onDragOver={(e) => {
             e.preventDefault();
             if (!disabled && !uploading) setDragging(true);
@@ -257,8 +262,8 @@ export function MediaUpload({
             void handleFile(e.dataTransfer.files?.[0]);
           }}
           className={cn(
-            "flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong bg-surface-muted/40 px-4 py-6 text-center transition cursor-pointer",
-            "hover:border-primary/60 hover:bg-accent/50",
+            "flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong bg-surface-muted/40 px-4 py-6 text-center transition cursor-pointer",
+            "hover:border-primary/60 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             dragging && "border-primary bg-accent/70",
             (disabled || uploading) && "pointer-events-none opacity-60",
             invalid && "border-destructive ring-3 ring-destructive/20",
@@ -284,7 +289,7 @@ export function MediaUpload({
                 ? `PDF only · Max ${effectiveMaxMb} MB`
                 : `PNG, JPG, or WebP · Max ${effectiveMaxMb} MB`)}
           </p>
-        </div>
+        </button>
       )}
 
       {uploading && <Progress value={progress} className="h-1.5" />}
