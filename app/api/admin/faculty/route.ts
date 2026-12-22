@@ -5,6 +5,7 @@ import {
   parseJsonBody,
 } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
+import { cleanupPublicAsset } from "@/lib/storage";
 import { createFacultySchema, updateFacultySchema } from "@/lib/validators";
 
 const NULLABLE_TEXT_FIELDS = [
@@ -18,6 +19,7 @@ const NULLABLE_TEXT_FIELDS = [
 export async function GET() {
   const auth = await requireAdmin({
     permission: "cms.content.view",
+    module: "faculty",
   });
   if (!auth.ok) return auth.response;
 
@@ -36,6 +38,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const auth = await requireAdmin({
     permission: "cms.content.write",
+    module: "faculty",
   });
   if (!auth.ok) return auth.response;
 
@@ -73,10 +76,12 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
     permission: "cms.content.write",
+    module: "faculty",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId || !auth.tenantDb) {
+  const schoolId = auth.session.schoolId;
+  if (!schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -97,12 +102,11 @@ export async function PATCH(req: Request) {
       : {};
   const { id, ...updates } = parsed.data;
 
-  // Prevent Zod defaults on createFacultySchema from overwriting omitted fields
-  if (!("displayOrder" in rawObj)) {
-    delete updates.displayOrder;
-  }
-  if (!("isPublished" in rawObj)) {
-    delete updates.isPublished;
+  // Strip any omitted fields so Zod defaults/transforms never overwrite existing data
+  for (const key of Object.keys(updates) as (keyof typeof updates)[]) {
+    if (!(key in rawObj)) {
+      delete updates[key];
+    }
   }
 
   for (const field of NULLABLE_TEXT_FIELDS) {
@@ -115,6 +119,13 @@ export async function PATCH(req: Request) {
     return jsonError("No fields to update", 400);
   }
 
+  const existing =
+    "photoUrl" in updates
+      ? await auth.tenantDb.orm.public.Faculty.select("photoUrl")
+          .where({ id })
+          .first()
+      : null;
+
   const updated = await auth.tenantDb.orm.public.Faculty.where({
     id,
   }).update(updates);
@@ -123,28 +134,57 @@ export async function PATCH(req: Request) {
     return jsonError("Faculty member not found", 404);
   }
 
+  if (
+    existing?.photoUrl &&
+    "photoUrl" in updates &&
+    existing.photoUrl !== updated.photoUrl
+  ) {
+    try {
+      await cleanupPublicAsset(schoolId, existing.photoUrl, "faculty");
+    } catch (err) {
+      console.error("Failed to cleanup replaced faculty photo:", err);
+    }
+  }
+
   return jsonOk({ member: updated });
 }
 
 export async function DELETE(req: Request) {
   const auth = await requireAdmin({
     permission: "cms.content.delete",
+    module: "faculty",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId || !auth.tenantDb) {
+  const schoolId = auth.session.schoolId;
+  if (!schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
   const parsedId = await parseDeleteId(req, "faculty ID");
   if (!parsedId.ok) return parsedId.response;
 
-  const deleted = await auth.tenantDb.orm.public.Faculty.where({
-    id: parsedId.id,
+  const existing = await auth.tenantDb.orm.public.Faculty.select(
+    "id",
+    "photoUrl",
+  )
+    .where({ id: parsedId.id })
+    .first();
+
+  if (!existing) {
+    return jsonError("Faculty member not found", 404);
+  }
+
+  await auth.tenantDb.orm.public.Faculty.where({
+    id: existing.id,
   }).delete();
 
-  if (!deleted) {
-    return jsonError("Faculty member not found", 404);
+  if (existing.photoUrl) {
+    try {
+      await cleanupPublicAsset(schoolId, existing.photoUrl, "faculty");
+    } catch (err) {
+      console.error("Failed to cleanup deleted faculty photo:", err);
+    }
   }
 
   return jsonOk({ ok: true });

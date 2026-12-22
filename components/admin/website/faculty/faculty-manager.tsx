@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Users, } from "lucide-react";
+import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AdminPage,
@@ -17,9 +17,7 @@ interface FacultyManagerProps {
   initialItems: FacultyItem[];
 }
 
-export function FacultyManager({
-  initialItems,
-}: FacultyManagerProps) {
+export function FacultyManager({ initialItems }: FacultyManagerProps) {
   const {
     items,
     saving,
@@ -52,25 +50,18 @@ export function FacultyManager({
 
   return (
     <AdminPage
-        title="Faculty Directory"
-        description="Manage teachers, departments, qualifications, and public staff profiles."
-        count={items.length}
-        actions={
-          <Button onClick={openCreate}>
-            Add Faculty Member
-          </Button>
-        }
-      >
-
+      title="Faculty Directory"
+      description="Manage teachers, departments, qualifications, and public staff profiles."
+      count={items.length}
+      actions={<Button onClick={openCreate}>Add Faculty Member</Button>}
+    >
       {items.length === 0 ? (
         <EmptyState
           icon={<Users />}
           title="No faculty members added yet"
           description="Add teachers and academic staff to build trust with parents exploring your institution."
           action={
-            <Button onClick={openCreate}>
-              Add First Faculty Member
-            </Button>
+            <Button onClick={openCreate}>Add First Faculty Member</Button>
           }
         />
       ) : (
@@ -85,7 +76,10 @@ export function FacultyManager({
 
       <FacultyFormSheet
         open={sheetOpen}
-        onOpenChange={setSheetOpen}
+        onOpenChange={(next) => {
+          setSheetOpen(next);
+          if (!next) setEditing(null);
+        }}
         editing={editing}
         saving={saving}
         onSubmit={saveFaculty}
