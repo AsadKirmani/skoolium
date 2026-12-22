@@ -107,42 +107,38 @@ export async function PATCH(req: Request) {
     ...stripUndefined(asJsonObject(validated.categoryData)),
   };
 
-  const hasAboutUpdate =
-    "about" in validated && validated.about !== undefined;
-  const nextAbout: JsonObject | undefined = hasAboutUpdate
-    ? {
-        ...asJsonObject(existingContent.about),
-        ...stripUndefined(asJsonObject(validated.about)),
-      }
-    : undefined;
-
   const nextInstitutionContent: JsonObject = {
     ...existingContent,
     [schoolType]: nextCategoryData,
-    ...(nextAbout ? { about: nextAbout } : {}),
   };
 
   await controlDb.orm.public.Schools.where({ id: schoolId }).update({
     institutionContent: nextInstitutionContent,
   });
 
-  // Best-effort cleanup of replaced/removed campus PDFs in R2
-  await Promise.all(
+  // Truly best-effort cleanup of replaced/removed campus PDFs in R2
+  const cleanupResults = await Promise.allSettled(
     CAMPUS_PDF_FIELDS.map(async (field) => {
       const prevUrl =
         typeof existingCategoryData[field] === "string"
-          ? existingCategoryData[field]
-          : null;
+          ? existingCategoryData[field].trim()
+          : "";
       const nextUrl =
         typeof nextCategoryData[field] === "string"
-          ? nextCategoryData[field]
-          : null;
+          ? nextCategoryData[field].trim()
+          : "";
 
       if (prevUrl && prevUrl !== nextUrl) {
         await cleanupPublicAsset(schoolId, prevUrl, "campus");
       }
     }),
   );
+
+  for (const res of cleanupResults) {
+    if (res.status === "rejected") {
+      console.error("Failed to cleanup campus PDF:", res.reason);
+    }
+  }
 
   return jsonOk({
     schoolType,

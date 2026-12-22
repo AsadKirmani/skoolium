@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { CheckCircle } from "lucide-react";
+import type { z } from "zod";
+import { CheckCircle2 } from "lucide-react";
+import { publicEnquirySchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -64,67 +65,47 @@ const FORM_COPY: Record<
   },
 };
 
-function buildAdmissionSchema(schoolType: SchoolType) {
-  return z.object({
-    studentName: z
-      .string()
-      .trim()
-      .min(2, "Enter full name (at least 2 characters)")
-      .max(100, "Name is too long"),
-    parentName: z
-      .string()
-      .trim()
-      .min(2, "Enter parent or guardian name")
-      .max(100, "Name is too long"),
-    phone: z
-      .string()
-      .trim()
-      .refine((val) => {
-        const digits = val.replace(/\D/g, "");
-        return digits.length >= 10 && digits.length <= 13;
-      }, "Enter a valid 10-digit phone number"),
-    classApplyingFor: z
-      .string()
-      .trim()
-      .min(1, "Enter the class or course applying for")
-      .max(80, "Value is too long"),
-    notes: z.string().trim().max(1000, "Notes are too long"),
-    website: z.string(),
-    childDob:
-      schoolType === "preschool"
-        ? z
-            .string()
-            .trim()
-            .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick child's date of birth")
-        : z.string(),
-    trialClassRequested: z.boolean(),
-    previousSchool: z.string().trim().max(120, "School name is too long"),
-    lastQualification:
-      schoolType === "college"
-        ? z
-            .string()
-            .trim()
-            .min(2, "Enter last qualification and percentage")
-            .max(120, "Qualification is too long")
-        : z.string().trim().max(120),
-    entranceScore: z.string().trim().max(100, "Entrance score is too long"),
+function buildAdmissionFormSchema(schoolType: SchoolType) {
+  return publicEnquirySchema.superRefine((data, ctx) => {
+    if (schoolType === "preschool" && !data.details?.childDob) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["details", "childDob"],
+        message: "Pick child's date of birth",
+      });
+    }
+
+    if (
+      schoolType === "college" &&
+      (!data.details?.lastQualification ||
+        data.details.lastQualification.trim().length < 2)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["details", "lastQualification"],
+        message: "Enter last qualification and percentage",
+      });
+    }
   });
 }
 
-type AdmissionFormValues = z.infer<ReturnType<typeof buildAdmissionSchema>>;
+type AdmissionFormInput = z.input<typeof publicEnquirySchema>;
+type AdmissionFormOutput = z.output<typeof publicEnquirySchema>;
 
-const INITIAL_FORM: AdmissionFormValues = {
+const INITIAL_FORM: AdmissionFormInput = {
   studentName: "",
   parentName: "",
   phone: "",
   classApplyingFor: "",
   notes: "",
   website: "",
-  childDob: "",
-  trialClassRequested: false,
-  previousSchool: "",
-  lastQualification: "",
-  entranceScore: "",
+  details: {
+    childDob: "",
+    trialClassRequested: false,
+    previousSchool: "",
+    lastQualification: "",
+    entranceScore: "",
+  },
 };
 
 export default function AdmissionForm({
@@ -132,7 +113,10 @@ export default function AdmissionForm({
   schoolType = "k12",
 }: AdmissionFormProps) {
   const copy = FORM_COPY[schoolType];
-  const schema = useMemo(() => buildAdmissionSchema(schoolType), [schoolType]);
+  const schema = useMemo(
+    () => buildAdmissionFormSchema(schoolType),
+    [schoolType],
+  );
 
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -143,28 +127,29 @@ export default function AdmissionForm({
     handleSubmit,
     reset,
     formState: { isSubmitting },
-  } = useForm<AdmissionFormValues>({
+  } = useForm<AdmissionFormInput, unknown, AdmissionFormOutput>({
     resolver: zodResolver(schema),
     mode: "onTouched",
     defaultValues: INITIAL_FORM,
   });
 
-  async function onSubmit(values: AdmissionFormValues) {
+  async function onSubmit(values: AdmissionFormOutput) {
     setServerError("");
 
+    // Send only active schoolType metadata so backend strict parser passes cleanly
     const details =
       schoolType === "preschool"
         ? {
-            childDob: values.childDob || undefined,
-            trialClassRequested: values.trialClassRequested,
+            childDob: values.details?.childDob || undefined,
+            trialClassRequested: Boolean(values.details?.trialClassRequested),
           }
         : schoolType === "college"
           ? {
-              lastQualification: values.lastQualification || undefined,
-              entranceScore: values.entranceScore || undefined,
+              lastQualification: values.details?.lastQualification || undefined,
+              entranceScore: values.details?.entranceScore || undefined,
             }
           : {
-              previousSchool: values.previousSchool || undefined,
+              previousSchool: values.details?.previousSchool || undefined,
             };
 
     try {
@@ -176,8 +161,8 @@ export default function AdmissionForm({
           parentName: values.parentName,
           phone: values.phone,
           classApplyingFor: values.classApplyingFor,
-          notes: values.notes,
-          website: values.website,
+          notes: values.notes ?? "",
+          website: values.website ?? "",
           details,
         }),
       });
@@ -205,9 +190,9 @@ export default function AdmissionForm({
         style={{ borderRadius: "var(--radius, 0.375rem)" }}
         className="space-y-3 border border-emerald-200 bg-emerald-50/70 p-6 text-center"
       >
-        <CheckCircle
+        <CheckCircle2
           style={{ color: "var(--primary, #112b4f)" }}
-          className="mx-auto h-8 w-8"
+          className="mx-auto size-8"
         />
         <h2
           style={{
@@ -299,12 +284,11 @@ export default function AdmissionForm({
           disabled={isSubmitting}
         />
 
-        {/* Preschool-specific fields */}
         {schoolType === "preschool" && (
           <>
             <FormDatePicker
               control={control}
-              name="childDob"
+              name="details.childDob"
               label="Child's Date of Birth"
               placeholder="Pick date of birth"
               toYear={new Date().getFullYear()}
@@ -315,12 +299,12 @@ export default function AdmissionForm({
             <div className="flex items-end pb-1">
               <Controller
                 control={control}
-                name="trialClassRequested"
+                name="details.trialClassRequested"
                 render={({ field }) => (
                   <div className="flex items-start gap-2.5">
                     <Checkbox
                       id="admission-trial"
-                      checked={field.value}
+                      checked={Boolean(field.value)}
                       disabled={isSubmitting}
                       onCheckedChange={(checked) =>
                         field.onChange(checked === true)
@@ -344,11 +328,10 @@ export default function AdmissionForm({
           </>
         )}
 
-        {/* K-12-specific field */}
         {schoolType === "k12" && (
           <FormInput
             control={control}
-            name="previousSchool"
+            name="details.previousSchool"
             label="Previous School (Optional)"
             placeholder="Current or last attended school"
             disabled={isSubmitting}
@@ -356,12 +339,11 @@ export default function AdmissionForm({
           />
         )}
 
-        {/* College-specific fields */}
         {schoolType === "college" && (
           <>
             <FormInput
               control={control}
-              name="lastQualification"
+              name="details.lastQualification"
               label="Last Qualification & Percentage"
               placeholder="e.g. 10+2 PCM — 84% / BCA — 76%"
               required
@@ -370,7 +352,7 @@ export default function AdmissionForm({
 
             <FormInput
               control={control}
-              name="entranceScore"
+              name="details.entranceScore"
               label="Entrance Exam & Score (Optional)"
               placeholder="e.g. JEE Main 88%ile, CUET, CAT..."
               disabled={isSubmitting}

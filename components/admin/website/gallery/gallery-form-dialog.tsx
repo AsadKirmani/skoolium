@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createGalleryItemSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,24 +32,12 @@ const GALLERY_CATEGORY_OPTIONS = GALLERY_CATEGORIES.map((category) => ({
   label: category,
 }));
 
-const galleryFormSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(2, "Enter a photo title (at least 2 characters)")
-    .max(120, "Photo title is too long"),
-  category: z.string().trim().min(1, "Select a category"),
-  eventDate: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^\d{4}-\d{2}-\d{2}$/.test(val),
-      "Pick a valid event date",
-    ),
-  imageUrl: z.string().trim().min(1, "Upload a photo"),
+const galleryDialogSchema = createGalleryItemSchema.omit({
+  isPublished: true,
 });
 
-type GallerySchemaValues = z.infer<typeof galleryFormSchema>;
+type GallerySchemaInput = z.input<typeof galleryDialogSchema>;
+type GallerySchemaOutput = z.output<typeof galleryDialogSchema>;
 
 interface GalleryFormDialogProps {
   open: boolean;
@@ -63,8 +52,12 @@ export function GalleryFormDialog({
   saving,
   onSubmit,
 }: GalleryFormDialogProps) {
-  const { control, handleSubmit, reset } = useForm<GallerySchemaValues>({
-    resolver: zodResolver(galleryFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    GallerySchemaInput,
+    unknown,
+    GallerySchemaOutput
+  >({
+    resolver: zodResolver(galleryDialogSchema),
     mode: "onTouched",
     defaultValues: createEmptyGalleryForm(),
   });
@@ -75,8 +68,13 @@ export function GalleryFormDialog({
     }
   }, [open, reset]);
 
-  async function handleFormSubmit(values: GallerySchemaValues) {
-    const ok = await onSubmit(values);
+  async function handleFormSubmit(values: GallerySchemaOutput) {
+    const ok = await onSubmit({
+      title: values.title,
+      category: values.category,
+      eventDate: values.eventDate ?? "",
+      imageUrl: values.imageUrl,
+    });
     if (ok) onOpenChange(false);
   }
 

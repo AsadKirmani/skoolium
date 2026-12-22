@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { schoolSettingsFormSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -19,44 +20,12 @@ import {
   FormMediaUpload,
   FormTextarea,
 } from "@/components/admin/shared";
-import type { SettingsSection } from "./settings-overview";
 import type { SchoolSettings } from "./types";
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid URL",
-  );
+export type SettingsSection = "branding" | "contact" | "timings";
 
-const settingsFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "School name must be at least 2 characters")
-    .max(120, "School name is too long"),
-  logoUrl: optionalUrl,
-  phone: z.string().trim().max(30, "Phone number is too long"),
-  whatsapp: z.string().trim().max(30, "WhatsApp number is too long"),
-  email: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || z.string().email().safeParse(val).success,
-      "Enter a valid email address",
-    ),
-  address: z.string().trim().max(300, "Address is too long"),
-  mapEmbedUrl: optionalUrl,
-  announcementText: z.string().trim().max(240, "Announcement is too long"),
-  timings: z.object({
-    summer: z.string().trim().max(100),
-    winter: z.string().trim().max(100),
-    office: z.string().trim().max(100),
-  }),
-});
-
-type SettingsFormValues = z.infer<typeof settingsFormSchema>;
+type SettingsFormInput = z.input<typeof schoolSettingsFormSchema>;
+type SettingsFormOutput = z.output<typeof schoolSettingsFormSchema>;
 
 interface SettingsSectionSheetProps {
   section: SettingsSection | null;
@@ -70,32 +39,36 @@ const SECTION_META: Record<
   SettingsSection,
   { title: string; description: string }
 > = {
-  contact: {
-    title: "Edit Branding, Contact & Address",
+  branding: {
+    title: "Edit Branding & Announcement",
     description:
-      "Update school logo, name, phone, WhatsApp, email, address, and map location.",
+      "Update institution name, logo, and the top announcement banner.",
+  },
+  contact: {
+    title: "Edit Contact & Location",
+    description:
+      "Update phone numbers, WhatsApp, email, campus address, and Google Maps link.",
   },
   timings: {
-    title: "Edit Timings & Announcement",
-    description:
-      "Update the public announcement bar and seasonal school timings.",
+    title: "Edit Campus Timings",
+    description: "Update summer, winter, and administrative office hours.",
   },
 };
 
-function toFormValues(data: SchoolSettings): SettingsFormValues {
+function toFormValues(data: SchoolSettings): SettingsFormInput {
   return {
     name: data.name ?? "",
     logoUrl: data.logoUrl ?? "",
     phone: data.phone ?? "",
-    whatsapp: data.whatsapp ?? "",
     email: data.email ?? "",
+    whatsapp: data.whatsapp ?? "",
     address: data.address ?? "",
     mapEmbedUrl: data.mapEmbedUrl ?? "",
     announcementText: data.announcementText ?? "",
     timings: {
-      summer: data.timings.summer ?? "",
-      winter: data.timings.winter ?? "",
-      office: data.timings.office ?? "",
+      summer: data.timings?.summer ?? "",
+      winter: data.timings?.winter ?? "",
+      office: data.timings?.office ?? "",
     },
   };
 }
@@ -107,8 +80,12 @@ export function SettingsSectionSheet({
   saving,
   onSave,
 }: SettingsSectionSheetProps) {
-  const { control, handleSubmit, reset } = useForm<SettingsFormValues>({
-    resolver: zodResolver(settingsFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    SettingsFormInput,
+    unknown,
+    SettingsFormOutput
+  >({
+    resolver: zodResolver(schoolSettingsFormSchema),
     mode: "onTouched",
     defaultValues: toFormValues(data),
   });
@@ -119,18 +96,28 @@ export function SettingsSectionSheet({
     }
   }, [section, data, reset]);
 
-  const onSubmit = async (values: SettingsFormValues) => {
-    const ok = await onSave({
+  async function handleFormSubmit(values: SettingsFormOutput) {
+    const nextData: SchoolSettings = {
       ...data,
-      ...values,
+      name: values.name,
+      logoUrl: values.logoUrl ?? "",
+      phone: values.phone ?? "",
+      email: values.email ?? "",
+      whatsapp: values.whatsapp ?? "",
+      address: values.address ?? "",
+      mapEmbedUrl: values.mapEmbedUrl ?? "",
+      announcementText: values.announcementText ?? "",
       timings: {
-        summer: values.timings.summer,
-        winter: values.timings.winter,
-        office: values.timings.office,
+        ...(data.timings ?? {}),
+        summer: values.timings?.summer ?? "",
+        winter: values.timings?.winter ?? "",
+        office: values.timings?.office ?? "",
       },
-    });
+    };
+
+    const ok = await onSave(nextData);
     if (ok) onOpenChange(false);
-  };
+  }
 
   const meta = section ? SECTION_META[section] : null;
 
@@ -149,43 +136,61 @@ export function SettingsSectionSheet({
 
         <form
           id="settings-section-form"
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(handleFormSubmit)}
           noValidate
           className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
         >
-          {section === "contact" && (
+          {section === "branding" && (
             <>
+              <FormInput
+                control={control}
+                name="name"
+                label="Institution Name"
+                placeholder="e.g. Green Valley Public School"
+                required
+                disabled={saving}
+              />
+
               <FormMediaUpload
                 control={control}
                 name="logoUrl"
-                label="School Logo"
-                hint="Square PNG or WebP recommended (shown in admin header, favicon & public website)"
+                label="Institution Logo"
+                hint="Square PNG or SVG works best in the header"
                 purpose="logo"
                 kind="image"
                 disabled={saving}
               />
 
-              <FormInput
+              <FormTextarea
                 control={control}
-                name="name"
-                label="School Name"
-                required
+                name="announcementText"
+                label="Top Announcement Bar"
+                hint="Optional ticker shown at the top of your public site (max 240 chars)"
+                rows={3}
+                placeholder="Admissions open for 2026–27! Call reception for campus tour."
                 disabled={saving}
               />
+            </>
+          )}
 
+          {section === "contact" && (
+            <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormInput
                   control={control}
                   name="phone"
                   label="Phone Number"
+                  type="tel"
                   placeholder="+91 98765 43210"
                   disabled={saving}
                 />
+
                 <FormInput
                   control={control}
                   name="whatsapp"
                   label="WhatsApp Number"
-                  placeholder="919876543210"
+                  type="tel"
+                  placeholder="+91 98765 43210"
                   disabled={saving}
                 />
               </div>
@@ -193,27 +198,28 @@ export function SettingsSectionSheet({
               <FormInput
                 control={control}
                 name="email"
-                label="Email Address"
+                label="Official Email"
                 type="email"
-                placeholder="office@school.edu.in"
+                placeholder="info@school.in"
                 disabled={saving}
               />
 
               <FormTextarea
                 control={control}
                 name="address"
-                label="School Address"
-                rows={2}
-                placeholder="Area, City, State"
+                label="Campus Address"
+                rows={3}
+                placeholder="Full street address, city, PIN code"
                 disabled={saving}
               />
 
-              <FormInput
+              <FormTextarea
                 control={control}
                 name="mapEmbedUrl"
-                label="Google Maps Embed / Share Link"
-                hint="Open Google Maps - Share - Embed a map or Share link and paste here"
-                placeholder="https://www.google.com/maps/embed?..."
+                label="Google Maps Share Link or Embed Code"
+                hint="Paste a maps.app.goo.gl link or the Google Maps iframe embed snippet"
+                rows={2}
+                placeholder="https://maps.app.goo.gl/..."
                 disabled={saving}
               />
             </>
@@ -223,34 +229,25 @@ export function SettingsSectionSheet({
             <>
               <FormInput
                 control={control}
-                name="announcementText"
-                label="Announcement Bar"
-                hint="Leave blank to hide the announcement bar on your public website"
-                placeholder="Admissions Open for New Session"
-                disabled={saving}
-              />
-
-              <FormInput
-                control={control}
                 name="timings.summer"
-                label="Summer Timing"
-                placeholder="7:30 AM – 1:30 PM"
+                label="Summer Timings"
+                placeholder="e.g. 7:30 AM – 1:30 PM"
                 disabled={saving}
               />
 
               <FormInput
                 control={control}
                 name="timings.winter"
-                label="Winter Timing"
-                placeholder="8:30 AM – 2:30 PM"
+                label="Winter Timings"
+                placeholder="e.g. 8:30 AM – 2:30 PM"
                 disabled={saving}
               />
 
               <FormInput
                 control={control}
                 name="timings.office"
-                label="Office Timing"
-                placeholder="9:00 AM – 4:00 PM"
+                label="Office / Admissions Desk Hours"
+                placeholder="e.g. Mon–Sat, 9:00 AM – 4:00 PM"
                 disabled={saving}
               />
             </>

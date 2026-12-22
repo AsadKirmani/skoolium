@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createNoticeSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,30 +33,8 @@ const NOTICE_CATEGORY_OPTIONS = NOTICE_CATEGORIES.map((category) => ({
   label: category,
 }));
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid URL starting with https:// or /",
-  );
-
-const noticeFormSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(3, "Enter a notice title (at least 3 characters)")
-    .max(200, "Notice title is too long"),
-  category: z.string().trim().min(1, "Select a category"),
-  noticeDate: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid notice date"),
-  attachmentUrl: optionalUrl,
-  isPublished: z.boolean(),
-});
-
-type NoticeSchemaValues = z.infer<typeof noticeFormSchema>;
+type NoticeSchemaInput = z.input<typeof createNoticeSchema>;
+type NoticeSchemaOutput = z.output<typeof createNoticeSchema>;
 
 interface NoticeFormDialogProps {
   open: boolean;
@@ -72,8 +51,12 @@ export function NoticeFormDialog({
   saving,
   onSubmit,
 }: NoticeFormDialogProps) {
-  const { control, handleSubmit, reset } = useForm<NoticeSchemaValues>({
-    resolver: zodResolver(noticeFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    NoticeSchemaInput,
+    unknown,
+    NoticeSchemaOutput
+  >({
+    resolver: zodResolver(createNoticeSchema),
     mode: "onTouched",
     defaultValues: createEmptyNoticeForm(),
   });
@@ -95,8 +78,17 @@ export function NoticeFormDialog({
     }
   }, [open, editing, reset]);
 
-  async function handleFormSubmit(values: NoticeSchemaValues) {
-    const ok = await onSubmit(values, editing?.id);
+  async function handleFormSubmit(values: NoticeSchemaOutput) {
+    const ok = await onSubmit(
+      {
+        title: values.title,
+        category: values.category,
+        noticeDate: values.noticeDate,
+        attachmentUrl: values.attachmentUrl ?? "",
+        isPublished: values.isPublished,
+      },
+      editing?.id,
+    );
     if (ok) onOpenChange(false);
   }
 
@@ -159,7 +151,7 @@ export function NoticeFormDialog({
             control={control}
             name="attachmentUrl"
             label="Attachment Link"
-            hint="Optional PDF or external circular URL"
+            hint="Optional https:// PDF or /path circular URL"
             placeholder="https://... or /docs/circular.pdf"
             disabled={saving}
           />
@@ -178,7 +170,7 @@ export function NoticeFormDialog({
                   </p>
                 </div>
                 <Switch
-                  checked={field.value}
+                  checked={Boolean(field.value)}
                   disabled={saving}
                   onCheckedChange={field.onChange}
                 />

@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { createFacultySchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -26,41 +27,8 @@ import {
   type FacultyItem,
 } from "./types";
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid image URL",
-  );
-
-const facultyFormSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Enter full name (at least 2 characters)")
-    .max(100, "Name is too long"),
-  designation: z
-    .string()
-    .trim()
-    .min(2, "Enter designation (e.g. PGT Physics)")
-    .max(80, "Designation is too long"),
-  department: z.string().trim().max(80, "Department is too long"),
-  qualification: z.string().trim().max(120, "Qualification is too long"),
-  experience: z.string().trim().max(60, "Experience text is too long"),
-  photoUrl: optionalUrl,
-  bio: z.string().trim().max(1500, "Bio is too long"),
-  displayOrder: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^\d+$/.test(val),
-      "Enter a valid non-negative number",
-    ),
-  isPublished: z.boolean(),
-});
-
-type FacultySchemaValues = z.infer<typeof facultyFormSchema>;
+type FacultySchemaInput = z.input<typeof createFacultySchema>;
+type FacultySchemaOutput = z.output<typeof createFacultySchema>;
 
 interface FacultyFormSheetProps {
   open: boolean;
@@ -77,8 +45,12 @@ export function FacultyFormSheet({
   saving,
   onSubmit,
 }: FacultyFormSheetProps) {
-  const { control, handleSubmit, reset } = useForm<FacultySchemaValues>({
-    resolver: zodResolver(facultyFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    FacultySchemaInput,
+    unknown,
+    FacultySchemaOutput
+  >({
+    resolver: zodResolver(createFacultySchema),
     mode: "onTouched",
     defaultValues: createEmptyFacultyForm(),
   });
@@ -102,11 +74,18 @@ export function FacultyFormSheet({
     }
   }, [open, editing, reset]);
 
-  async function handleFormSubmit(values: FacultySchemaValues) {
+  async function handleFormSubmit(values: FacultySchemaOutput) {
     const ok = await onSubmit(
       {
-        ...values,
-        displayOrder: values.displayOrder || "0",
+        name: values.name,
+        designation: values.designation,
+        department: values.department ?? "",
+        qualification: values.qualification ?? "",
+        experience: values.experience ?? "",
+        photoUrl: values.photoUrl ?? "",
+        bio: values.bio ?? "",
+        displayOrder: String(values.displayOrder),
+        isPublished: values.isPublished,
       },
       editing?.id,
     );
@@ -228,7 +207,7 @@ export function FacultyFormSheet({
                   </p>
                 </div>
                 <Switch
-                  checked={field.value}
+                  checked={Boolean(field.value)}
                   disabled={saving}
                   onCheckedChange={field.onChange}
                 />

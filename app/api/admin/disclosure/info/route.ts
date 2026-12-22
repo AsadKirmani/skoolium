@@ -7,16 +7,35 @@ type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
 
+const DISCLOSURE_SECTIONS = [
+  "general",
+  "staff",
+  "infrastructure",
+  "academics",
+] as const;
+
 function asJsonObject(value: unknown): JsonObject {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as JsonObject)
     : {};
 }
 
-function stripUndefined(obj: Record<string, unknown>): JsonObject {
-  return Object.fromEntries(
-    Object.entries(obj).filter(([, v]) => v !== undefined),
-  ) as JsonObject;
+function mergeSection(
+  existing: JsonObject,
+  incoming: Record<string, unknown>,
+): JsonObject {
+  const next: JsonObject = { ...existing };
+
+  for (const [key, val] of Object.entries(incoming)) {
+    if (val === undefined) continue;
+    if (val === null) {
+      delete next[key];
+    } else {
+      next[key] = val as JsonValue;
+    }
+  }
+
+  return next;
 }
 
 export async function GET() {
@@ -31,7 +50,7 @@ export async function GET() {
 
   try {
     const school = await controlDb.orm.public.Schools.select("disclosureInfo")
-    .where({ id: schoolId })
+      .where({ id: schoolId })
       .first();
 
     if (!school) {
@@ -73,12 +92,21 @@ export async function PUT(req: Request) {
     }
 
     const existingInfo = asJsonObject(current.disclosureInfo);
-    const mergedInfo: JsonObject = {
-      ...existingInfo,
-      ...stripUndefined(parsed.data),
-    };
+    const mergedInfo: JsonObject = { ...existingInfo };
 
-    const updated = await controlDb.orm.public.Schools.where({ id: schoolId }).update({
+    for (const section of DISCLOSURE_SECTIONS) {
+      const incomingSection = parsed.data[section];
+      if (incomingSection !== undefined) {
+        mergedInfo[section] = mergeSection(
+          asJsonObject(existingInfo[section]),
+          incomingSection as Record<string, unknown>,
+        );
+      }
+    }
+
+    const updated = await controlDb.orm.public.Schools.where({
+      id: schoolId,
+    }).update({
       disclosureInfo: mergedInfo,
     });
 

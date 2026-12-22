@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import type { z } from "zod";
 import { Loader2 } from "lucide-react";
 import type { SchoolType } from "@/types/school";
+import { createProgramSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -24,42 +25,8 @@ import {
   type ProgramItem,
 } from "./types";
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === "" || val.startsWith("/") || /^https?:\/\/.+/i.test(val),
-    "Enter a valid URL starting with https:// or /",
-  );
-
-const programFormSchema = z.object({
-  category: z
-    .string()
-    .trim()
-    .min(2, "Enter a category (at least 2 characters)")
-    .max(60, "Category is too long"),
-  title: z
-    .string()
-    .trim()
-    .min(2, "Enter title (at least 2 characters)")
-    .max(120, "Title is too long"),
-  eligibility: z.string().trim().max(150, "Eligibility text is too long"),
-  durationOrAge: z.string().trim().max(80, "Text is too long"),
-  feeSummary: z.string().trim().max(100, "Fee summary is too long"),
-  intake: z.string().trim().max(80, "Intake text is too long"),
-  description: z.string().trim().max(2000, "Description is too long"),
-  syllabusUrl: optionalUrl,
-  displayOrder: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === "" || /^\d+$/.test(val),
-      "Enter a valid non-negative number",
-    ),
-  isPublished: z.boolean(),
-});
-
-type ProgramSchemaValues = z.infer<typeof programFormSchema>;
+type ProgramSchemaInput = z.input<typeof createProgramSchema>;
+type ProgramSchemaOutput = z.output<typeof createProgramSchema>;
 
 interface ProgramFormSheetProps {
   open: boolean;
@@ -80,8 +47,12 @@ export function ProgramFormSheet({
 }: ProgramFormSheetProps) {
   const copy = PROGRAM_TYPE_COPY[schoolType];
 
-  const { control, handleSubmit, reset } = useForm<ProgramSchemaValues>({
-    resolver: zodResolver(programFormSchema),
+  const { control, handleSubmit, reset } = useForm<
+    ProgramSchemaInput,
+    unknown,
+    ProgramSchemaOutput
+  >({
+    resolver: zodResolver(createProgramSchema),
     mode: "onTouched",
     defaultValues: createEmptyProgramForm(schoolType),
   });
@@ -106,11 +77,19 @@ export function ProgramFormSheet({
     }
   }, [open, editing, schoolType, reset]);
 
-  async function handleFormSubmit(values: ProgramSchemaValues) {
+  async function handleFormSubmit(values: ProgramSchemaOutput) {
     const ok = await onSubmit(
       {
-        ...values,
-        displayOrder: values.displayOrder || "0",
+        category: values.category,
+        title: values.title,
+        eligibility: values.eligibility ?? "",
+        durationOrAge: values.durationOrAge ?? "",
+        feeSummary: values.feeSummary ?? "",
+        intake: values.intake ?? "",
+        description: values.description ?? "",
+        syllabusUrl: values.syllabusUrl ?? "",
+        displayOrder: String(values.displayOrder),
+        isPublished: values.isPublished,
       },
       editing?.id,
     );
@@ -208,7 +187,7 @@ export function ProgramFormSheet({
             control={control}
             name="syllabusUrl"
             label="Syllabus / Fee PDF URL"
-            hint="Optional direct link to syllabus or fee schedule PDF"
+            hint="Optional direct https:// link or /path to syllabus PDF"
             placeholder="https://..."
             disabled={saving}
           />
@@ -236,7 +215,7 @@ export function ProgramFormSheet({
                   </p>
                 </div>
                 <Switch
-                  checked={field.value}
+                  checked={Boolean(field.value)}
                   disabled={saving}
                   onCheckedChange={field.onChange}
                 />
