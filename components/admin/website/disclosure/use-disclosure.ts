@@ -37,12 +37,14 @@ export function useDisclosure(
         throw new Error(data?.error || "Failed to save disclosure details");
       }
 
-      setInfo(nextInfo);
+      setInfo((data?.info as DisclosureInfoState) ?? nextInfo);
       toast.success("Disclosure details updated");
       return true;
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Failed to save disclosure details",
+        err instanceof Error
+          ? err.message
+          : "Failed to save disclosure details",
       );
       return false;
     } finally {
@@ -75,13 +77,62 @@ export function useDisclosure(
       }
 
       if (data?.doc) {
-        setDocs((prev) => sortDocs([...prev, data.doc]));
+        setDocs((prev) => sortDocs([...prev, data.doc as DisclosureDoc]));
       }
       toast.success("Document added");
       return true;
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to add document",
+      );
+      return false;
+    } finally {
+      setSavingDoc(false);
+    }
+  }
+
+  async function updateDoc(
+    id: string,
+    values: DisclosureDocFormValues,
+  ): Promise<boolean> {
+    if (!values.fileUrl.trim()) {
+      toast.error("Please upload a PDF document");
+      return false;
+    }
+
+    setSavingDoc(true);
+    try {
+      const res = await fetch("/api/admin/disclosure", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          code: values.code.trim(),
+          title: values.title.trim(),
+          fileUrl: values.fileUrl.trim(),
+          fileSizeLabel: values.fileSizeLabel.trim() || null,
+          displayOrder: Math.max(0, Number(values.displayOrder) || 0),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to update document");
+      }
+
+      if (data?.doc) {
+        setDocs((prev) =>
+          sortDocs(
+            prev.map((doc) =>
+              doc.id === id ? (data.doc as DisclosureDoc) : doc,
+            ),
+          ),
+        );
+      }
+      toast.success("Document updated");
+      return true;
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update document",
       );
       return false;
     } finally {
@@ -122,6 +173,7 @@ export function useDisclosure(
     deletingDocId,
     saveInfo,
     addDoc,
+    updateDoc,
     deleteDoc,
   };
 }

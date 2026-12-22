@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AdminPage, ConfirmDialog,   } from "@/components/admin/shared";
+import { AdminPage, ConfirmDialog } from "@/components/admin/shared";
 import { DisclosureDocDialog } from "./disclosure-doc-dialog";
 import { DisclosureDocsTable } from "./disclosure-docs-table";
 import { DisclosureInfoSheet } from "./disclosure-info-sheet";
@@ -11,6 +11,7 @@ import { DisclosureOverview } from "./disclosure-overview";
 import { useDisclosure } from "./use-disclosure";
 import type {
   DisclosureDoc,
+  DisclosureDocFormValues,
   DisclosureInfoState,
   DisclosureSection,
 } from "./types";
@@ -32,6 +33,7 @@ export function DisclosureWorkspace({
     deletingDocId,
     saveInfo,
     addDoc,
+    updateDoc,
     deleteDoc,
   } = useDisclosure(initialInfo, initialDocs);
 
@@ -39,7 +41,28 @@ export function DisclosureWorkspace({
   const [editingSection, setEditingSection] =
     useState<DisclosureSection | null>(null);
   const [docDialogOpen, setDocDialogOpen] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<DisclosureDoc | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DisclosureDoc | null>(null);
+
+  function openAddDoc() {
+    setEditingDoc(null);
+    setDocDialogOpen(true);
+  }
+
+  function openEditDoc(doc: DisclosureDoc) {
+    setEditingDoc(doc);
+    setDocDialogOpen(true);
+  }
+
+  async function handleSaveDoc(
+    values: DisclosureDocFormValues,
+    editingId?: string,
+  ): Promise<boolean> {
+    if (editingId) {
+      return updateDoc(editingId, values);
+    }
+    return addDoc(values);
+  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -49,15 +72,14 @@ export function DisclosureWorkspace({
 
   return (
     <AdminPage
-        title="Mandatory Disclosure"
-        description="Statutory school details, staff strength, infrastructure specs, and official PDF documents."
-        actions={
-          activeTab === "documents" ? (
-            <Button onClick={() => setDocDialogOpen(true)}>Add Document</Button>
-          ) : undefined
-        }
-      >
-
+      title="Mandatory Disclosure"
+      description="Statutory school details, staff strength, infrastructure specs, and official PDF documents."
+      actions={
+        activeTab === "documents" ? (
+          <Button onClick={openAddDoc}>Add Document</Button>
+        ) : undefined
+      }
+    >
       <Tabs
         value={activeTab}
         onValueChange={(val) => setActiveTab(String(val))}
@@ -87,7 +109,8 @@ export function DisclosureWorkspace({
         <TabsContent value="documents">
           <DisclosureDocsTable
             docs={docs}
-            onAddRequest={() => setDocDialogOpen(true)}
+            onAddRequest={openAddDoc}
+            onEdit={openEditDoc}
             onDeleteRequest={setDeleteTarget}
           />
         </TabsContent>
@@ -105,9 +128,13 @@ export function DisclosureWorkspace({
 
       <DisclosureDocDialog
         open={docDialogOpen}
-        onOpenChange={setDocDialogOpen}
+        onOpenChange={(next) => {
+          setDocDialogOpen(next);
+          if (!next) setEditingDoc(null);
+        }}
+        editing={editingDoc}
         saving={savingDoc}
-        onSubmit={addDoc}
+        onSubmit={handleSaveDoc}
       />
 
       <ConfirmDialog
