@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to Skoolium will be documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- **Admissions CRM — Stages**: Full CRUD and transaction-safe reorder API (`/api/admin/enquiries/stages`) with `crm.stages.manage` guard.
+- **CMS — Gallery**: Full Edit flow (title, category, event date, image replacement) with orphan asset cleanup.
+- **CMS — Achievements**: Full Edit flow, publish/draft toggle, and asset cleanup on image replace/delete.
+- **CMS — Transfer Certificates**: Edit flow wired across `TcTable`, `TcManager`, and `useTcRecords`.
+- **CMS — Mandatory Disclosure**: Edit flow wired for statutory documents table and workspace.
+
+### Changed
+
+- Unified client and API Zod validation schemas under `@/lib/validators`.
+- Replaced hardcoded admin page role checks with `requireAdminPage` and unified `hasPermission` guards.
+- Migrated app runtime database access away from legacy `prisma/db` to `controlDb` and `tenantDb`.
+- Improved ARIA wiring (`id`, `aria-describedby`, `data-invalid`, label association) across shared RHF wrappers (`FormSelect`, `FormDatePicker`, `FormMediaUpload`).
+
+### Fixed
+
+- Synced `canExport` and `canCreate` UI gating in `AdmissionsBoard` with `hasPermission`.
+- Split `PATCH /api/admin/enquiries` permission checks between `crm.enquiries.update` and `crm.enquiries.assign`.
+- Fixed `ENQUIRY_SOURCES` value mismatch (`phone` -> `call`) in admissions types.
+- Fixed `react-hooks/set-state-in-effect` lint errors in Gallery and TC hooks.
