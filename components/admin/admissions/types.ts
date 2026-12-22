@@ -80,7 +80,7 @@ export const ENQUIRY_SOURCES: { value: string; label: string }[] = [
   { value: "all", label: "All Sources" },
   { value: "website", label: "School Website" },
   { value: "walk_in", label: "Walk-in" },
-  { value: "phone", label: "Phone Call" },
+  { value: "call", label: "Phone Call" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "referral", label: "Referral" },
 ];
