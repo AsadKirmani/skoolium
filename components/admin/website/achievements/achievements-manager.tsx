@@ -11,7 +11,7 @@ import {
 import { AchievementFormDialog } from "./achievement-form-dialog";
 import { AchievementsGrid } from "./achievements-grid";
 import { useAchievements } from "./use-achievements";
-import type { AchievementItem } from "./types";
+import type { AchievementFormValues, AchievementItem } from "./types";
 
 interface AchievementsManagerProps {
   initialItems: AchievementItem[];
@@ -22,11 +22,20 @@ export function AchievementsManager({
   initialItems,
   canDelete,
 }: AchievementsManagerProps) {
-  const { items, saving, deletingId, addAchievement, deleteAchievement } =
-    useAchievements(initialItems);
+  const {
+    items,
+    saving,
+    togglingId,
+    deletingId,
+    addAchievement,
+    updateAchievement,
+    togglePublish,
+    deleteAchievement,
+  } = useAchievements(initialItems);
 
   const [groupFilter, setGroupFilter] = useState<string>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<AchievementItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AchievementItem | null>(
     null,
   );
@@ -36,10 +45,32 @@ export function AchievementsManager({
     [items],
   );
 
+  const activeGroup =
+    groupFilter !== "all" && groups.includes(groupFilter) ? groupFilter : "all";
+
   const filtered = useMemo(() => {
-    if (groupFilter === "all") return items;
-    return items.filter((item) => item.groupLabel === groupFilter);
-  }, [items, groupFilter]);
+    if (activeGroup === "all") return items;
+    return items.filter((item) => item.groupLabel === activeGroup);
+  }, [items, activeGroup]);
+
+  function openCreate() {
+    setEditingItem(null);
+    setDialogOpen(true);
+  }
+
+  function openEdit(item: AchievementItem) {
+    setEditingItem(item);
+    setDialogOpen(true);
+  }
+
+  async function handleFormSubmit(
+    values: AchievementFormValues,
+  ): Promise<boolean> {
+    if (editingItem) {
+      return updateAchievement(editingItem.id, values);
+    }
+    return addAchievement(values);
+  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -52,16 +83,14 @@ export function AchievementsManager({
       title="Results & Honours"
       description="Highlight board toppers, sports winners, and student honours grouped by category and session."
       count={items.length}
-      actions={
-        <Button onClick={() => setDialogOpen(true)}>Add Achievement</Button>
-      }
+      actions={<Button onClick={openCreate}>Add Achievement</Button>}
     >
       {groups.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             size="sm"
-            variant={groupFilter === "all" ? "default" : "outline"}
+            variant={activeGroup === "all" ? "default" : "outline"}
             onClick={() => setGroupFilter("all")}
           >
             All ({items.length})
@@ -71,7 +100,7 @@ export function AchievementsManager({
               key={grp}
               type="button"
               size="sm"
-              variant={groupFilter === grp ? "default" : "outline"}
+              variant={activeGroup === grp ? "default" : "outline"}
               onClick={() => setGroupFilter(grp)}
             >
               {grp}
@@ -85,26 +114,29 @@ export function AchievementsManager({
           icon={<Award />}
           title="No achievements added yet"
           description="Showcase top scorers, Olympiad winners, and student recognitions on your public homepage."
-          action={
-            <Button onClick={() => setDialogOpen(true)}>
-              Add First Achievement
-            </Button>
-          }
+          action={<Button onClick={openCreate}>Add First Achievement</Button>}
         />
       ) : (
         <AchievementsGrid
           items={filtered}
+          togglingId={togglingId}
           canDelete={canDelete}
+          onEdit={openEdit}
+          onTogglePublish={togglePublish}
           onDeleteRequest={setDeleteTarget}
         />
       )}
 
       <AchievementFormDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        defaultGroup={groupFilter !== "all" ? groupFilter : ""}
+        onOpenChange={(next) => {
+          setDialogOpen(next);
+          if (!next) setEditingItem(null);
+        }}
+        editingItem={editingItem}
+        defaultGroup={activeGroup !== "all" ? activeGroup : ""}
         saving={saving}
-        onSubmit={addAchievement}
+        onSubmit={handleFormSubmit}
       />
 
       <ConfirmDialog

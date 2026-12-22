@@ -19,59 +19,80 @@ import { FormInput, FormMediaUpload } from "@/components/admin/shared";
 import {
   createEmptyAchievementForm,
   type AchievementFormValues,
+  type AchievementItem,
 } from "./types";
 
-type AchievementSchemaInput = z.input<typeof createAchievementSchema>;
-type AchievementSchemaOutput = z.output<typeof createAchievementSchema>;
+const achievementDialogSchema = createAchievementSchema.omit({
+  isPublished: true,
+});
+
+type AchievementSchemaInput = z.input<typeof achievementDialogSchema>;
+type AchievementSchemaOutput = z.output<typeof achievementDialogSchema>;
 
 interface AchievementFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editingItem?: AchievementItem | null;
   defaultGroup?: string;
   saving: boolean;
   onSubmit: (values: AchievementFormValues) => Promise<boolean>;
 }
 
-function toFormValues(defaultGroup: string): AchievementSchemaInput {
+function toFormValues(
+  editingItem: AchievementItem | null | undefined,
+  defaultGroup: string,
+): AchievementSchemaInput {
+  if (editingItem) {
+    return {
+      groupLabel: editingItem.groupLabel,
+      session: editingItem.session,
+      studentName: editingItem.studentName,
+      scoreOrTitle: editingItem.scoreOrTitle,
+      rankBadge: editingItem.rankBadge ?? "",
+      imageUrl: editingItem.imageUrl ?? "",
+      displayOrder: String(editingItem.displayOrder),
+    };
+  }
   const base = createEmptyAchievementForm(defaultGroup);
   return {
-    groupLabel: base.groupLabel ?? defaultGroup,
-    session: base.session ?? "",
-    studentName: base.studentName ?? "",
-    scoreOrTitle: base.scoreOrTitle ?? "",
-    rankBadge: base.rankBadge ?? "",
-    imageUrl: base.imageUrl ?? "",
-    displayOrder: base.displayOrder ?? "0",
+    groupLabel: base.groupLabel,
+    session: base.session,
+    studentName: base.studentName,
+    scoreOrTitle: base.scoreOrTitle,
+    rankBadge: base.rankBadge,
+    imageUrl: base.imageUrl,
+    displayOrder: base.displayOrder,
   };
 }
 
 export function AchievementFormDialog({
   open,
   onOpenChange,
+  editingItem = null,
   defaultGroup = "",
   saving,
   onSubmit,
 }: AchievementFormDialogProps) {
+  const isEditing = Boolean(editingItem);
+
   const { control, handleSubmit, reset } = useForm<
     AchievementSchemaInput,
     unknown,
     AchievementSchemaOutput
   >({
-    resolver: zodResolver(createAchievementSchema),
+    resolver: zodResolver(achievementDialogSchema),
     mode: "onTouched",
-    defaultValues: toFormValues(defaultGroup),
+    defaultValues: toFormValues(editingItem, defaultGroup),
   });
 
   useEffect(() => {
     if (open) {
-      reset(toFormValues(defaultGroup));
+      reset(toFormValues(editingItem, defaultGroup));
     }
-  }, [open, defaultGroup, reset]);
+  }, [open, editingItem, defaultGroup, reset]);
 
   async function handleFormSubmit(values: AchievementSchemaOutput) {
-    const base = createEmptyAchievementForm(defaultGroup);
     const ok = await onSubmit({
-      ...base,
       groupLabel: values.groupLabel,
       session: values.session,
       studentName: values.studentName,
@@ -92,9 +113,13 @@ export function AchievementFormDialog({
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Achievement</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit Achievement" : "Add Achievement"}
+          </DialogTitle>
           <DialogDescription>
-            Showcase board toppers, competition winners, and student honours.
+            {isEditing
+              ? "Update student details, rank badge, display order, or photo."
+              : "Showcase board toppers, competition winners, and student honours. New entries start as drafts."}
           </DialogDescription>
         </DialogHeader>
 
@@ -187,7 +212,7 @@ export function AchievementFormDialog({
           </Button>
           <Button type="submit" form="achievement-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
-            Add Achievement
+            {isEditing ? "Save Changes" : "Add Achievement"}
           </Button>
         </DialogFooter>
       </DialogContent>

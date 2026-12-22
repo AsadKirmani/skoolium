@@ -1,47 +1,15 @@
-import { z } from "zod";
 import {
   jsonError,
   jsonOk,
   parseDeleteId,
   parseJsonBody,
-  safeAssetUrlSchema,
 } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/guards";
-
-const optionalAssetUrlSchema = z
-  .union([z.literal(""), safeAssetUrlSchema])
-  .transform((val) => (val === "" ? null : val));
-
-const achievementBaseSchema = z.object({
-  groupLabel: z.string().trim().min(2, "Group label is required").max(80),
-  session: z.string().trim().min(4, "Session is required").max(20),
-  studentName: z.string().trim().min(2, "Student name is required").max(100),
-  scoreOrTitle: z.string().trim().min(2, "Score or title is required").max(160),
-  rankBadge: z
-    .string()
-    .trim()
-    .max(40)
-    .optional()
-    .nullable()
-    .transform((val) => (val && val.length > 0 ? val : null)),
-  imageUrl: optionalAssetUrlSchema.optional().nullable(),
-  displayOrder: z.coerce.number().int().min(0).max(999),
-  isPublished: z.boolean(),
-});
-
-const createAchievementSchema = achievementBaseSchema
-  .extend({
-    displayOrder: z.coerce.number().int().min(0).max(999).default(0),
-    isPublished: z.boolean().default(false),
-  })
-  .strict();
-
-const updateAchievementSchema = achievementBaseSchema
-  .partial()
-  .extend({
-    id: z.string().uuid("Invalid achievement ID"),
-  })
-  .strict();
+import { cleanupPublicAsset } from "@/lib/storage";
+import {
+  createAchievementSchema,
+  updateAchievementSchema,
+} from "@/lib/validators";
 
 export async function GET() {
   const auth = await requireAdmin({
@@ -50,11 +18,11 @@ export async function GET() {
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
-  const items = await auth.tenantDb?.orm.public.Achievements.orderBy([
+  const items = await auth.tenantDb.orm.public.Achievements.orderBy([
     (a) => a.displayOrder.asc(),
     (a) => a.createdAt.desc(),
   ]).all();
@@ -69,7 +37,7 @@ export async function POST(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -81,13 +49,13 @@ export async function POST(req: Request) {
     return jsonError(parsed.error.issues[0]?.message || "Invalid input", 400);
   }
 
-  const created = await auth.tenantDb?.orm.public.Achievements.create({
+  const created = await auth.tenantDb.orm.public.Achievements.create({
     groupLabel: parsed.data.groupLabel,
     session: parsed.data.session,
     studentName: parsed.data.studentName,
     scoreOrTitle: parsed.data.scoreOrTitle,
-    rankBadge: parsed.data.rankBadge ?? null,
-    imageUrl: parsed.data.imageUrl ?? null,
+    rankBadge: parsed.data.rankBadge ? parsed.data.rankBadge : null,
+    imageUrl: parsed.data.imageUrl ? parsed.data.imageUrl : null,
     displayOrder: parsed.data.displayOrder,
     isPublished: parsed.data.isPublished,
   });
@@ -97,12 +65,12 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const auth = await requireAdmin({
-    permission: "cms.content.publish",
+    permission: "cms.content.write",
     module: "achievements",
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
@@ -114,17 +82,66 @@ export async function PATCH(req: Request) {
     return jsonError(parsed.error.issues[0]?.message || "Invalid input", 400);
   }
 
-  const { id, ...updates } = parsed.data;
-  if (Object.keys(updates).length === 0) {
-    return jsonError("No fields to update", 400);
+  const {
+    id,
+    groupLabel,
+    session,
+    studentName,
+    scoreOrTitle,
+    rankBadge,
+    imageUrl,
+    displayOrder,
+    isPublished,
+  } = parsed.data;
+  const schoolId = auth.session.schoolId;
+
+  const existing = await auth.tenantDb.orm.public.Achievements.select(
+    "id",
+    "imageUrl",
+  )
+    .where({ id })
+    .first();
+
+  if (!existing) {
+    return jsonError("Achievement not found", 404);
   }
 
-  const updated = await auth.tenantDb?.orm.public.Achievements.where({
+  const updates: {
+    groupLabel?: string;
+    session?: string;
+    studentName?: string;
+    scoreOrTitle?: string;
+    rankBadge?: string | null;
+    imageUrl?: string | null;
+    displayOrder?: number;
+    isPublished?: boolean;
+  } = {};
+
+  if (groupLabel !== undefined) updates.groupLabel = groupLabel;
+  if (session !== undefined) updates.session = session;
+  if (studentName !== undefined) updates.studentName = studentName;
+  if (scoreOrTitle !== undefined) updates.scoreOrTitle = scoreOrTitle;
+  if (rankBadge !== undefined) updates.rankBadge = rankBadge ? rankBadge : null;
+  if (imageUrl !== undefined) updates.imageUrl = imageUrl ? imageUrl : null;
+  if (displayOrder !== undefined) updates.displayOrder = displayOrder;
+  if (isPublished !== undefined) updates.isPublished = isPublished;
+
+  const updated = await auth.tenantDb.orm.public.Achievements.where({
     id,
   }).update(updates);
 
   if (!updated) {
     return jsonError("Achievement not found", 404);
+  }
+
+  const nextImageUrl =
+    imageUrl !== undefined ? updates.imageUrl : existing.imageUrl;
+  if (
+    imageUrl !== undefined &&
+    existing.imageUrl &&
+    existing.imageUrl !== nextImageUrl
+  ) {
+    await cleanupPublicAsset(schoolId, existing.imageUrl, "achievement");
   }
 
   return jsonOk({ achievement: updated });
@@ -137,19 +154,32 @@ export async function DELETE(req: Request) {
   });
   if (!auth.ok) return auth.response;
 
-  if (!auth.session.schoolId) {
+  if (!auth.session.schoolId || !auth.tenantDb) {
     return jsonError("School scope missing", 403);
   }
 
   const parsedId = await parseDeleteId(req, "achievement ID");
   if (!parsedId.ok) return parsedId.response;
 
-  const deleted = await auth.tenantDb?.orm.public.Achievements.where({
-    id: parsedId.id,
+  const schoolId = auth.session.schoolId;
+
+  const existing = await auth.tenantDb.orm.public.Achievements.select(
+    "id",
+    "imageUrl",
+  )
+    .where({ id: parsedId.id })
+    .first();
+
+  if (!existing) {
+    return jsonError("Achievement not found", 404);
+  }
+
+  await auth.tenantDb.orm.public.Achievements.where({
+    id: existing.id,
   }).delete();
 
-  if (!deleted) {
-    return jsonError("Achievement not found", 404);
+  if (existing.imageUrl) {
+    await cleanupPublicAsset(schoolId, existing.imageUrl, "achievement");
   }
 
   return jsonOk({ ok: true });

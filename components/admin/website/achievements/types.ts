@@ -7,6 +7,7 @@ export interface AchievementItem {
   rankBadge: string | null;
   imageUrl: string | null;
   displayOrder: number;
+  isPublished: boolean;
 }
 
 export interface AchievementFormValues {

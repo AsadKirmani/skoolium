@@ -104,6 +104,17 @@ export const toggleGalleryPublishSchema = z
 // 2. ACHIEVEMENTS & TRANSFER CERTIFICATES
 // ==========================================
 
+const achievementOrderUpdateSchema = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .trim()
+      .regex(/^\d+$/, "Enter a valid non-negative number")
+      .transform(Number),
+  ])
+  .pipe(z.number().int().min(0).max(999));
+
 export const createAchievementSchema = z
   .object({
     groupLabel: z
@@ -135,13 +146,35 @@ export const createAchievementSchema = z
       .nullable(),
     imageUrl: optionalUrlSchema,
     displayOrder: intField(0, 999, 0),
+    isPublished: z.boolean().default(false),
   })
   .strict();
 
-export const updateAchievementSchema = createAchievementSchema
-  .partial()
-  .extend({ id: z.string().uuid("Invalid achievement ID") })
-  .strict();
+export const updateAchievementSchema = z
+  .object({
+    id: z.string().uuid("Invalid achievement ID"),
+    groupLabel: createAchievementSchema.shape.groupLabel.optional(),
+    session: createAchievementSchema.shape.session.optional(),
+    studentName: createAchievementSchema.shape.studentName.optional(),
+    scoreOrTitle: createAchievementSchema.shape.scoreOrTitle.optional(),
+    rankBadge: createAchievementSchema.shape.rankBadge,
+    imageUrl: optionalUrlSchema.optional(),
+    displayOrder: achievementOrderUpdateSchema.optional(),
+    isPublished: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.groupLabel !== undefined ||
+      data.session !== undefined ||
+      data.studentName !== undefined ||
+      data.scoreOrTitle !== undefined ||
+      data.rankBadge !== undefined ||
+      data.imageUrl !== undefined ||
+      data.displayOrder !== undefined ||
+      data.isPublished !== undefined,
+    { message: "Provide at least one field to update" },
+  );
 
 export const createTcSchema = z
   .object({

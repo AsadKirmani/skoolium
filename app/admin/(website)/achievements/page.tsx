@@ -17,6 +17,7 @@ export default async function AchievementsPage() {
     "rankBadge",
     "imageUrl",
     "displayOrder",
+    "isPublished"
   )
     .orderBy([(a) => a.displayOrder.asc(), (a) => a.createdAt.desc()])
     .all();
