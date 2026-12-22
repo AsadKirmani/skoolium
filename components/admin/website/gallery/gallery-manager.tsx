@@ -19,7 +19,7 @@ import {
 import { GalleryFormDialog } from "./gallery-form-dialog";
 import { GalleryGrid } from "./gallery-grid";
 import { useGallery } from "./use-gallery";
-import type { GalleryItem } from "./types";
+import type { GalleryFormValues, GalleryItem } from "./types";
 import Image from "next/image";
 
 export function GalleryManager() {
@@ -30,13 +30,32 @@ export function GalleryManager() {
     togglingId,
     deletingId,
     createItem,
+    updateItem,
     togglePublish,
     deleteItem,
   } = useGallery();
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<GalleryItem | null>(null);
   const [previewItem, setPreviewItem] = useState<GalleryItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<GalleryItem | null>(null);
+
+  function openCreate() {
+    setEditingItem(null);
+    setDialogOpen(true);
+  }
+
+  function openEdit(item: GalleryItem) {
+    setEditingItem(item);
+    setDialogOpen(true);
+  }
+
+  async function handleFormSubmit(values: GalleryFormValues): Promise<boolean> {
+    if (editingItem) {
+      return updateItem(editingItem.id, values);
+    }
+    return createItem(values);
+  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -49,7 +68,7 @@ export function GalleryManager() {
       title="Photo Gallery"
       description="Upload and publish campus, sports, and event photos displayed on your public website."
       count={!loading ? items.length : undefined}
-      actions={<Button onClick={() => setDialogOpen(true)}>Add Photo</Button>}
+      actions={<Button onClick={openCreate}>Add Photo</Button>}
     >
       {loading ? (
         <CardGridSkeleton
@@ -61,17 +80,14 @@ export function GalleryManager() {
           icon={<Images />}
           title="No gallery photos yet"
           description="Upload campus, event, or classroom photos to showcase school life on your website."
-          action={
-            <Button onClick={() => setDialogOpen(true)}>
-              Upload First Photo
-            </Button>
-          }
+          action={<Button onClick={openCreate}>Upload First Photo</Button>}
         />
       ) : (
         <GalleryGrid
           items={items}
           togglingId={togglingId}
           onPreview={setPreviewItem}
+          onEdit={openEdit}
           onTogglePublish={togglePublish}
           onDeleteRequest={setDeleteTarget}
         />
@@ -79,9 +95,13 @@ export function GalleryManager() {
 
       <GalleryFormDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={(next) => {
+          setDialogOpen(next);
+          if (!next) setEditingItem(null);
+        }}
+        editingItem={editingItem}
         saving={saving}
-        onSubmit={createItem}
+        onSubmit={handleFormSubmit}
       />
 
       <Dialog
@@ -101,7 +121,7 @@ export function GalleryManager() {
             )}
           </DialogHeader>
           {previewItem && (
-            <div className="relative overflow-hidden w-full h-[60vh] rounded-lg border border-border bg-surface-muted">
+            <div className="relative h-[60vh] w-full overflow-hidden rounded-lg border border-border bg-surface-muted">
               <Image
                 src={previewItem.imageUrl}
                 alt={previewItem.title}

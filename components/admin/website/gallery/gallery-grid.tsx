@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Eye, Trash2 } from "lucide-react";
+import { Calendar, Eye, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -13,6 +13,7 @@ interface GalleryGridProps {
   items: GalleryItem[];
   togglingId: string | null;
   onPreview: (item: GalleryItem) => void;
+  onEdit: (item: GalleryItem) => void;
   onTogglePublish: (item: GalleryItem, nextState: boolean) => void;
   onDeleteRequest: (item: GalleryItem) => void;
 }
@@ -21,6 +22,7 @@ export function GalleryGrid({
   items,
   togglingId,
   onPreview,
+  onEdit,
   onTogglePublish,
   onDeleteRequest,
 }: GalleryGridProps) {
@@ -83,16 +85,29 @@ export function GalleryGrid({
               <StatusBadge variant={item.isPublished ? "published" : "draft"} />
             </div>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Delete photo"
-              className="text-error hover:bg-error-subtle hover:text-error"
-              onClick={() => onDeleteRequest(item)}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
+            <div className="inline-flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title="Edit photo"
+                aria-label={`Edit ${item.title}`}
+                onClick={() => onEdit(item)}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title="Delete photo"
+                aria-label={`Delete ${item.title}`}
+                className="text-error hover:bg-error-subtle hover:text-error"
+                onClick={() => onDeleteRequest(item)}
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
           </CardFooter>
         </Card>
       ))}

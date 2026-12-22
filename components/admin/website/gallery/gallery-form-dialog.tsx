@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
@@ -25,12 +25,8 @@ import {
   createEmptyGalleryForm,
   GALLERY_CATEGORIES,
   type GalleryFormValues,
+  type GalleryItem,
 } from "./types";
-
-const GALLERY_CATEGORY_OPTIONS = GALLERY_CATEGORIES.map((category) => ({
-  value: category,
-  label: category,
-}));
 
 const galleryDialogSchema = createGalleryItemSchema.omit({
   isPublished: true,
@@ -42,16 +38,47 @@ type GallerySchemaOutput = z.output<typeof galleryDialogSchema>;
 interface GalleryFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editingItem?: GalleryItem | null;
   saving: boolean;
   onSubmit: (values: GalleryFormValues) => Promise<boolean>;
+}
+
+function toFormValues(item?: GalleryItem | null): GalleryFormValues {
+  if (!item) return createEmptyGalleryForm();
+  return {
+    title: item.title,
+    category: item.category,
+    eventDate: item.eventDate ?? "",
+    imageUrl: item.imageUrl,
+  };
 }
 
 export function GalleryFormDialog({
   open,
   onOpenChange,
+  editingItem = null,
   saving,
   onSubmit,
 }: GalleryFormDialogProps) {
+  const isEditing = Boolean(editingItem);
+
+  const categoryOptions = useMemo(() => {
+    const base = GALLERY_CATEGORIES.map((category) => ({
+      value: category,
+      label: category,
+    }));
+    if (
+      editingItem?.category &&
+      !base.some((opt) => opt.value === editingItem.category)
+    ) {
+      return [
+        { value: editingItem.category, label: editingItem.category },
+        ...base,
+      ];
+    }
+    return base;
+  }, [editingItem]);
+
   const { control, handleSubmit, reset } = useForm<
     GallerySchemaInput,
     unknown,
@@ -59,14 +86,14 @@ export function GalleryFormDialog({
   >({
     resolver: zodResolver(galleryDialogSchema),
     mode: "onTouched",
-    defaultValues: createEmptyGalleryForm(),
+    defaultValues: toFormValues(editingItem),
   });
 
   useEffect(() => {
     if (open) {
-      reset(createEmptyGalleryForm());
+      reset(toFormValues(editingItem));
     }
-  }, [open, reset]);
+  }, [open, editingItem, reset]);
 
   async function handleFormSubmit(values: GallerySchemaOutput) {
     const ok = await onSubmit({
@@ -87,10 +114,13 @@ export function GalleryFormDialog({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Gallery Photo</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit Gallery Photo" : "Add Gallery Photo"}
+          </DialogTitle>
           <DialogDescription>
-            Upload a campus or event photo. New photos start as drafts until you
-            publish them.
+            {isEditing
+              ? "Update the photo title, category, event date, or replace the image."
+              : "Upload a campus or event photo. New photos start as drafts until you publish them."}
           </DialogDescription>
         </DialogHeader>
 
@@ -114,7 +144,7 @@ export function GalleryFormDialog({
               control={control}
               name="category"
               label="Category"
-              options={GALLERY_CATEGORY_OPTIONS}
+              options={categoryOptions}
               placeholder="Select category"
               required
               disabled={saving}
@@ -153,7 +183,7 @@ export function GalleryFormDialog({
           </Button>
           <Button type="submit" form="gallery-form" disabled={saving}>
             {saving && <Loader2 className="size-3.5 animate-spin" />}
-            Save Photo
+            {isEditing ? "Save Changes" : "Save Photo"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   createGalleryItemSchema,
-  toggleGalleryPublishSchema,
+  updateGalleryItemSchema,
 } from "@/lib/validators";
 import { requireAdmin } from "@/lib/guards";
 import { jsonError, jsonOk, parseDeleteId } from "@/lib/api-helpers";
@@ -70,7 +70,7 @@ export async function PATCH(req: Request) {
     return jsonError("School scope missing", 403);
   }
 
-  const parsed = toggleGalleryPublishSchema.safeParse(
+  const parsed = updateGalleryItemSchema.safeParse(
     await req.json().catch(() => null),
   );
   if (!parsed.success) {
@@ -80,15 +80,54 @@ export async function PATCH(req: Request) {
     );
   }
 
+  const { id, title, category, eventDate, imageUrl, isPublished } = parsed.data;
+  const schoolId = auth.session.schoolId;
+
+  const existing = await auth.tenantDb.orm.public.GalleryItems.select(
+    "id",
+    "imageUrl",
+  )
+    .where({ id })
+    .first();
+
+  if (!existing) {
+    return NextResponse.json(
+      { error: "Gallery item not found" },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const updates: {
+    title?: string;
+    category?: string;
+    eventDate?: string | null;
+    imageUrl?: string;
+    isPublished?: boolean;
+  } = {};
+
+  if (title !== undefined) updates.title = title;
+  if (category !== undefined) updates.category = category;
+  if (eventDate !== undefined) updates.eventDate = eventDate;
+  if (imageUrl !== undefined) updates.imageUrl = imageUrl;
+  if (isPublished !== undefined) updates.isPublished = isPublished;
+
   const updated = await auth.tenantDb.orm.public.GalleryItems.where({
-    id: parsed.data.id,
-  }).update({ isPublished: parsed.data.isPublished });
+    id,
+  }).update(updates);
 
   if (!updated) {
     return NextResponse.json(
       { error: "Gallery item not found" },
       { status: 404, headers: NO_STORE_HEADERS },
     );
+  }
+
+  if (
+    imageUrl !== undefined &&
+    existing.imageUrl &&
+    existing.imageUrl !== imageUrl
+  ) {
+    await cleanupPublicAsset(schoolId, existing.imageUrl, "gallery");
   }
 
   return NextResponse.json({ item: updated }, { headers: NO_STORE_HEADERS });

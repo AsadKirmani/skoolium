@@ -21,7 +21,12 @@ export const createNoticeSchema = z
       .trim()
       .min(3, "Notice title must be at least 3 characters")
       .max(220, "Notice title is too long"),
-    category: z.string().trim().min(1, "Select a category").max(40).default("General"),
+    category: z
+      .string()
+      .trim()
+      .min(1, "Select a category")
+      .max(40)
+      .default("General"),
     noticeDate: z.string().trim().min(2, "Notice date is required").max(40),
     attachmentUrl: optionalUrlSchema,
     isPublished: z.boolean().default(false),
@@ -40,26 +45,53 @@ export const toggleNoticePublishSchema = z
   })
   .strict();
 
+const galleryItemBaseFields = {
+  title: z
+    .string()
+    .trim()
+    .min(2, "Photo title must be at least 2 characters")
+    .max(160, "Photo title is too long"),
+  category: z.string().trim().min(1, "Select a category").max(40),
+  eventDate: z
+    .string()
+    .trim()
+    .max(40)
+    .or(z.literal(""))
+    .nullable()
+    .transform((v) => (v ? v : null)),
+  imageUrl: safeUrlOrPathSchema.refine(Boolean, "Upload a photo"),
+  isPublished: z.boolean(),
+};
+
 export const createGalleryItemSchema = z
   .object({
-    title: z
-      .string()
-      .trim()
-      .min(2, "Photo title must be at least 2 characters")
-      .max(160, "Photo title is too long"),
-    category: z.string().trim().min(1, "Select a category").max(40).default("Events"),
-    eventDate: z
-      .string()
-      .trim()
-      .max(40)
-      .optional()
-      .or(z.literal(""))
-      .nullable()
-      .transform((v) => (v ? v : null)),
-    imageUrl: safeUrlOrPathSchema.refine(Boolean, "Upload a photo"),
-    isPublished: z.boolean().default(false),
+    title: galleryItemBaseFields.title,
+    category: galleryItemBaseFields.category.default("Events"),
+    eventDate: galleryItemBaseFields.eventDate.optional(),
+    imageUrl: galleryItemBaseFields.imageUrl,
+    isPublished: galleryItemBaseFields.isPublished.default(false),
   })
   .strict();
+
+export const updateGalleryItemSchema = z
+  .object({
+    id: z.string().uuid("Invalid gallery item ID"),
+    title: galleryItemBaseFields.title.optional(),
+    category: galleryItemBaseFields.category.optional(),
+    eventDate: galleryItemBaseFields.eventDate.optional(),
+    imageUrl: galleryItemBaseFields.imageUrl.optional(),
+    isPublished: galleryItemBaseFields.isPublished.optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.title !== undefined ||
+      data.category !== undefined ||
+      data.eventDate !== undefined ||
+      data.imageUrl !== undefined ||
+      data.isPublished !== undefined,
+    { message: "Provide at least one field to update" },
+  );
 
 export const toggleGalleryPublishSchema = z
   .object({
@@ -171,9 +203,19 @@ export const tcVerifySchema = z
 export const createDisclosureDocSchema = z
   .object({
     code: z.string().trim().min(1, "Code is required").max(20),
-    title: z.string().trim().min(3, "Title must be at least 3 characters").max(200),
+    title: z
+      .string()
+      .trim()
+      .min(3, "Title must be at least 3 characters")
+      .max(200),
     fileUrl: safeUrlOrPathSchema,
-    fileSizeLabel: z.string().trim().max(30).optional().or(z.literal("")).nullable(),
+    fileSizeLabel: z
+      .string()
+      .trim()
+      .max(30)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
     displayOrder: intField(0, 999, 0),
   })
   .strict();
@@ -255,12 +297,40 @@ export const createProgramSchema = z
       .min(1, "Category is required")
       .max(60)
       .default("General"),
-    title: z.string().trim().min(2, "Title must be at least 2 characters").max(140),
-    eligibility: z.string().trim().max(240).optional().or(z.literal("")).nullable(),
-    durationOrAge: z.string().trim().max(100).optional().or(z.literal("")).nullable(),
-    feeSummary: z.string().trim().max(160).optional().or(z.literal("")).nullable(),
+    title: z
+      .string()
+      .trim()
+      .min(2, "Title must be at least 2 characters")
+      .max(140),
+    eligibility: z
+      .string()
+      .trim()
+      .max(240)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
+    durationOrAge: z
+      .string()
+      .trim()
+      .max(100)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
+    feeSummary: z
+      .string()
+      .trim()
+      .max(160)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
     intake: z.string().trim().max(60).optional().or(z.literal("")).nullable(),
-    description: z.string().trim().max(800).optional().or(z.literal("")).nullable(),
+    description: z
+      .string()
+      .trim()
+      .max(800)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
     syllabusUrl: optionalUrlSchema,
     displayOrder: intField(0, 999, 0),
     isPublished: z.boolean().default(false),
@@ -276,9 +346,27 @@ export const createFacultySchema = z
   .object({
     name: z.string().trim().min(2, "Name is required").max(100),
     designation: z.string().trim().min(2, "Designation is required").max(80),
-    department: z.string().trim().max(100).optional().or(z.literal("")).nullable(),
-    qualification: z.string().trim().max(160).optional().or(z.literal("")).nullable(),
-    experience: z.string().trim().max(60).optional().or(z.literal("")).nullable(),
+    department: z
+      .string()
+      .trim()
+      .max(100)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
+    qualification: z
+      .string()
+      .trim()
+      .max(160)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
+    experience: z
+      .string()
+      .trim()
+      .max(60)
+      .optional()
+      .or(z.literal(""))
+      .nullable(),
     photoUrl: optionalUrlSchema,
     bio: z.string().trim().max(1000).optional().or(z.literal("")).nullable(),
     displayOrder: intField(0, 999, 0),
@@ -293,13 +381,33 @@ export const updateFacultySchema = createFacultySchema
 
 export const aboutContentSchema = z
   .object({
-    history: z.string().trim().max(2500, "History must be under 2500 characters").optional().or(z.literal("")),
-    vision: z.string().trim().max(1000, "Vision must be under 1000 characters").optional().or(z.literal("")),
-    mission: z.string().trim().max(1000, "Mission must be under 1000 characters").optional().or(z.literal("")),
+    history: z
+      .string()
+      .trim()
+      .max(2500, "History must be under 2500 characters")
+      .optional()
+      .or(z.literal("")),
+    vision: z
+      .string()
+      .trim()
+      .max(1000, "Vision must be under 1000 characters")
+      .optional()
+      .or(z.literal("")),
+    mission: z
+      .string()
+      .trim()
+      .max(1000, "Mission must be under 1000 characters")
+      .optional()
+      .or(z.literal("")),
     principalName: z.string().trim().max(120).optional().or(z.literal("")),
     principalTitle: z.string().trim().max(80).optional().or(z.literal("")),
     principalPhotoUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-    principalMessage: z.string().trim().max(2500, "Message must be under 2500 characters").optional().or(z.literal("")),
+    principalMessage: z
+      .string()
+      .trim()
+      .max(2500, "Message must be under 2500 characters")
+      .optional()
+      .or(z.literal("")),
   })
   .strict();
 
@@ -373,7 +481,11 @@ export const preschoolInstitutionContentSchema = z
       .array(
         z
           .object({
-            programName: z.string().trim().min(1, "Enter programme name").max(80),
+            programName: z
+              .string()
+              .trim()
+              .min(1, "Enter programme name")
+              .max(80),
             minMonths: intField(6, 120, 24),
             maxMonths: intField(6, 120, 36),
           })
