@@ -43,9 +43,8 @@ export const dobSchema = z
 
 export function intField(min = 0, max = 999, defaultValue = 0) {
   return z
-    .union([z.number(), z.string(), z.undefined()])
+    .union([z.number(), z.string()])
     .transform((val) => {
-      if (val === undefined) return defaultValue;
       if (typeof val === "string") {
         const trimmed = val.trim();
         return trimmed === "" ? defaultValue : Number(trimmed);
@@ -58,14 +57,14 @@ export function intField(min = 0, max = 999, defaultValue = 0) {
         .int("Enter a whole number")
         .min(min, `Must be at least ${min}`)
         .max(max, `Must be at most ${max}`),
-    );
+    )
+    .default(defaultValue);
 }
 
 export function optionalIntField(min = 0, max = 100000) {
   return z
-    .union([z.number(), z.string(), z.null(), z.undefined()])
+    .union([z.number(), z.string(), z.null()])
     .transform((val) => {
-      if (val === undefined) return undefined;
       if (val === null) return null;
       if (typeof val === "string") {
         const trimmed = val.trim();
@@ -79,9 +78,9 @@ export function optionalIntField(min = 0, max = 100000) {
         .int("Enter a whole number")
         .min(min, `Must be at least ${min}`)
         .max(max, `Must be at most ${max}`)
-        .nullable()
-        .optional(),
-    );
+        .nullable(),
+    )
+    .optional();
 }
 
 export const hexColorSchema = z
@@ -147,50 +146,138 @@ export const optionalUrlSchema = safeUrlOrPathSchema
   .nullable()
   .transform((v) => (v ? v : null));
 
+const PRIVATE_STORAGE_KEY_REGEX =
+  /^[a-zA-Z0-9][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9._-]+)*$/;
+
+function hasControlOrBackslash(val: string): boolean {
+  for (let i = 0; i < val.length; i++) {
+    const code = val.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasEncodedTraversalSegment(path: string): boolean {
+  const cleanPath = path.split(/[?#]/, 1)[0];
+  return cleanPath
+    .split("/")
+    .some((segment) => segment.replace(/%2e/gi, ".") === "..");
+}
+
+function isValidStorageKeyOrUrl(val: string): boolean {
+  if (val === "") return true;
+  if (hasControlOrBackslash(val)) return false;
+
+  if (val.startsWith("/")) {
+    if (val.startsWith("//")) return false;
+    return !hasEncodedTraversalSegment(val);
+  }
+
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(val)) {
+    try {
+      return new URL(val).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  if (!PRIVATE_STORAGE_KEY_REGEX.test(val)) return false;
+  return !val.split("/").some((segment) => segment === "." || segment === "..");
+}
+
 /** Allows either a public https:// URL, relative /path, or private R2 object key (e.g. TC PDFs) */
 export const optionalStorageKeyOrUrlSchema = z
   .string()
   .trim()
   .max(500, "File reference is too long")
-  .refine((val) => !/[\r\n\0]/.test(val), "Invalid file reference")
+  .refine(
+    isValidStorageKeyOrUrl,
+    "Must be a valid https:// URL, relative /path, or storage object key",
+  )
   .optional()
-  .or(z.literal(""))
   .nullable()
   .transform((v) => (v ? v : null));
 
-const ALLOWED_MAP_HOSTS = new Set([
-  "maps.app.goo.gl",
-  "goo.gl",
-  "google.com",
-  "www.google.com",
-  "maps.google.com",
-]);
+const IFRAME_TAG_REGEX = /^<iframe\b([^>]*)>\s*<\/iframe>$/i;
+const IFRAME_SRC_ATTR_REGEX = /(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+function isValidGoogleMapsUrl(parsed: URL, mode: "iframe" | "direct"): boolean {
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.port !== ""
+  ) {
+    return false;
+  }
+
+  const { hostname, pathname } = parsed;
+
+  if (mode === "iframe") {
+    return (
+      (hostname === "www.google.com" && pathname.startsWith("/maps/embed")) ||
+      (hostname === "maps.google.com" && pathname.startsWith("/maps"))
+    );
+  }
+
+  if (hostname === "maps.app.goo.gl") {
+    return pathname.length > 1;
+  }
+  if (hostname === "goo.gl") {
+    return pathname.startsWith("/maps/");
+  }
+  if (hostname === "google.com" || hostname === "www.google.com") {
+    return pathname === "/maps" || pathname.startsWith("/maps/");
+  }
+  if (hostname === "maps.google.com") {
+    return (
+      pathname === "/" || pathname === "/maps" || pathname.startsWith("/maps/")
+    );
+  }
+
+  return false;
+}
+
+function isValidGoogleMapsEmbed(val: string): boolean {
+  if (val === "") return true;
+
+  const iframeMatch = val.match(IFRAME_TAG_REGEX);
+  if (iframeMatch) {
+    const attrs = iframeMatch[1];
+    const srcMatches = Array.from(attrs.matchAll(IFRAME_SRC_ATTR_REGEX));
+    if (srcMatches.length !== 1) return false;
+
+    const target = (srcMatches[0][1] ?? srcMatches[0][2] ?? "").trim();
+    if (!target || hasControlOrBackslash(target) || /\s/.test(target)) {
+      return false;
+    }
+
+    try {
+      return isValidGoogleMapsUrl(new URL(target), "iframe");
+    } catch {
+      return false;
+    }
+  }
+
+  if (hasControlOrBackslash(val) || /[\s<>]/.test(val)) return false;
+
+  try {
+    return isValidGoogleMapsUrl(new URL(val), "direct");
+  } catch {
+    return false;
+  }
+}
 
 export const googleMapsEmbedSchema = z
   .string()
   .trim()
   .max(1500, "Location or map link is too long")
-  .refine(
-    (val) => {
-      if (val === "") return true;
-      const iframeMatch = val.match(/src=["']([^"']+)["']/i);
-      const target = (iframeMatch ? iframeMatch[1] : val).trim();
-      if (val.includes("<iframe") && !iframeMatch) return false;
-
-      try {
-        const parsed = new URL(target);
-        return (
-          parsed.protocol === "https:" && ALLOWED_MAP_HOSTS.has(parsed.hostname)
-        );
-      } catch {
-        return false;
-      }
-    },
-    {
-      message:
-        "Paste a valid Google Maps share link (maps.app.goo.gl) or Embed code",
-    },
-  );
+  .refine(isValidGoogleMapsEmbed, {
+    message:
+      "Paste a valid Google Maps share link (maps.app.goo.gl) or Embed code",
+  });
 
 export const postgresUrlSchema = z
   .string()

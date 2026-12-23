@@ -11,6 +11,45 @@ import {
 } from "./primitives";
 
 // ==========================================
+// SHARED HELPERS
+// ==========================================
+
+const SCHOOL_TYPES: readonly SchoolType[] = ["preschool", "k12", "college"];
+
+function hasAtLeastOneUpdateField<T extends { id: string }>(data: T): boolean {
+  return Object.entries(data).some(
+    ([key, value]) => key !== "id" && value !== undefined,
+  );
+}
+
+const EMPTY_UPDATE_MESSAGE = "Provide at least one field to update";
+
+const displayOrderUpdateSchema = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .trim()
+      .regex(/^\d+$/, "Enter a valid non-negative number")
+      .transform(Number),
+  ])
+  .pipe(
+    z
+      .number({ message: "Enter a valid number" })
+      .int("Enter a whole number")
+      .min(0, "Must be at least 0")
+      .max(999, "Must be at most 999"),
+  );
+
+const blankOrSafeUrlSchema = z
+  .string()
+  .trim()
+  .max(500, "URL is too long")
+  .refine((val) => val === "" || safeUrlOrPathSchema.safeParse(val).success, {
+    message: "Must be a valid https:// URL or relative /path",
+  });
+
+// ==========================================
 // 1. NOTICES & GALLERY
 // ==========================================
 
@@ -45,7 +84,8 @@ export const updateNoticeSchema = z
     attachmentUrl: noticeBaseFields.attachmentUrl.optional(),
     isPublished: noticeBaseFields.isPublished.optional(),
   })
-  .strict();
+  .strict()
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
 
 export const toggleNoticePublishSchema = z
   .object({
@@ -65,10 +105,13 @@ const galleryItemBaseFields = {
     .string()
     .trim()
     .max(40)
-    .or(z.literal(""))
     .nullable()
     .transform((v) => (v ? v : null)),
-  imageUrl: safeUrlOrPathSchema.refine(Boolean, "Upload a photo"),
+  imageUrl: z
+    .string()
+    .trim()
+    .min(1, "Upload a photo")
+    .pipe(safeUrlOrPathSchema),
   isPublished: z.boolean(),
 };
 
@@ -92,15 +135,7 @@ export const updateGalleryItemSchema = z
     isPublished: galleryItemBaseFields.isPublished.optional(),
   })
   .strict()
-  .refine(
-    (data) =>
-      data.title !== undefined ||
-      data.category !== undefined ||
-      data.eventDate !== undefined ||
-      data.imageUrl !== undefined ||
-      data.isPublished !== undefined,
-    { message: "Provide at least one field to update" },
-  );
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
 
 export const toggleGalleryPublishSchema = z
   .object({
@@ -113,115 +148,112 @@ export const toggleGalleryPublishSchema = z
 // 2. ACHIEVEMENTS & TRANSFER CERTIFICATES
 // ==========================================
 
-const achievementOrderUpdateSchema = z
-  .union([
-    z.number(),
-    z
-      .string()
-      .trim()
-      .regex(/^\d+$/, "Enter a valid non-negative number")
-      .transform(Number),
-  ])
-  .pipe(z.number().int().min(0).max(999));
+const achievementBaseFields = {
+  groupLabel: z
+    .string()
+    .trim()
+    .min(2, "Enter a group or category")
+    .max(80, "Group label is too long"),
+  session: z
+    .string()
+    .trim()
+    .min(4, "Enter academic session (e.g. 2025-26)")
+    .max(20, "Academic session is too long"),
+  studentName: z
+    .string()
+    .trim()
+    .min(2, "Enter student name")
+    .max(100, "Student name is too long"),
+  scoreOrTitle: z
+    .string()
+    .trim()
+    .min(1, "Enter score or honour")
+    .max(100, "Score or honour is too long"),
+  rankBadge: z
+    .string()
+    .trim()
+    .max(40, "Rank badge is too long")
+    .nullable()
+    .optional(),
+  imageUrl: optionalUrlSchema,
+  isPublished: z.boolean(),
+};
 
 export const createAchievementSchema = z
   .object({
-    groupLabel: z
-      .string()
-      .trim()
-      .min(2, "Enter a group or category")
-      .max(80, "Group label is too long"),
-    session: z
-      .string()
-      .trim()
-      .min(4, "Enter academic session (e.g. 2025-26)")
-      .max(20, "Academic session is too long"),
-    studentName: z
-      .string()
-      .trim()
-      .min(2, "Enter student name")
-      .max(100, "Student name is too long"),
-    scoreOrTitle: z
-      .string()
-      .trim()
-      .min(1, "Enter score or honour")
-      .max(100, "Score or honour is too long"),
-    rankBadge: z
-      .string()
-      .trim()
-      .max(40, "Rank badge is too long")
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    imageUrl: optionalUrlSchema,
+    ...achievementBaseFields,
     displayOrder: intField(0, 999, 0),
-    isPublished: z.boolean().default(false),
+    isPublished: achievementBaseFields.isPublished.default(false),
   })
   .strict();
 
 export const updateAchievementSchema = z
   .object({
     id: z.string().uuid("Invalid achievement ID"),
-    groupLabel: createAchievementSchema.shape.groupLabel.optional(),
-    session: createAchievementSchema.shape.session.optional(),
-    studentName: createAchievementSchema.shape.studentName.optional(),
-    scoreOrTitle: createAchievementSchema.shape.scoreOrTitle.optional(),
-    rankBadge: createAchievementSchema.shape.rankBadge,
-    imageUrl: optionalUrlSchema.optional(),
-    displayOrder: achievementOrderUpdateSchema.optional(),
-    isPublished: z.boolean().optional(),
+    groupLabel: achievementBaseFields.groupLabel.optional(),
+    session: achievementBaseFields.session.optional(),
+    studentName: achievementBaseFields.studentName.optional(),
+    scoreOrTitle: achievementBaseFields.scoreOrTitle.optional(),
+    rankBadge: achievementBaseFields.rankBadge,
+    imageUrl: achievementBaseFields.imageUrl.optional(),
+    displayOrder: displayOrderUpdateSchema.optional(),
+    isPublished: achievementBaseFields.isPublished.optional(),
   })
   .strict()
-  .refine(
-    (data) =>
-      data.groupLabel !== undefined ||
-      data.session !== undefined ||
-      data.studentName !== undefined ||
-      data.scoreOrTitle !== undefined ||
-      data.rankBadge !== undefined ||
-      data.imageUrl !== undefined ||
-      data.displayOrder !== undefined ||
-      data.isPublished !== undefined,
-    { message: "Provide at least one field to update" },
-  );
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
+
+const tcBaseFields = {
+  tcNumber: z
+    .string()
+    .trim()
+    .min(2, "Enter TC number (e.g. TC/2026/001)")
+    .max(50, "TC number is too long"),
+  admissionNo: z
+    .string()
+    .trim()
+    .min(1, "Enter admission number")
+    .max(50, "Admission number is too long"),
+  studentName: z
+    .string()
+    .trim()
+    .min(2, "Enter student name")
+    .max(100, "Student name is too long"),
+  fatherName: z
+    .string()
+    .trim()
+    .min(2, "Enter father's name")
+    .max(100, "Father's name is too long"),
+  classLastStudied: z
+    .string()
+    .trim()
+    .min(1, "Enter class last studied")
+    .max(50, "Class name is too long"),
+  issueDate: calendarDateSchema,
+  fileUrl: optionalStorageKeyOrUrlSchema,
+  isVerified: z.boolean(),
+};
 
 export const createTcSchema = z
   .object({
-    tcNumber: z
-      .string()
-      .trim()
-      .min(2, "Enter TC number (e.g. TC/2026/001)")
-      .max(50, "TC number is too long"),
-    admissionNo: z
-      .string()
-      .trim()
-      .min(1, "Enter admission number")
-      .max(50, "Admission number is too long"),
-    studentName: z
-      .string()
-      .trim()
-      .min(2, "Enter student name")
-      .max(100, "Student name is too long"),
-    fatherName: z
-      .string()
-      .trim()
-      .min(2, "Enter father's name")
-      .max(100, "Father's name is too long"),
-    classLastStudied: z
-      .string()
-      .trim()
-      .min(1, "Enter class last studied")
-      .max(50, "Class name is too long"),
-    issueDate: calendarDateSchema,
-    fileUrl: optionalStorageKeyOrUrlSchema,
-    isVerified: z.boolean().default(true),
+    ...tcBaseFields,
+    isVerified: tcBaseFields.isVerified.default(true),
   })
   .strict();
 
-export const updateTcSchema = createTcSchema
-  .partial()
-  .extend({ id: z.string().uuid("Invalid TC record ID") })
-  .strict();
+export const updateTcSchema = z
+  .object({
+    id: z.string().uuid("Invalid TC record ID"),
+    tcNumber: tcBaseFields.tcNumber.optional(),
+    admissionNo: tcBaseFields.admissionNo.optional(),
+    studentName: tcBaseFields.studentName.optional(),
+    fatherName: tcBaseFields.fatherName.optional(),
+    classLastStudied: tcBaseFields.classLastStudied.optional(),
+    issueDate: tcBaseFields.issueDate.optional(),
+    fileUrl: tcBaseFields.fileUrl.optional(),
+    isVerified: tcBaseFields.isVerified.optional(),
+  })
+  .strict()
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
 
 export const tcVerifySchema = z
   .object({
@@ -242,32 +274,35 @@ export const tcVerifySchema = z
 // 3. MANDATORY DISCLOSURE
 // ==========================================
 
+const disclosureDocBaseFields = {
+  code: z.string().trim().min(1, "Code is required").max(20),
+  title: z
+    .string()
+    .trim()
+    .min(3, "Title must be at least 3 characters")
+    .max(200),
+  fileUrl: safeUrlOrPathSchema,
+  fileSizeLabel: z.string().trim().max(30).nullable().optional(),
+};
+
 export const createDisclosureDocSchema = z
   .object({
-    code: z.string().trim().min(1, "Code is required").max(20),
-    title: z
-      .string()
-      .trim()
-      .min(3, "Title must be at least 3 characters")
-      .max(200),
-    fileUrl: safeUrlOrPathSchema,
-    fileSizeLabel: z
-      .string()
-      .trim()
-      .max(30)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
+    ...disclosureDocBaseFields,
     displayOrder: intField(0, 999, 0),
   })
   .strict();
 
-export const updateDisclosureDocSchema = createDisclosureDocSchema
-  .partial()
-  .extend({
+export const updateDisclosureDocSchema = z
+  .object({
     id: z.string().uuid("Invalid document ID"),
+    code: disclosureDocBaseFields.code.optional(),
+    title: disclosureDocBaseFields.title.optional(),
+    fileUrl: disclosureDocBaseFields.fileUrl.optional(),
+    fileSizeLabel: disclosureDocBaseFields.fileSizeLabel,
+    displayOrder: displayOrderUpdateSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
 
 export const resultRowSchema = z
   .object({
@@ -313,7 +348,7 @@ export const disclosureInfoSchema = z
         internetFacility: z.boolean().optional(),
         girlsToilets: optionalIntField(0, 1000),
         boysToilets: optionalIntField(0, 1000),
-        inspectionVideoUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+        inspectionVideoUrl: blankOrSafeUrlSchema.optional(),
       })
       .strict()
       .optional(),
@@ -331,95 +366,82 @@ export const disclosureInfoSchema = z
 // 4. PROGRAMS, FACULTY & ABOUT
 // ==========================================
 
+const programBaseFields = {
+  category: z.string().trim().min(1, "Category is required").max(60),
+  title: z
+    .string()
+    .trim()
+    .min(2, "Title must be at least 2 characters")
+    .max(140),
+  eligibility: z.string().trim().max(240).nullable().optional(),
+  durationOrAge: z.string().trim().max(100).nullable().optional(),
+  feeSummary: z.string().trim().max(160).nullable().optional(),
+  intake: z.string().trim().max(60).nullable().optional(),
+  description: z.string().trim().max(800).nullable().optional(),
+  syllabusUrl: optionalUrlSchema,
+  isPublished: z.boolean(),
+};
+
 export const createProgramSchema = z
   .object({
-    category: z
-      .string()
-      .trim()
-      .min(1, "Category is required")
-      .max(60)
-      .default("General"),
-    title: z
-      .string()
-      .trim()
-      .min(2, "Title must be at least 2 characters")
-      .max(140),
-    eligibility: z
-      .string()
-      .trim()
-      .max(240)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    durationOrAge: z
-      .string()
-      .trim()
-      .max(100)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    feeSummary: z
-      .string()
-      .trim()
-      .max(160)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    intake: z.string().trim().max(60).optional().or(z.literal("")).nullable(),
-    description: z
-      .string()
-      .trim()
-      .max(800)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    syllabusUrl: optionalUrlSchema,
+    ...programBaseFields,
+    category: programBaseFields.category.default("General"),
     displayOrder: intField(0, 999, 0),
-    isPublished: z.boolean().default(false),
+    isPublished: programBaseFields.isPublished.default(false),
   })
   .strict();
 
-export const updateProgramSchema = createProgramSchema
-  .partial()
-  .extend({ id: z.string().uuid("Invalid program ID") })
-  .strict();
+export const updateProgramSchema = z
+  .object({
+    id: z.string().uuid("Invalid program ID"),
+    category: programBaseFields.category.optional(),
+    title: programBaseFields.title.optional(),
+    eligibility: programBaseFields.eligibility,
+    durationOrAge: programBaseFields.durationOrAge,
+    feeSummary: programBaseFields.feeSummary,
+    intake: programBaseFields.intake,
+    description: programBaseFields.description,
+    syllabusUrl: programBaseFields.syllabusUrl.optional(),
+    displayOrder: displayOrderUpdateSchema.optional(),
+    isPublished: programBaseFields.isPublished.optional(),
+  })
+  .strict()
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
+
+const facultyBaseFields = {
+  name: z.string().trim().min(2, "Name is required").max(100),
+  designation: z.string().trim().min(2, "Designation is required").max(80),
+  department: z.string().trim().max(100).nullable().optional(),
+  qualification: z.string().trim().max(160).nullable().optional(),
+  experience: z.string().trim().max(60).nullable().optional(),
+  photoUrl: optionalUrlSchema,
+  bio: z.string().trim().max(1000).nullable().optional(),
+  isPublished: z.boolean(),
+};
 
 export const createFacultySchema = z
   .object({
-    name: z.string().trim().min(2, "Name is required").max(100),
-    designation: z.string().trim().min(2, "Designation is required").max(80),
-    department: z
-      .string()
-      .trim()
-      .max(100)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    qualification: z
-      .string()
-      .trim()
-      .max(160)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    experience: z
-      .string()
-      .trim()
-      .max(60)
-      .optional()
-      .or(z.literal(""))
-      .nullable(),
-    photoUrl: optionalUrlSchema,
-    bio: z.string().trim().max(1000).optional().or(z.literal("")).nullable(),
+    ...facultyBaseFields,
     displayOrder: intField(0, 999, 0),
-    isPublished: z.boolean().default(false),
+    isPublished: facultyBaseFields.isPublished.default(false),
   })
   .strict();
 
-export const updateFacultySchema = createFacultySchema
-  .partial()
-  .extend({ id: z.string().uuid("Invalid faculty ID") })
-  .strict();
+export const updateFacultySchema = z
+  .object({
+    id: z.string().uuid("Invalid faculty ID"),
+    name: facultyBaseFields.name.optional(),
+    designation: facultyBaseFields.designation.optional(),
+    department: facultyBaseFields.department,
+    qualification: facultyBaseFields.qualification,
+    experience: facultyBaseFields.experience,
+    photoUrl: facultyBaseFields.photoUrl.optional(),
+    bio: facultyBaseFields.bio,
+    displayOrder: displayOrderUpdateSchema.optional(),
+    isPublished: facultyBaseFields.isPublished.optional(),
+  })
+  .strict()
+  .refine(hasAtLeastOneUpdateField, { message: EMPTY_UPDATE_MESSAGE });
 
 export const aboutContentSchema = z
   .object({
@@ -427,29 +449,25 @@ export const aboutContentSchema = z
       .string()
       .trim()
       .max(2500, "History must be under 2500 characters")
-      .optional()
-      .or(z.literal("")),
+      .optional(),
     vision: z
       .string()
       .trim()
       .max(1000, "Vision must be under 1000 characters")
-      .optional()
-      .or(z.literal("")),
+      .optional(),
     mission: z
       .string()
       .trim()
       .max(1000, "Mission must be under 1000 characters")
-      .optional()
-      .or(z.literal("")),
-    principalName: z.string().trim().max(120).optional().or(z.literal("")),
-    principalTitle: z.string().trim().max(80).optional().or(z.literal("")),
-    principalPhotoUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+      .optional(),
+    principalName: z.string().trim().max(120).optional(),
+    principalTitle: z.string().trim().max(80).optional(),
+    principalPhotoUrl: blankOrSafeUrlSchema.optional(),
     principalMessage: z
       .string()
       .trim()
       .max(2500, "Message must be under 2500 characters")
-      .optional()
-      .or(z.literal("")),
+      .optional(),
   })
   .strict();
 
@@ -468,9 +486,9 @@ export const k12InstitutionContentSchema = z
     boardName: z.string().trim().max(100).optional(),
     affiliationNumber: z.string().trim().max(60).optional(),
     curriculumOverview: z.string().trim().max(1000).optional(),
-    academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-    examScheduleUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-    handbookUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    academicCalendarUrl: blankOrSafeUrlSchema.optional(),
+    examScheduleUrl: blankOrSafeUrlSchema.optional(),
+    handbookUrl: blankOrSafeUrlSchema.optional(),
     reportCardNote: z.string().trim().max(400).optional(),
     transportRoutes: z
       .array(
@@ -518,7 +536,7 @@ export const preschoolInstitutionContentSchema = z
     daycareDetails: z.string().trim().max(800).optional(),
     safetyAndCctvPolicy: z.string().trim().max(1000).optional(),
     transportInfo: z.string().trim().max(600).optional(),
-    holidayCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    holidayCalendarUrl: blankOrSafeUrlSchema.optional(),
     ageCriteria: z
       .array(
         z
@@ -559,8 +577,8 @@ export const collegeInstitutionContentSchema = z
     affiliationDetails: z.string().trim().max(300).optional(),
     naacGrade: z.string().trim().max(40).optional(),
     nirfRank: z.string().trim().max(60).optional(),
-    prospectusUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
-    academicCalendarUrl: safeUrlOrPathSchema.optional().or(z.literal("")),
+    prospectusUrl: blankOrSafeUrlSchema.optional(),
+    academicCalendarUrl: blankOrSafeUrlSchema.optional(),
     placementOverview: z.string().trim().max(800).optional(),
     scholarshipInfo: z.string().trim().max(800).optional(),
     placementStats: z
@@ -591,7 +609,7 @@ export const collegeInstitutionContentSchema = z
         z
           .object({
             name: z.string().trim().min(1, "Enter department name").max(100),
-            hodName: z.string().trim().max(100).optional().or(z.literal("")),
+            hodName: z.string().trim().max(100).optional(),
             description: z.string().trim().max(300).optional(),
           })
           .strict(),
@@ -649,7 +667,7 @@ export const collegeInstitutionContentSchema = z
 export const institutionContentSchema = z
   .object({
     about: aboutContentSchema.optional(),
-    mapEmbedUrl: googleMapsEmbedSchema.optional().or(z.literal("")),
+    mapEmbedUrl: googleMapsEmbedSchema.optional(),
     k12: k12InstitutionContentSchema.optional(),
     preschool: preschoolInstitutionContentSchema.optional(),
     college: collegeInstitutionContentSchema.optional(),
@@ -662,13 +680,16 @@ export function validateInstitutionContentForType(
 ):
   | { success: true; categoryData: Record<string, unknown> }
   | { success: false; message: string } {
+  if (!SCHOOL_TYPES.includes(schoolType)) {
+    return { success: false, message: "Invalid school type" };
+  }
+
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
     return { success: false, message: "Invalid content payload" };
   }
 
   const body = rawBody as Record<string, unknown>;
-  const allCategories: SchoolType[] = ["preschool", "k12", "college"];
-  const unrelatedKeys = allCategories.filter(
+  const unrelatedKeys = SCHOOL_TYPES.filter(
     (cat) => cat !== schoolType && body[cat] !== undefined,
   );
 
@@ -687,7 +708,10 @@ export function validateInstitutionContentForType(
     };
   }
 
-  if (body[schoolType] === undefined) {
+  if (
+    !Object.prototype.hasOwnProperty.call(body, schoolType) ||
+    body[schoolType] === undefined
+  ) {
     return {
       success: false,
       message: `Missing ${schoolType} content payload`,
