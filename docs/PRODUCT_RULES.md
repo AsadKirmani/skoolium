@@ -90,14 +90,14 @@ Manages the public website of each institution:
   announcement bar (`Schools` metadata)
 - About, campus facilities, and category-specific landing blocks
   (`Schools.institution_content` JSON---no separate custom `Pages`
-  table in v1.1)
+  table in v1.2)
 - Academic Programs & Courses (`Programs`)
 - Faculty Directory (`Faculty`)
 - Achievements & Toppers (`Achievements`)
 - Gallery (`GalleryItems`)
 - Notices, News & Events (`Notices`, with institutional events
   represented via `category = "Events"`---no separate `Events` table
-  in v1.1)
+  in v1.2)
 - Mandatory Public Disclosures (`DisclosureDocs` +
   `Schools.disclosure_info`)
 - Public Transfer Certificate Verification (`TcRecords`)
@@ -284,7 +284,7 @@ tenant database/schema.
     routes and public APIs; preserved safely in the database).
   - `true` --- **Published** (visible on the public website
     according to institution configuration).
-- Unpublishing (`is_published = false`) serves as the v1.1 mechanism
+- Unpublishing (`is_published = false`) serves as the v1.2 mechanism
   for taking down/archiving older content without deleting data.
 - **Direct Publishing:** Both `school_admin` and `cms_manager` can
   publish and unpublish content directly without an approval workflow.
@@ -361,35 +361,16 @@ display across all `school_type` categories.
 
 ## 7. Roles and Responsibilities (`UserRole`)
 
-### 7.1 Locked v1.1 Roles
+### 7.1 Locked v1.2 Roles
 
----
+| Role Key       | Scope                                        | Responsibilities & Boundaries                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `super_admin`  | Platform (Control Plane, `school_id = null`) | **Does not hold unrestricted permissions.** Allowed only: **Platform operations** (onboard/provision schools, change `school_type`, manage domains, `provisioning_status`, `enabled_modules`, fleet migrations), **School settings & staff support** (`school.profile.edit`, `school.users.manage`), and **View-only CMS & CRM analytics** (`cms.content.view`, `crm.enquiries.view_all`). **No CMS or CRM write, publish, delete, export, or stage-mutation access.** |
+| `school_admin` | Single Institution                           | Full control over **Institution Settings & Staff** (`school.profile.edit`, `school.users.manage`), **Full CMS**, and **Full CRM** (enquiries, follow-up logs, exports, and `CrmStages`). **No platform permissions** (cannot provision schools, modify `school_type`, or toggle platform-controlled modules).                                                                                                                                                          |
+| `cms_manager`  | Single Institution                           | **Full Website CMS access** — view, create, edit, delete, and directly publish/unpublish all CMS content (`Programs`, `Faculty`, `Achievements`, `GalleryItems`, `Notices`, `DisclosureDocs`, `TcRecords`, `institution_content`). **No CRM, institution settings/staff, or platform access.**                                                                                                                                                                         |
+| `crm_manager`  | Single Institution                           | **Full Admission CRM access** — view all institution enquiries, create/update/assign enquiries, add append-only follow-up logs, export CRM reports, and manage configurable pipeline stages (`CrmStages`). **No CMS, institution settings/staff, or platform access.**                                                                                                                                                                                                 |
 
-Role Key Scope Responsibilities
-
----
-
-`super_admin` Platform (Control Onboard/provision schools, change `school_type`, manage
-Plane, domains, `provisioning_status`, `enabled_modules`,
-`school_id = null`) fleet migrations, and support troubleshooting
-
-`school_admin` Single Institution Full control over institution profile, staff accounts,
-role assignments, CMS content, CRM pipeline/stages,
-enquiries, and reports (cannot modify `school_type`)
-
-`cms_manager` Single Institution Create, edit, delete, and **directly
-publish/unpublish** CMS content (`Programs`, `Faculty`,
-`Achievements`, `GalleryItems`, `Notices`,
-`DisclosureDocs`, `TcRecords`, `institution_content`);
-**no CRM access**
-
-`crm_manager` Single Institution View all institution enquiries, create/update/assign
-enquiries, add append-only follow-up logs, manage
-pipeline moves, and view/export CRM reports; **no CMS
-write access**
-----------------------------------------------------------------------------------------------
-
-### 7.2 Deferred Roles (Out of v1.1 Scope)
+### 7.2 Deferred Roles (Out of v1.2 Scope)
 
 - **Phase 4:** `principal`, `receptionist`
 - **Phase 5 (ERP):** `accountant`, `teacher`, `parent`, `student`,
@@ -413,34 +394,16 @@ write access**
 
 ### 8.2 Core Permission Keys & Access Matrix
 
----
+> **Strict Least-Privilege Rule:** `super_admin` is **not** a wildcard role and does not inherit CMS/CRM write permissions. Its scope is explicitly limited to Platform administration, School settings/staff support, and **read-only CMS/CRM visibility** for analytics.
 
-Permission Example Keys `super_admin` `school_admin` `cms_manager` `crm_manager`
-Group
-
----
-
-**Platform `platform.schools.provision`, Allow Deny Deny Deny
-Admin** `platform.schools.change_type`
-
-**Institution `school.profile.edit`, Support Allow Deny Deny
-Settings** `school.users.manage`
-
-**CMS Read / `cms.content.view`, `cms.content.write`, Support Allow Allow Read-only
-Write / `cms.content.publish`, (optional)
-Publish** `cms.content.delete`
-
-**CRM Pipeline `crm.enquiries.view_all`, Support Allow Deny Allow
-& Leads** `crm.enquiries.create`,  
-`crm.enquiries.update`,  
-`crm.enquiries.assign`,  
-`crm.enquiries.export`
-
-**CRM Stage `crm.stages.manage` Support Allow Deny Deny
-Config**
--------------------------------------------------------------------------------------------------------------------------
-
----
+| Permission Group                  | Permission Keys                                                                                                     |      `super_admin`      | `school_admin` | `cms_manager` | `crm_manager` |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- | :---------------------: | :------------: | :-----------: | :-----------: |
+| **Platform Admin**                | `platform.schools.provision`, `platform.schools.change_type`, `platform.schools.manage_modules`                     |        **Allow**        |      Deny      |     Deny      |     Deny      |
+| **School Settings & Staff**       | `school.profile.edit`, `school.users.manage`                                                                        |        **Allow**        |   **Allow**    |     Deny      |     Deny      |
+| **CMS — View (Analytics / Read)** | `cms.content.view`                                                                                                  | **Allow** _(View-only)_ |   **Allow**    |   **Allow**   |     Deny      |
+| **CMS — Mutations**               | `cms.content.write`, `cms.content.publish`, `cms.content.delete`                                                    |          Deny           |   **Allow**    |   **Allow**   |     Deny      |
+| **CRM — View (Analytics / Read)** | `crm.enquiries.view_all`                                                                                            | **Allow** _(View-only)_ |   **Allow**    |     Deny      |   **Allow**   |
+| **CRM — Operations & Stages**     | `crm.enquiries.create`, `crm.enquiries.update`, `crm.enquiries.assign`, `crm.enquiries.export`, `crm.stages.manage` |          Deny           |   **Allow**    |     Deny      |   **Allow**   |
 
 ## 9. Multi-Tenant Data Isolation Architecture
 
@@ -588,11 +551,10 @@ Impact \| Minimal Recommended Fix.
   `super_admin`.
 - `is_published = false` records never appear in any public route or
   public API response.
-- `cms_manager` can publish and unpublish CMS records directly without
-  approval queues, and receives `403 Forbidden` on all CRM endpoints.
-- `crm_manager` can view all institution enquiries with
-  `Assigned to Me`, `Unassigned`, and `All` filter tabs, cannot mutate
-  CMS records, and cannot mutate `CrmStages`.
+- `super_admin` holds only platform permissions, school settings/staff permissions, and view-only CMS/CRM analytics (`cms.content.view`, `crm.enquiries.view_all`), and receives `403 Forbidden` on all CMS/CRM mutation, export, and stage-management endpoints.
+- `school_admin` has full access to institution settings/staff, Website CMS, and Admission CRM within its own tenant, and receives `403 Forbidden` on all `platform.*` endpoints.
+- `cms_manager` has full Website CMS access (view, create, edit, delete, and direct publish/unpublish without approval queues), and receives `403 Forbidden` on all CRM, school settings/staff, and platform endpoints.
+- `crm_manager` has full Admission CRM access (institution-wide enquiry listing with `Assigned to Me`, `Unassigned`, and `All` filter tabs, create/update/assign, append-only logs, CSV export, and `CrmStages` management), and receives `403 Forbidden` on all CMS, school settings/staff, and platform endpoints.
 - Public enquiry submissions deduplicate reliably via
   `idempotency_key` and never leak CRM data publicly.
 - `EnquiryLogs` remain strictly append-only and transactionally sync
