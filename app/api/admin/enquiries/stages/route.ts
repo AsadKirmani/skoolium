@@ -8,7 +8,7 @@ const createStageSchema = admissionStageSchema.extend({
 });
 
 const updateStageSchema = admissionStageSchema.extend({
-  id: z.string().uuid("Invalid stage ID"),
+  id: z.uuid("Invalid stage ID"),
 });
 
 const reorderStagesSchema = z
@@ -16,7 +16,7 @@ const reorderStagesSchema = z
     reorder: z
       .array(
         z.object({
-          id: z.string().uuid("Invalid stage ID"),
+          id: z.uuid("Invalid stage ID"),
           sortOrder: z.number().int().min(1).max(1000),
         }),
       )
@@ -26,7 +26,7 @@ const reorderStagesSchema = z
 
 const deleteStageSchema = z
   .object({
-    id: z.string().uuid("Invalid stage ID"),
+    id: z.uuid("Invalid stage ID"),
   })
   .strict();
 

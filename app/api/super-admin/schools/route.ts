@@ -121,7 +121,7 @@ const createSchoolSchema = z
 
 const updateSchoolAdminSchema = z
   .object({
-    id: z.string().uuid("Invalid school ID"),
+    id: z.uuid("Invalid school ID"),
     isActive: z.boolean().optional(),
     provisioningStatus: z.enum(["pending", "active", "suspended"]).optional(),
     tenantDatabaseUrl: optionalPostgresUrlSchema,

@@ -77,7 +77,7 @@ export const createNoticeSchema = z
 
 export const updateNoticeSchema = z
   .object({
-    id: z.string().uuid("Invalid notice ID"),
+    id: z.uuid("Invalid notice ID"),
     title: noticeBaseFields.title.optional(),
     category: noticeBaseFields.category.optional(),
     noticeDate: noticeBaseFields.noticeDate.optional(),
@@ -89,7 +89,7 @@ export const updateNoticeSchema = z
 
 export const toggleNoticePublishSchema = z
   .object({
-    id: z.string().uuid("Invalid notice ID"),
+    id: z.uuid("Invalid notice ID"),
     isPublished: z.boolean(),
   })
   .strict();
@@ -127,7 +127,7 @@ export const createGalleryItemSchema = z
 
 export const updateGalleryItemSchema = z
   .object({
-    id: z.string().uuid("Invalid gallery item ID"),
+    id: z.uuid("Invalid gallery item ID"),
     title: galleryItemBaseFields.title.optional(),
     category: galleryItemBaseFields.category.optional(),
     eventDate: galleryItemBaseFields.eventDate.optional(),
@@ -139,7 +139,7 @@ export const updateGalleryItemSchema = z
 
 export const toggleGalleryPublishSchema = z
   .object({
-    id: z.string().uuid("Invalid gallery item ID"),
+    id: z.uuid("Invalid gallery item ID"),
     isPublished: z.boolean(),
   })
   .strict();
@@ -189,7 +189,7 @@ export const createAchievementSchema = z
 
 export const updateAchievementSchema = z
   .object({
-    id: z.string().uuid("Invalid achievement ID"),
+    id: z.uuid("Invalid achievement ID"),
     groupLabel: achievementBaseFields.groupLabel.optional(),
     session: achievementBaseFields.session.optional(),
     studentName: achievementBaseFields.studentName.optional(),
@@ -242,7 +242,7 @@ export const createTcSchema = z
 
 export const updateTcSchema = z
   .object({
-    id: z.string().uuid("Invalid TC record ID"),
+    id: z.uuid("Invalid TC record ID"),
     tcNumber: tcBaseFields.tcNumber.optional(),
     admissionNo: tcBaseFields.admissionNo.optional(),
     studentName: tcBaseFields.studentName.optional(),
@@ -294,7 +294,7 @@ export const createDisclosureDocSchema = z
 
 export const updateDisclosureDocSchema = z
   .object({
-    id: z.string().uuid("Invalid document ID"),
+    id: z.uuid("Invalid document ID"),
     code: disclosureDocBaseFields.code.optional(),
     title: disclosureDocBaseFields.title.optional(),
     fileUrl: disclosureDocBaseFields.fileUrl.optional(),
@@ -393,7 +393,7 @@ export const createProgramSchema = z
 
 export const updateProgramSchema = z
   .object({
-    id: z.string().uuid("Invalid program ID"),
+    id: z.uuid("Invalid program ID"),
     category: programBaseFields.category.optional(),
     title: programBaseFields.title.optional(),
     eligibility: programBaseFields.eligibility,
@@ -429,7 +429,7 @@ export const createFacultySchema = z
 
 export const updateFacultySchema = z
   .object({
-    id: z.string().uuid("Invalid faculty ID"),
+    id: z.uuid("Invalid faculty ID"),
     name: facultyBaseFields.name.optional(),
     designation: facultyBaseFields.designation.optional(),
     department: facultyBaseFields.department,

@@ -6,7 +6,7 @@ const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;
 const cursorPayloadSchema = z
   .object({
     createdAt: isoDateTimeSchema,
-    id: z.string().uuid(),
+    id: z.uuid(),
   })
   .strict();
 

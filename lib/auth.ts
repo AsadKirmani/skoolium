@@ -2,7 +2,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import type { SchoolType } from "@/lib/theme-tokens";
 import {
-  isModuleAllowedForType,
+  isSchoolModuleActive,
+  sanitizeEnabledModules,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
 import type { EnabledModules } from "@/types/school";
@@ -31,6 +32,13 @@ const COOKIE_NAME = "school_cms_session";
 
 export type UserRole =
   "super_admin" | "school_admin" | "cms_manager" | "crm_manager";
+
+const VALID_ROLES = new Set<string>([
+  "super_admin",
+  "school_admin",
+  "cms_manager",
+  "crm_manager",
+]);
 
 export interface SessionPayload {
   userId: string;
@@ -87,6 +95,16 @@ export async function getSession(): Promise<SessionPayload | null> {
       .first();
 
     if (!dbUser || !dbUser.isActive) return null;
+    if (!VALID_ROLES.has(dbUser.role)) return null;
+
+    // Invalidate stale JWT if user's tenant assignment changed after login
+    if (
+      "schoolId" in payload &&
+      payload.schoolId !== undefined &&
+      payload.schoolId !== dbUser.schoolId
+    ) {
+      return null;
+    }
 
     const role = dbUser.role as UserRole;
 
@@ -125,7 +143,10 @@ export async function getSession(): Promise<SessionPayload | null> {
         return null;
       }
       schoolType = school.schoolType as SchoolType;
-      enabledModules = school.enabledModules as EnabledModules;
+      enabledModules = sanitizeEnabledModules(
+        schoolType,
+        (school.enabledModules ?? {}) as Partial<EnabledModules>,
+      );
     }
 
     return {
@@ -175,8 +196,11 @@ export async function requireSchoolAuth(
   if (
     requiredModule &&
     (!session.schoolType ||
-      !isModuleAllowedForType(session.schoolType, requiredModule) ||
-      !session.enabledModules?.[requiredModule])
+      !isSchoolModuleActive(
+        session.schoolType,
+        session.enabledModules,
+        requiredModule,
+      ))
   ) {
     return {
       error: "This module is disabled or unavailable for your institution",

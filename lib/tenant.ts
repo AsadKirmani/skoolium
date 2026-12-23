@@ -1,14 +1,10 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import { and } from "@prisma/orm-postgres/orm-client";
+import { controlDb, getTenantDb, type TenantDb } from "@/lib/prisma/resolver";
 import {
-  controlDb,
-  getTenantDb,
-  type TenantDb,
-} from "@/lib/prisma/resolver";
-import {
-  isModuleAllowedForType,
+  isSchoolModuleActive,
   sanitizeEnabledModules,
 } from "@/lib/institution-capabilities";
 import type { SchoolType } from "@/lib/theme-tokens";
@@ -34,6 +30,8 @@ const RESERVED_SLUGS = new Set([
   "www",
 ]);
 
+const PLAIN_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export type SchoolModuleKey = keyof EnabledModules;
 
 function stripHostPortAndWww(hostOrSlug: string): string {
@@ -51,6 +49,24 @@ function isRootHost(hostWithoutPort: string): boolean {
   return hostWithoutPort === rootWithoutPort || isLocalHost(hostWithoutPort);
 }
 
+function extractTrustedHost(h: Headers): string {
+  const trustProxyHeaders =
+    process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "true";
+
+  if (trustProxyHeaders) {
+    const forwarded = h.get("x-forwarded-host");
+    if (forwarded) {
+      const hops = forwarded
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean);
+      if (hops.length > 0) return hops[hops.length - 1];
+    }
+  }
+
+  return (h.get("host") || "").trim();
+}
+
 export function normalizeDomainInput(rawDomain: string): string | null {
   let decoded: string;
   try {
@@ -59,11 +75,30 @@ export function normalizeDomainInput(rawDomain: string): string | null {
     return null;
   }
 
-  const cleaned = stripHostPortAndWww(decoded);
-  if (!cleaned || cleaned.length > 253) return null;
-  if (!/^[a-z0-9.-]+$/.test(cleaned)) return null;
+  const rawTrimmed = decoded.trim().toLowerCase();
+  if (!rawTrimmed || rawTrimmed.length > 253) return null;
 
   const rootHost = stripHostPortAndWww(ROOT_DOMAIN);
+
+  // Plain tenant slug (e.g. from /[domain] path routing or Referer first segment)
+  if (PLAIN_SLUG_REGEX.test(rawTrimmed)) {
+    if (
+      rawTrimmed.length > 63 ||
+      rawTrimmed === rootHost ||
+      isLocalHost(rawTrimmed) ||
+      RESERVED_SLUGS.has(rawTrimmed)
+    ) {
+      return null;
+    }
+    return rawTrimmed;
+  }
+
+  // Hostnames/domains must not contain schemes, paths, queries, fragments, credentials, or spaces
+  if (/[/?#@\s\\]/.test(rawTrimmed)) return null;
+
+  const cleaned = stripHostPortAndWww(rawTrimmed);
+  if (!cleaned || cleaned.length > 253) return null;
+  if (!/^[a-z0-9.-]+$/.test(cleaned)) return null;
 
   if (cleaned === rootHost || isLocalHost(cleaned)) {
     return null;
@@ -71,14 +106,15 @@ export function normalizeDomainInput(rawDomain: string): string | null {
 
   if (cleaned.endsWith(`.${rootHost}`)) {
     const slugPart = cleaned.slice(0, -(rootHost.length + 1));
-    if (!slugPart || slugPart.includes(".") || RESERVED_SLUGS.has(slugPart)) {
+    if (
+      !slugPart ||
+      slugPart.length > 63 ||
+      !PLAIN_SLUG_REGEX.test(slugPart) ||
+      RESERVED_SLUGS.has(slugPart)
+    ) {
       return null;
     }
     return slugPart;
-  }
-
-  if (!cleaned.includes(".") && RESERVED_SLUGS.has(cleaned)) {
-    return null;
   }
 
   return cleaned;
@@ -114,7 +150,9 @@ export const getSchoolWithTenantDb = cache(async (rawDomain: string) => {
       and(
         s.isActive.eq(true),
         s.provisioningStatus.eq("active"),
-        or(s.slug.eq(normalized), s.customDomain.eq(normalized)),
+        normalized.includes(".")
+          ? s.customDomain.eq(normalized)
+          : s.slug.eq(normalized),
       ),
     )
     .first();
@@ -160,8 +198,11 @@ export async function requireTenantPage(
 
   if (
     requiredModule &&
-    (!isModuleAllowedForType(resolved.school.schoolType, requiredModule) ||
-      !resolved.school.enabledModules[requiredModule])
+    !isSchoolModuleActive(
+      resolved.school.schoolType,
+      resolved.school.enabledModules,
+      requiredModule,
+    )
   ) {
     notFound();
   }
@@ -169,13 +210,8 @@ export async function requireTenantPage(
   return resolved;
 }
 
-function getTrustedHost(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-host");
-  return (forwarded?.split(",")[0] || req.headers.get("host") || "").trim();
-}
-
 export async function resolvePublicTenantFromRequest(req: Request) {
-  const rawHost = getTrustedHost(req);
+  const rawHost = extractTrustedHost(req.headers);
   if (!rawHost) return null;
 
   const hostWithoutPort = stripHostPortAndWww(rawHost);
@@ -206,14 +242,9 @@ export type HostContext =
   | { kind: "tenant"; school: { id: string; slug: string } }
   | { kind: "unknown" };
 
-function extractHostFromHeaders(h: Headers): string {
-  const forwarded = h.get("x-forwarded-host");
-  return (forwarded?.split(",")[0] || h.get("host") || "").trim();
-}
-
 export async function resolveHostContext(req?: Request): Promise<HostContext> {
   const h = req ? req.headers : await headers();
-  const rawHost = extractHostFromHeaders(h);
+  const rawHost = extractTrustedHost(h);
   if (!rawHost) return { kind: "unknown" };
 
   const hostWithoutPort = stripHostPortAndWww(rawHost);

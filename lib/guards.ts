@@ -7,7 +7,7 @@ import {
   TenantResolutionError,
 } from "@/lib/prisma/resolver";
 import {
-  isModuleAllowedForType,
+  isSchoolModuleActive,
   sanitizeEnabledModules,
   type SchoolModuleKey,
 } from "@/lib/institution-capabilities";
@@ -23,7 +23,7 @@ export type OptionalModuleKey =
 export type GuardModuleKey = SchoolModuleKey;
 
 interface AdminGuardOptions {
-  /** Preferred (PRD v1.1): action-level permission check */
+  /** Preferred (PRD v1.2): action-level permission check */
   permission?: Permission;
   /** Legacy fallback during migration */
   roles?: UserRole[];
@@ -32,14 +32,6 @@ interface AdminGuardOptions {
 
 interface PublicGuardOptions {
   module?: GuardModuleKey;
-}
-
-function isModuleActiveForSchool(
-  schoolType: SchoolType,
-  enabledModules: Partial<EnabledModules> | undefined,
-  module: GuardModuleKey,
-): boolean {
-  return Boolean(sanitizeEnabledModules(schoolType, enabledModules)[module]);
 }
 
 export async function requireAdmin({
@@ -96,18 +88,21 @@ export async function requireAdmin({
     throw err;
   }
 
+  const schoolType = resolved.school.schoolType as SchoolType;
+  const enabledModules = sanitizeEnabledModules(
+    schoolType,
+    (resolved.school.enabledModules ?? {}) as Partial<EnabledModules>,
+  );
+
   const school = {
     id: resolved.school.id,
     isActive: resolved.school.isActive,
-    schoolType: resolved.school.schoolType as SchoolType,
-    enabledModules: (resolved.school.enabledModules ?? {}) as EnabledModules,
+    schoolType,
+    enabledModules,
   };
 
   // 5. Optional Module Guard
-  if (
-    module &&
-    !isModuleActiveForSchool(school.schoolType, school.enabledModules, module)
-  ) {
+  if (module && !isSchoolModuleActive(schoolType, enabledModules, module)) {
     return {
       ok: false as const,
       response: jsonError(
@@ -134,7 +129,7 @@ export async function requirePublicTenant(
 
   if (
     options.module &&
-    !isModuleActiveForSchool(
+    !isSchoolModuleActive(
       resolved.school.schoolType,
       resolved.school.enabledModules,
       options.module,
@@ -164,7 +159,7 @@ export async function requirePublicPage(
 
   if (
     options.module &&
-    !isModuleActiveForSchool(
+    !isSchoolModuleActive(
       resolved.school.schoolType,
       resolved.school.enabledModules,
       options.module,
@@ -211,21 +206,23 @@ export async function requireAdminPage({
     resolved = await resolveTenantBySchoolId(session.schoolId);
   } catch (err) {
     if (err instanceof TenantResolutionError) {
-      redirect("/admin");
+      redirect("/login");
     }
     throw err;
   }
 
   const schoolType = resolved.school.schoolType as SchoolType;
-  const enabledModules = (resolved.school.enabledModules ??
-    {}) as EnabledModules;
+  const enabledModules = sanitizeEnabledModules(
+    schoolType,
+    (resolved.school.enabledModules ?? {}) as Partial<EnabledModules>,
+  );
 
-  if (module && !isModuleActiveForSchool(schoolType, enabledModules, module)) {
+  if (module && !isSchoolModuleActive(schoolType, enabledModules, module)) {
     redirect(redirectTo);
   }
 
   return {
-    session: { ...session, schoolId: session.schoolId }, // schoolId narrowed to string
+    session: { ...session, schoolId: session.schoolId },
     school: resolved.school,
     schoolType,
     enabledModules,

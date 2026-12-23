@@ -306,6 +306,6 @@ export const optionalPostgresUrlSchema = z
 
 export const deleteByIdSchema = z
   .object({
-    id: z.string().uuid("Invalid ID"),
+    id: z.uuid("Invalid ID"),
   })
   .strict();

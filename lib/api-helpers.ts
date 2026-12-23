@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+export { safeUrlOrPathSchema as safeAssetUrlSchema } from "@/lib/validators/primitives";
+
 export const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",
 } as const;
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
 
-export function jsonOk<T>(
-  data: T,
-  status = 200,
-  extraHeaders?: HeadersInit,
-) {
+export function jsonOk<T>(data: T, status = 200, extraHeaders?: HeadersInit) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -40,7 +38,9 @@ export function jsonError(
 
 export async function parseJsonBody(
   req: Request,
-): Promise<{ ok: true; data: unknown } | { ok: false; response: NextResponse }> {
+): Promise<
+  { ok: true; data: unknown } | { ok: false; response: NextResponse }
+> {
   try {
     const data: unknown = await req.json();
     return { ok: true, data };
@@ -83,26 +83,6 @@ export async function parseDeleteId(
 
   return parseUuid(rawId, label);
 }
-
-/**
- * Shared protocol guard for attachment/image/syllabus URLs:
- * allows only https:// URLs or single-slash relative /paths.
- */
-export const safeAssetUrlSchema = z
-  .string()
-  .trim()
-  .max(500, "URL is too long")
-  .refine(
-    (val) => {
-      if (val.startsWith("/")) return !val.startsWith("//");
-      try {
-        return new URL(val).protocol === "https:";
-      } catch {
-        return false;
-      }
-    },
-    { message: "Must be a valid https:// URL or relative /path" },
-  );
 
 export const UPLOAD_POLICY = {
   image: {

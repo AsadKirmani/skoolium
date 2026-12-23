@@ -10,7 +10,6 @@ import { UPLOAD_POLICY } from "@/lib/api-helpers";
 import type { SchoolModuleKey } from "@/lib/institution-capabilities";
 import type { Permission } from "@/lib/permissions";
 
-
 type UploadKind = keyof typeof UPLOAD_POLICY;
 
 export interface UploadPurposeRule {
@@ -88,7 +87,49 @@ const MIME_TO_EXT: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
+const SCHOOL_ID_REGEX = /^[a-zA-Z0-9_-]{1,100}$/;
+const MAX_PRIVATE_DOWNLOAD_TTL_SEC = 3600;
+
 let cachedClient: S3Client | null = null;
+
+function hasControlOrBackslash(val: string): boolean {
+  for (let i = 0; i < val.length; i++) {
+    const code = val.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasUnsafeObjectKeySegments(key: string): boolean {
+  return (
+    !key ||
+    hasControlOrBackslash(key) ||
+    key
+      .split("/")
+      .some((segment) => !segment || segment === "." || segment === "..")
+  );
+}
+
+function hasRawPathTraversal(rawUrl: string): boolean {
+  const withoutOrigin = rawUrl.replace(
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*/,
+    "",
+  );
+  const pathOnly = withoutOrigin.split(/[?#]/, 1)[0];
+  if (pathOnly.includes("\\") || /%5c/i.test(pathOnly)) return true;
+  return pathOnly.split("/").some((segment) => {
+    const normalized = segment.replace(/%2e/gi, ".");
+    return normalized === "." || normalized === "..";
+  });
+}
+
+function assertValidSchoolId(schoolId: string): void {
+  if (!SCHOOL_ID_REGEX.test(schoolId)) {
+    throw new Error("Invalid school ID");
+  }
+}
 
 function requireEnv(name: string): string {
   const val = process.env[name]?.trim();
@@ -120,11 +161,14 @@ function getBucketName(visibility: "public" | "private"): string {
     : requireEnv("R2_PRIVATE_BUCKET");
 }
 
-// Append to lib/storage.ts
-
 export function assertTenantObjectKey(schoolId: string, objectKey: string) {
+  assertValidSchoolId(schoolId);
   const prefix = `tenants/${schoolId}/`;
-  if (!objectKey.startsWith(prefix) || objectKey.includes("..")) {
+  if (!objectKey.startsWith(prefix)) {
+    throw new Error("Object key does not belong to this tenant");
+  }
+  const rest = objectKey.slice(prefix.length);
+  if (hasUnsafeObjectKeySegments(rest)) {
     throw new Error("Object key does not belong to this tenant");
   }
 }
@@ -142,10 +186,34 @@ export async function createPresignedUpload(params: {
   contentType: string;
   sizeBytes: number;
 }): Promise<PresignedUploadResult> {
+  assertValidSchoolId(params.schoolId);
+
+  if (
+    !Object.prototype.hasOwnProperty.call(UPLOAD_PURPOSE_RULES, params.purpose)
+  ) {
+    throw new Error("Unsupported upload purpose");
+  }
+
   const rule = UPLOAD_PURPOSE_RULES[params.purpose];
+  const policy = UPLOAD_POLICY[rule.kind];
+
+  if (
+    !(policy.allowedMimeTypes as readonly string[]).includes(params.contentType)
+  ) {
+    throw new Error(`Unsupported MIME type for ${params.purpose}`);
+  }
+
   const ext = MIME_TO_EXT[params.contentType];
   if (!ext) {
     throw new Error("Unsupported MIME type");
+  }
+
+  if (
+    !Number.isInteger(params.sizeBytes) ||
+    params.sizeBytes <= 0 ||
+    params.sizeBytes > policy.maxBytes
+  ) {
+    throw new Error(`File size must be between 1 and ${policy.maxBytes} bytes`);
   }
 
   const bucket = getBucketName(rule.visibility);
@@ -182,6 +250,16 @@ export async function createPrivateDownloadUrl(
 ): Promise<string> {
   assertTenantObjectKey(schoolId, objectKey);
 
+  if (
+    !Number.isInteger(expiresInSec) ||
+    expiresInSec < 1 ||
+    expiresInSec > MAX_PRIVATE_DOWNLOAD_TTL_SEC
+  ) {
+    throw new Error(
+      `expiresInSec must be an integer between 1 and ${MAX_PRIVATE_DOWNLOAD_TTL_SEC}`,
+    );
+  }
+
   const command = new GetObjectCommand({
     Bucket: getBucketName("private"),
     Key: objectKey,
@@ -206,18 +284,23 @@ export async function deleteTenantObject(
   );
 }
 
-// Append to lib/storage.ts
-
 export function extractTenantPublicKey(
   schoolId: string,
   rawUrl: string | null | undefined,
   purpose?: UploadPurpose,
 ): string | null {
-  if (!rawUrl) return null;
+  if (!rawUrl || !SCHOOL_ID_REGEX.test(schoolId)) return null;
+  if (
+    purpose !== undefined &&
+    !Object.prototype.hasOwnProperty.call(UPLOAD_PURPOSE_RULES, purpose)
+  ) {
+    return null;
+  }
 
   const baseEnv = process.env.R2_PUBLIC_BASE_URL?.trim();
   if (!baseEnv) return null;
-
+  const trimmedUrl = rawUrl.trim();
+  if (hasRawPathTraversal(trimmedUrl)) return null;
   let base: URL;
   let target: URL;
   try {
@@ -241,13 +324,15 @@ export function extractTenantPublicKey(
     return null;
   }
 
-  if (!key || key.includes("..") || key.includes("\\")) return null;
+  if (hasUnsafeObjectKeySegments(key)) return null;
 
   const requiredPrefix = purpose
     ? `tenants/${schoolId}/${purpose}/`
     : `tenants/${schoolId}/`;
 
-  if (!key.startsWith(requiredPrefix)) return null;
+  if (!key.startsWith(requiredPrefix) || key.length <= requiredPrefix.length) {
+    return null;
+  }
 
   return key;
 }

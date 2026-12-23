@@ -23,14 +23,51 @@ const MAX_LOGIN_FAILURES = 5;
 const rateBuckets = new Map<string, WindowEntry>();
 const loginMonitors = new Map<string, LoginMonitorEntry>();
 
+function isValidIpv4(val: string): boolean {
+  const parts = val.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((part) => {
+    if (!/^\d{1,3}$/.test(part)) return false;
+    if (part.length > 1 && part.startsWith("0")) return false;
+    const num = Number(part);
+    return num >= 0 && num <= 255;
+  });
+}
+
+function isValidIpv6(val: string): boolean {
+  if (!/^[0-9a-fA-F:.]+$/.test(val) || !val.includes(":")) return false;
+
+  let candidate = val;
+  if (val.includes(".")) {
+    const lastColon = val.lastIndexOf(":");
+    const ipv4Tail = val.slice(lastColon + 1);
+    if (!isValidIpv4(ipv4Tail)) return false;
+    candidate = `${val.slice(0, lastColon)}:0:0`;
+  }
+
+  const doubleColonParts = candidate.split("::");
+  if (doubleColonParts.length > 2) return false;
+
+  const left = doubleColonParts[0] ? doubleColonParts[0].split(":") : [];
+  const right =
+    doubleColonParts.length === 2 && doubleColonParts[1]
+      ? doubleColonParts[1].split(":")
+      : [];
+
+  const groups = [...left, ...right];
+  if (!groups.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g))) return false;
+
+  if (doubleColonParts.length === 1) {
+    return groups.length === 8;
+  }
+  return groups.length < 8;
+}
+
 function sanitizeIp(raw: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  // Accept valid IPv4 or IPv6 characters only, capped at 45 chars
   if (trimmed.length === 0 || trimmed.length > 45) return null;
-  if (!/^[0-9a-fA-F:.]+$/.test(trimmed)) return null;
-  if (!trimmed.includes(".") && !trimmed.includes(":")) return null;
-  return trimmed;
+  return isValidIpv4(trimmed) || isValidIpv6(trimmed) ? trimmed : null;
 }
 
 function extractLastValidIp(headerValue: string | null): string | null {
@@ -85,17 +122,16 @@ export function getClientIp(req: Request): string {
     if (cfIp) return cfIp;
   }
 
-  // Vercel overwrites x-vercel-forwarded-for at the edge (can contain multiple comma-separated hops)
-  const vercelIp = extractLastValidIp(
-    req.headers.get("x-vercel-forwarded-for"),
-  );
-  if (vercelIp) return vercelIp;
-
-  // Only trust generic forwarded headers when behind a trusted ingress proxy
+  // Only trust proxy-injected headers when behind Vercel or a trusted ingress proxy
   const trustProxyHeaders =
     process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "true";
 
   if (trustProxyHeaders) {
+    const vercelIp = extractLastValidIp(
+      req.headers.get("x-vercel-forwarded-for"),
+    );
+    if (vercelIp) return vercelIp;
+
     const realIp = sanitizeIp(req.headers.get("x-real-ip"));
     if (realIp) return realIp;
 
@@ -107,8 +143,8 @@ export function getClientIp(req: Request): string {
 }
 
 function getUpstashConfig(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim().replace(/\/+$/, "");
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!url || !token) return null;
   return { url, token };
 }
@@ -136,18 +172,25 @@ async function runUpstashPipeline(
       return null;
     }
 
-    const data = (await res.json()) as Array<{
-      result?: unknown;
-      error?: string;
-    }>;
+    const data: unknown = await res.json();
+    if (!Array.isArray(data)) {
+      console.error("[rate-limit] Upstash returned non-array payload");
+      return null;
+    }
 
-    const failedCmd = data.find((item) => item?.error);
+    const failedCmd = data.find(
+      (item): item is { error: string } =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        "error" in item &&
+        Boolean(item.error),
+    );
     if (failedCmd) {
       console.error(`[rate-limit] Redis command error: ${failedCmd.error}`);
       return null;
     }
 
-    return data;
+    return data as Array<{ result?: unknown; error?: string }>;
   } catch (err) {
     console.error("[rate-limit] Upstash fetch failed:", err);
     return null;
@@ -159,12 +202,16 @@ export async function checkDistributedRateLimit(
   limit: number,
   windowMs: number,
 ): Promise<RateLimitResult> {
+  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
+  if (limit <= 0) {
+    return { allowed: false, remaining: 0, retryAfterSec: windowSec };
+  }
+
   const config = getUpstashConfig();
   if (!config) {
     return checkRateLimit(key, limit, windowMs);
   }
 
-  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
   const redisKey = `rl:${key.slice(0, 160)}`;
 
   const data = await runUpstashPipeline([
@@ -177,27 +224,29 @@ export async function checkDistributedRateLimit(
     return checkRateLimit(key, limit, windowMs);
   }
 
-  const count = Number(data[0]?.result ?? 1);
-  let ttl = Number(data[2]?.result ?? windowSec);
+  const rawCount = Number(data[0]?.result);
+  if (!Number.isFinite(rawCount)) {
+    return checkRateLimit(key, limit, windowMs);
+  }
 
-  // Safety net: ensure TTL exists if NX missed
-  if (ttl < 0) {
+  let ttl = Number(data[2]?.result ?? windowSec);
+  if (!Number.isFinite(ttl) || ttl < 0) {
     await runUpstashPipeline([["EXPIRE", redisKey, windowSec]]);
     ttl = windowSec;
   }
 
-  if (count > limit) {
+  if (rawCount > limit) {
     return {
       allowed: false,
       remaining: 0,
-      retryAfterSec: Math.max(1, ttl),
+      retryAfterSec: Math.max(1, Math.ceil(ttl)),
     };
   }
 
   return {
     allowed: true,
-    remaining: Math.max(0, limit - count),
-    retryAfterSec: Math.max(1, ttl),
+    remaining: Math.max(0, limit - rawCount),
+    retryAfterSec: Math.max(1, Math.ceil(ttl)),
   };
 }
 
@@ -206,17 +255,26 @@ export function checkRateLimit(
   maxRequests: number,
   windowMs: number,
 ): RateLimitResult {
+  const safeWindowMs = Math.max(1, windowMs);
+  if (maxRequests <= 0) {
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSec: Math.max(1, Math.ceil(safeWindowMs / 1000)),
+    };
+  }
+
   const now = Date.now();
   cleanupExpired(now);
 
   const safeKey = bucketKey.slice(0, 160);
   const existing = rateBuckets.get(safeKey);
   if (!existing || existing.resetAt <= now) {
-    rateBuckets.set(safeKey, { count: 1, resetAt: now + windowMs });
+    rateBuckets.set(safeKey, { count: 1, resetAt: now + safeWindowMs });
     return {
       allowed: true,
       remaining: Math.max(0, maxRequests - 1),
-      retryAfterSec: Math.ceil(windowMs / 1000),
+      retryAfterSec: Math.max(1, Math.ceil(safeWindowMs / 1000)),
     };
   }
 
@@ -238,7 +296,7 @@ export function checkRateLimit(
 
 function buildLoginKeys(ip: string, email: string) {
   const normalizedEmail = email.toLowerCase().trim().slice(0, 120) || "unknown";
-  const base = `${ip}:${normalizedEmail}`.slice(0, 150);
+  const base = `${ip}:${normalizedEmail}`.slice(0, 180);
   return {
     normalizedEmail,
     memoryKey: base,
@@ -259,8 +317,8 @@ export async function checkLoginLockout(
   const data = await runUpstashPipeline([["TTL", lockKey]]);
   if (data) {
     const ttl = Number(data[0]?.result ?? -2);
-    if (ttl > 0) {
-      return { blocked: true, retryAfterSec: ttl };
+    if (Number.isFinite(ttl) && ttl > 0) {
+      return { blocked: true, retryAfterSec: Math.ceil(ttl) };
     }
     return { blocked: false, retryAfterSec: 0 };
   }
@@ -293,7 +351,7 @@ export async function recordLoginFailure(
 
   if (data) {
     const streak = Number(data[0]?.result ?? 1);
-    const shouldLock = streak >= MAX_LOGIN_FAILURES;
+    const shouldLock = Number.isFinite(streak) && streak >= MAX_LOGIN_FAILURES;
 
     if (shouldLock) {
       await runUpstashPipeline([
@@ -301,7 +359,7 @@ export async function recordLoginFailure(
       ]);
     }
 
-    if (streak >= 3) {
+    if (Number.isFinite(streak) && streak >= 3) {
       console.warn(
         `[auth-monitor] Repeated failed login attempt | ip=${ip} | email=${maskEmailForLog(normalizedEmail)} | failures=${streak}${
           shouldLock ? " | locked=15m" : ""

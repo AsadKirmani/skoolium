@@ -26,7 +26,7 @@ const createUserSchema = z
 
 const updateUserSchema = z
   .object({
-    id: z.string().uuid("Invalid user ID"),
+    id: z.uuid("Invalid user ID"),
     name: z.string().trim().min(2, "Name is required").max(100).optional(),
     role: z.enum(STAFF_ROLES).optional(),
     isActive: z.boolean().optional(),

@@ -79,7 +79,7 @@ function buildCreateTcSchema(schoolId: string) {
 function buildUpdateTcSchema(schoolId: string) {
   return z
     .object({
-      id: z.string().uuid("Invalid record ID"),
+      id: z.uuid("Invalid record ID"),
       tcNumber: z
         .string()
         .trim()

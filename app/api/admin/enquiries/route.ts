@@ -19,7 +19,7 @@ const createLeadSchema = z
     source: z
       .enum(["website", "whatsapp", "walk_in", "call", "referral"])
       .default("walk_in"),
-    stageId: z.string().uuid("Invalid stage ID").optional(),
+    stageId: z.uuid("Invalid stage ID").optional(),
     nextFollowUpAt: z
       .union([isoDateTimeSchema, z.literal(""), z.null()])
       .optional()
@@ -31,9 +31,9 @@ const createLeadSchema = z
 
 const patchLeadSchema = z
   .object({
-    id: z.string().uuid("Invalid enquiry ID"),
-    stageId: z.string().uuid("Invalid stage ID").optional(),
-    assignedTo: z.string().uuid("Invalid staff ID").nullable().optional(),
+    id: z.uuid("Invalid enquiry ID"),
+    stageId: z.uuid("Invalid stage ID").optional(),
+    assignedTo: z.uuid("Invalid staff ID").nullable().optional(),
     nextFollowUpAt: z
       .union([isoDateTimeSchema, z.literal(""), z.null()])
       .optional()
@@ -96,7 +96,7 @@ export async function GET(req: Request) {
   if (
     rawStageId &&
     rawStageId !== "all" &&
-    !z.string().uuid().safeParse(rawStageId).success
+    !z.uuid().safeParse(rawStageId).success
   ) {
     return jsonError("Invalid stage filter", 400);
   }
