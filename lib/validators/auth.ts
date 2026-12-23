@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeDomainHost } from "@/lib/url-helpers";
+import { isValidCustomDomain } from "@/lib/url-helpers";
 import {
   optionalPostgresUrlSchema,
   postgresUrlSchema,
@@ -18,10 +18,24 @@ export const PROVISIONING_STATUSES = [
   "suspended",
 ] as const;
 
+const newPasswordSchema = z
+  .string()
+  .min(10, "Password must be at least 10 characters")
+  .max(128, "Password is too long")
+  .refine((val) => val.trim().length > 0, "Password cannot be only spaces");
+
 export const loginSchema = z
   .object({
-    email: z.string().trim().email("Enter a valid work email address"),
-    password: z.string().min(1, "Enter your password"),
+    email: z
+      .string()
+      .trim()
+      .email("Enter a valid work email address")
+      .max(120, "Email is too long")
+      .toLowerCase(),
+    password: z
+      .string()
+      .min(1, "Enter your password")
+      .max(128, "Password is too long"),
   })
   .strict();
 
@@ -32,21 +46,20 @@ export const createStaffSchema = z
       .trim()
       .min(2, "Full name must be at least 2 characters")
       .max(100, "Full name is too long"),
-    email: z.string().trim().email("Enter a valid email address").max(120),
-    password: z
+    email: z
       .string()
-      .min(10, "Password must be at least 10 characters")
-      .max(128, "Password is too long"),
+      .trim()
+      .email("Enter a valid email address")
+      .max(120, "Email is too long")
+      .toLowerCase(),
+    password: newPasswordSchema,
     role: z.enum(STAFF_ROLES, { message: "Select a staff role" }),
   })
   .strict();
 
 export const resetPasswordSchema = z
   .object({
-    password: z
-      .string()
-      .min(10, "Password must be at least 10 characters")
-      .max(128, "Password is too long"),
+    password: newPasswordSchema,
   })
   .strict();
 
@@ -70,20 +83,31 @@ export const onboardSchoolSchema = z
     customDomain: z
       .string()
       .trim()
+      .max(253, "Domain is too long")
       .refine(
-        (val) => val === "" || Boolean(normalizeDomainHost(val)),
+        (val) => val === "" || isValidCustomDomain(val),
         "Enter a valid domain (e.g. stxaviers.in)",
-      ),
+      )
+      .transform((val) => val.toLowerCase()),
     adminName: z
       .string()
       .trim()
       .min(2, "Admin name must be at least 2 characters")
       .max(100, "Admin name is too long"),
-    adminEmail: z.string().trim().email("Enter a valid admin email address"),
+    adminEmail: z
+      .string()
+      .trim()
+      .email("Enter a valid admin email address")
+      .max(120, "Email is too long")
+      .toLowerCase(),
     adminPassword: z
       .string()
       .min(10, "Initial password must be at least 10 characters")
-      .max(128, "Password is too long"),
+      .max(128, "Password is too long")
+      .refine(
+        (val) => val.trim().length > 0,
+        "Initial password cannot be only spaces",
+      ),
     tenantDatabaseUrl: optionalPostgresUrlSchema,
   })
   .strict();
@@ -92,10 +116,14 @@ export function buildTenantDbSchema(requireUrl: boolean) {
   return z
     .object({
       tenantDatabaseUrl: requireUrl
-        ? postgresUrlSchema.refine(
-            (v) => v.length > 0,
-            "Tenant Database URL is required to activate a pending school",
-          )
+        ? z
+            .string()
+            .trim()
+            .min(
+              1,
+              "Tenant Database URL is required to activate a pending school",
+            )
+            .pipe(postgresUrlSchema)
         : optionalPostgresUrlSchema,
       provisioningStatus: z.enum(PROVISIONING_STATUSES),
     })
@@ -108,9 +136,11 @@ export const customDomainSchema = z
       .string()
       .trim()
       .min(1, "Enter a custom domain (e.g. stxaviers.in)")
+      .max(253, "Domain is too long")
       .refine(
-        (val) => Boolean(normalizeDomainHost(val)),
+        (val) => isValidCustomDomain(val),
         "Enter a valid custom domain without https:// (e.g. stxaviers.in)",
-      ),
+      )
+      .transform((val) => val.toLowerCase()),
   })
   .strict();

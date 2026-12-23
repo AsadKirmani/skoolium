@@ -8,6 +8,15 @@ import {
   schoolTypeSchema,
 } from "./primitives";
 
+const SCHOOL_PHONE_REGEX = /^[0-9+\-\s()]{10,25}$/;
+const emailFormatSchema = z.string().email();
+
+function isValidSchoolPhone(val: string): boolean {
+  if (!SCHOOL_PHONE_REGEX.test(val)) return false;
+  const digits = val.replace(/\D/g, "").length;
+  return digits >= 10 && digits <= 15;
+}
+
 export const themeTokensSchema = z
   .object({
     primary: hexColorSchema,
@@ -47,9 +56,9 @@ export const enabledModulesSchema = z
 
 export const schoolTimingsSchema = z
   .object({
-    summer: z.string().trim().max(80, "Summer timing is too long").optional().or(z.literal("")),
-    winter: z.string().trim().max(80, "Winter timing is too long").optional().or(z.literal("")),
-    office: z.string().trim().max(80, "Office timing is too long").optional().or(z.literal("")),
+    summer: z.string().trim().max(80, "Summer timing is too long").optional(),
+    winter: z.string().trim().max(80, "Winter timing is too long").optional(),
+    office: z.string().trim().max(80, "Office timing is too long").optional(),
   })
   .strict();
 
@@ -65,18 +74,24 @@ export const updateSchoolSettingsSchema = z
       .string()
       .trim()
       .max(25, "Phone number is too long")
+      .refine(
+        (v) => v === "" || isValidSchoolPhone(v),
+        "Enter a valid 10-digit phone number",
+      )
       .optional()
       .nullable()
       .transform((v) => (v ? v : null)),
     email: z
       .string()
       .trim()
-      .email("Enter a valid email address")
       .max(120, "Email is too long")
+      .refine(
+        (v) => v === "" || emailFormatSchema.safeParse(v).success,
+        "Enter a valid email address",
+      )
       .optional()
-      .or(z.literal(""))
       .nullable()
-      .transform((v) => (v ? v : null)),
+      .transform((v) => (v ? v.toLowerCase() : null)),
     whatsapp: optionalWhatsappSchema,
     address: z
       .string()
@@ -85,7 +100,7 @@ export const updateSchoolSettingsSchema = z
       .optional()
       .nullable()
       .transform((v) => (v ? v : null)),
-    mapEmbedUrl: googleMapsEmbedSchema.optional().or(z.literal("")),
+    mapEmbedUrl: googleMapsEmbedSchema.optional(),
     announcementText: z
       .string()
       .trim()
@@ -93,21 +108,23 @@ export const updateSchoolSettingsSchema = z
       .optional()
       .nullable()
       .transform((v) => (v && v.length > 0 ? v : null)),
-    timings: schoolTimingsSchema.optional().default({}),
+    timings: schoolTimingsSchema.default({}),
     themeConfig: themeConfigSchema,
     enabledModules: enabledModulesSchema,
   })
   .strict();
 
 /** Derived schema for SettingsSectionSheet (branding, contact, timings) */
-export const schoolSettingsFormSchema = updateSchoolSettingsSchema.pick({
-  name: true,
-  logoUrl: true,
-  phone: true,
-  email: true,
-  whatsapp: true,
-  address: true,
-  mapEmbedUrl: true,
-  announcementText: true,
-  timings: true,
-});
+export const schoolSettingsFormSchema = updateSchoolSettingsSchema
+  .pick({
+    name: true,
+    logoUrl: true,
+    phone: true,
+    email: true,
+    whatsapp: true,
+    address: true,
+    mapEmbedUrl: true,
+    announcementText: true,
+    timings: true,
+  })
+  .strict();

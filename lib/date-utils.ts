@@ -3,25 +3,50 @@ import { z } from "zod";
 export const APP_TIMEZONE = "Asia/Kolkata";
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
+const ISO_DATE_TIME_REGEX =
+  /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|z|[+-](\d{2}):(\d{2})))?$/;
+
 export interface CalendarDateParts {
   year: number;
   month: number;
   day: number;
 }
 
+function isValidIsoDateTime(val: string): boolean {
+  const match = ISO_DATE_TIME_REGEX.exec(val);
+  if (!match) return false;
+
+  if (!parseYmdDate(match[1])) return false;
+
+  if (match[2] !== undefined) {
+    const hour = Number(match[2]);
+    const minute = Number(match[3]);
+    const second = match[4] !== undefined ? Number(match[4]) : 0;
+    if (hour > 23 || minute > 59 || second > 59) return false;
+  }
+
+  if (match[7] !== undefined) {
+    const tzHour = Number(match[7]);
+    const tzMinute = Number(match[8]);
+    if (tzHour > 23 || tzMinute > 59) return false;
+  }
+
+  const ms = Date.parse(val);
+  if (Number.isNaN(ms)) return false;
+
+  const year = new Date(ms).getUTCFullYear();
+  return year >= 2000 && year <= 2100;
+}
+
 /**
- * Validates an ISO-8601 date/datetime string and normalizes it to a UTC Date.
- * Rejects invalid dates and unrealistic years (before 2000 or after 2100).
+ * Validates an ISO-8601 date (`YYYY-MM-DD`) or timezone-qualified datetime string
+ * and normalizes it to a UTC Date.
+ * Rejects rollover/invalid dates, naive datetimes without offset/Z, and years outside 2000-2100.
  */
 export const isoDateTimeSchema = z
   .string()
   .trim()
-  .refine((val) => {
-    const ms = Date.parse(val);
-    if (Number.isNaN(ms)) return false;
-    const year = new Date(ms).getUTCFullYear();
-    return year >= 2000 && year <= 2100;
-  }, "Invalid date format. Use ISO-8601 date/time.")
+  .refine(isValidIsoDateTime, "Invalid date format. Use ISO-8601 date/time.")
   .transform((val) => new Date(val));
 
 /**

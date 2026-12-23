@@ -8,12 +8,62 @@ import {
 } from "./primitives";
 
 // ==========================================
+// SHARED HELPERS
+// ==========================================
+
+const optionalDobSchema = z
+  .string()
+  .trim()
+  .superRefine((val, ctx) => {
+    if (val === "") return;
+    const parsed = dobSchema.safeParse(val);
+    if (!parsed.success) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          parsed.error.issues[0]?.message ||
+          "Invalid date of birth (YYYY-MM-DD)",
+      });
+    }
+  })
+  .optional()
+  .transform((val) => (val ? val : undefined));
+
+const optionalIsoDateTimeSchema = z
+  .string()
+  .trim()
+  .superRefine((val, ctx) => {
+    if (val === "") return;
+    const parsed = isoDateTimeSchema.safeParse(val);
+    if (!parsed.success) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          parsed.error.issues[0]?.message ||
+          "Invalid date format. Use ISO-8601 date/time.",
+      });
+    }
+  })
+  .nullable()
+  .optional()
+  .transform((val) => {
+    if (!val) return null;
+    const parsed = isoDateTimeSchema.safeParse(val);
+    return parsed.success ? parsed.data : null;
+  });
+
+// ==========================================
 // 1. CATEGORY-SPECIFIC ENQUIRY METADATA
 // ==========================================
 
+const invalidSchoolTypeSchema = z
+  .object({})
+  .strict()
+  .refine(() => false, { message: "Invalid school type" });
+
 const preschoolMetaSchema = z
   .object({
-    childDob: dobSchema.optional(),
+    childDob: optionalDobSchema,
     trialClassRequested: z.boolean().optional(),
   })
   .strict();
@@ -33,22 +83,28 @@ const collegeMetaSchema = z
 
 export function parseEnquiryMetadata(schoolType: SchoolType, raw: unknown) {
   const input = raw === undefined || raw === null ? {} : raw;
+  if (
+    schoolType !== "preschool" &&
+    schoolType !== "k12" &&
+    schoolType !== "college"
+  ) {
+    return invalidSchoolTypeSchema.safeParse({});
+  }
   if (typeof input !== "object" || Array.isArray(input)) {
     return z.object({}).strict().safeParse(input);
   }
   if (schoolType === "preschool") return preschoolMetaSchema.safeParse(input);
   if (schoolType === "k12") return k12MetaSchema.safeParse(input);
-  if (schoolType === "college") return collegeMetaSchema.safeParse(input);
-  return z.object({}).strict().safeParse(input);
+  return collegeMetaSchema.safeParse(input);
 }
 
 export const enquiryDetailsSchema = z
   .object({
-    childDob: dobSchema.optional().or(z.literal("")),
+    childDob: optionalDobSchema,
     trialClassRequested: z.boolean().optional(),
-    previousSchool: z.string().trim().max(140).optional().or(z.literal("")),
-    lastQualification: z.string().trim().max(160).optional().or(z.literal("")),
-    entranceScore: z.string().trim().max(120).optional().or(z.literal("")),
+    previousSchool: z.string().trim().max(140).optional(),
+    lastQualification: z.string().trim().max(160).optional(),
+    entranceScore: z.string().trim().max(120).optional(),
   })
   .strict();
 
@@ -74,9 +130,8 @@ export const publicEnquirySchema = z
       .string()
       .trim()
       .max(500, "Notes must be under 500 characters")
-      .optional()
-      .or(z.literal("")),
-    website: z.string().max(100).optional(),
+      .optional(),
+    website: z.string().max(1000).optional(),
     details: enquiryDetailsSchema.optional(),
   })
   .strict();
@@ -136,10 +191,7 @@ export const createEnquiryLogSchema = z
   .object({
     action: z.enum(MANUAL_LOG_ACTIONS).default("note"),
     remark: z.string().trim().min(2, "Remark is too short").max(1000),
-    nextFollowUpAt: z
-      .union([isoDateTimeSchema, z.literal(""), z.null()])
-      .optional()
-      .transform((val) => (val instanceof Date ? val : null)),
+    nextFollowUpAt: optionalIsoDateTimeSchema,
   })
   .strict();
 
