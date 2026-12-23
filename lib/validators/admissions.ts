@@ -26,8 +26,8 @@ const optionalDobSchema = z
       });
     }
   })
+  .transform((val) => (val ? val : undefined))
   .optional()
-  .transform((val) => (val ? val : undefined));
 
 const optionalIsoDateTimeSchema = z
   .string()
