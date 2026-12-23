@@ -179,7 +179,7 @@ describe("safeUrlOrPathSchema and optionalUrlSchema", () => {
     expect(safeUrlOrPathSchema.safeParse(input).success).toBe(false);
   });
 
-  it.each(["", null, undefined])(
+  it.each(["", "   ", "\t\n ", null, undefined])(
     "optionalUrlSchema normalizes %j to null",
     (input) => {
       const result = optionalUrlSchema.safeParse(input);
@@ -188,10 +188,18 @@ describe("safeUrlOrPathSchema and optionalUrlSchema", () => {
     },
   );
 
-  it("optionalUrlSchema rejects unsafe URLs", () => {
-    expect(optionalUrlSchema.safeParse("javascript:alert(1)").success).toBe(
-      false,
-    );
+  it("optionalUrlSchema trims valid URLs and returns the exact error message on invalid input", () => {
+    const valid = optionalUrlSchema.safeParse("  https://example.com/a.pdf  ");
+    expect(valid.success).toBe(true);
+    if (valid.success) expect(valid.data).toBe("https://example.com/a.pdf");
+
+    const invalid = optionalUrlSchema.safeParse("javascript:alert(1)");
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      expect(invalid.error.issues[0]?.message).toBe(
+        "Must be a valid https:// URL or relative /path",
+      );
+    }
   });
 });
 
@@ -288,13 +296,36 @@ describe("phone, formatting, db URL and id primitives", () => {
     },
   );
 
-  it("optionalWhatsappSchema accepts 8-digit numbers and normalizes empty values to null", () => {
-    expect(optionalWhatsappSchema.safeParse("98765432").success).toBe(true);
-
-    for (const empty of ["", null, undefined]) {
-      const result = optionalWhatsappSchema.safeParse(empty);
+  it.each(["", "   ", "\t\n ", null, undefined])(
+    "optionalWhatsappSchema normalizes %j to null",
+    (input) => {
+      const result = optionalWhatsappSchema.safeParse(input);
       expect(result.success).toBe(true);
       if (result.success) expect(result.data).toBeNull();
+    },
+  );
+
+  it("optionalWhatsappSchema accepts trimmed 10-15 digit numbers and rejects shorter ones", () => {
+    expect(optionalWhatsappSchema.safeParse("9876543210").success).toBe(true);
+
+    const trimmed = optionalWhatsappSchema.safeParse("  +91 98765 43210  ");
+    expect(trimmed.success).toBe(true);
+    if (trimmed.success) expect(trimmed.data).toBe("+91 98765 43210");
+
+    for (const bad of [
+      "98765432",
+      "987654321",
+      "12345",
+      "++++++++++",
+      "9876543210123456",
+    ]) {
+      const result = optionalWhatsappSchema.safeParse(bad);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.message).toBe(
+          "Enter a valid 10-digit WhatsApp number",
+        );
+      }
     }
   });
 
@@ -627,7 +658,7 @@ describe("disclosure schemas", () => {
         staff: { totalTeachers: 25 },
       }).success,
     ).toBe(true);
-    
+
     expect(
       disclosureInfoSchema.safeParse({
         staff: { totalTeachers: 25, extra: 1 },

@@ -99,50 +99,59 @@ export const cssLengthSchema = z
     "Must be a valid CSS length like 1rem or 0.375rem",
   );
 
+const PHONE_REGEX = /^[0-9+\-\s]{10,15}$/;
+
+function isValidPhoneNumber(val: string): boolean {
+  if (!PHONE_REGEX.test(val)) return false;
+  const digits = val.replace(/\D/g, "").length;
+  return digits >= 10 && digits <= 15;
+}
+
 export const indianPhoneSchema = z
   .string()
   .trim()
-  .regex(/^[0-9+\-\s]{10,15}$/, "Enter a valid 10-digit phone number")
-  .refine((v) => {
-    const digits = v.replace(/\D/g, "").length;
-    return digits >= 10 && digits <= 15;
-  }, "Enter a valid 10-digit phone number");
+  .refine(isValidPhoneNumber, "Enter a valid 10-digit phone number");
 
 export const optionalWhatsappSchema = z
   .string()
   .trim()
-  .regex(/^[0-9+\-\s]{8,20}$/, "Invalid WhatsApp number")
-  .refine((v) => {
-    const digits = v.replace(/\D/g, "").length;
-    return digits >= 8 && digits <= 15;
-  }, "Invalid WhatsApp number")
+  .refine(
+    (v) => v === "" || isValidPhoneNumber(v),
+    "Enter a valid 10-digit WhatsApp number",
+  )
   .optional()
-  .or(z.literal(""))
   .nullable()
   .transform((v) => (v ? v : null));
+
+function isSafeUrlOrPath(val: string): boolean {
+  if (!val || /[\r\n\0]/.test(val)) return false;
+  if (val.startsWith("/")) {
+    return !val.startsWith("//") && !val.startsWith("/\\");
+  }
+  try {
+    return new URL(val).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 
 export const safeUrlOrPathSchema = z
   .string()
   .trim()
   .max(500, "URL is too long")
-  .refine(
-    (val) => {
-      if (!val || /[\r\n\0]/.test(val)) return false;
-      if (val.startsWith("/")) {
-        return !val.startsWith("//") && !val.startsWith("/\\");
-      }
-      try {
-        return new URL(val).protocol === "https:";
-      } catch {
-        return false;
-      }
-    },
-    { message: "Must be a valid https:// URL or relative /path" },
-  );
+  .refine(isSafeUrlOrPath, {
+    message: "Must be a valid https:// URL or relative /path",
+  });
 
-export const optionalUrlSchema = safeUrlOrPathSchema
+export const optionalUrlSchema = z
+  .string()
+  .trim()
+  .max(500, "URL is too long")
+  .refine((val) => val === "" || isSafeUrlOrPath(val), {
+    message: "Must be a valid https:// URL or relative /path",
+  })
   .optional()
-  .or(z.literal(""))
   .nullable()
   .transform((v) => (v ? v : null));
 
