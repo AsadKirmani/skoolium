@@ -1,12 +1,16 @@
-const ALLOWED_MAP_HOSTS = new Set([
-  "maps.app.goo.gl",
-  "goo.gl",
-  "google.com",
-  "www.google.com",
-  "maps.google.com",
-]);
-
 const SHORT_LINK_HOSTS = new Set(["maps.app.goo.gl", "goo.gl"]);
+const IFRAME_TAG_REGEX = /^<iframe\b([^>]*)>\s*<\/iframe>$/i;
+const IFRAME_SRC_ATTR_REGEX = /(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+function hasControlOrBackslash(val: string): boolean {
+  for (let i = 0; i < val.length; i++) {
+    const code = val.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function isValidLatLng(lat: number, lng: number): boolean {
   return (
@@ -19,18 +23,58 @@ function isValidLatLng(lat: number, lng: number): boolean {
   );
 }
 
+function isValidGoogleMapsUrl(
+  parsed: URL,
+  mode: "iframe" | "direct",
+): boolean {
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.port !== ""
+  ) {
+    return false;
+  }
+
+  const { hostname, pathname } = parsed;
+
+  if (mode === "iframe") {
+    if (hostname === "www.google.com") {
+      return (
+        pathname === "/maps/embed" || pathname.startsWith("/maps/embed/")
+      );
+    }
+    if (hostname === "maps.google.com") {
+      return (
+        pathname.startsWith("/maps") &&
+        parsed.searchParams.get("output") === "embed"
+      );
+    }
+    return false;
+  }
+
+  if (hostname === "maps.app.goo.gl") {
+    return pathname.length > 1;
+  }
+  if (hostname === "goo.gl") {
+    return pathname.startsWith("/maps/");
+  }
+  if (hostname === "google.com" || hostname === "www.google.com") {
+    return pathname === "/maps" || pathname.startsWith("/maps/");
+  }
+  if (hostname === "maps.google.com") {
+    return (
+      pathname === "/" || pathname === "/maps" || pathname.startsWith("/maps/")
+    );
+  }
+
+  return false;
+}
+
 function normalizeOfficialEmbedUrl(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
-    if (
-      parsed.protocol === "https:" &&
-      parsed.hostname === "www.google.com" &&
-      (parsed.pathname === "/maps/embed" ||
-        parsed.pathname.startsWith("/maps/embed/"))
-    ) {
-      return parsed.toString();
-    }
-    return null;
+    return isValidGoogleMapsUrl(parsed, "iframe") ? parsed.toString() : null;
   } catch {
     return null;
   }
@@ -47,10 +91,7 @@ async function resolveShortMapUrl(initialUrl: string): Promise<string | null> {
       return null;
     }
 
-    if (
-      parsed.protocol !== "https:" ||
-      !ALLOWED_MAP_HOSTS.has(parsed.hostname)
-    ) {
+    if (!isValidGoogleMapsUrl(parsed, "direct")) {
       return null;
     }
 
@@ -67,13 +108,29 @@ async function resolveShortMapUrl(initialUrl: string): Promise<string | null> {
     // Cancel body download immediately; we only need the Location header
     await res.body?.cancel().catch(() => {});
 
+    if (res.status < 300 || res.status >= 400) {
+      return null;
+    }
+
     const location = res.headers.get("location");
     if (!location) return null;
 
     currentUrl = new URL(location, currentUrl).toString();
   }
 
-  return null;
+  // Handle a valid final destination reached on the 4th redirect hop
+  try {
+    const finalParsed = new URL(currentUrl);
+    if (
+      !isValidGoogleMapsUrl(finalParsed, "direct") ||
+      SHORT_LINK_HOSTS.has(finalParsed.hostname)
+    ) {
+      return null;
+    }
+    return currentUrl;
+  } catch {
+    return null;
+  }
 }
 
 export async function resolveGoogleMapEmbedUrl(
@@ -82,23 +139,35 @@ export async function resolveGoogleMapEmbedUrl(
   const raw = input.trim();
   if (!raw) return "";
 
-  // 1. Extract src if full <iframe> embed HTML was pasted
-  const iframeMatch = raw.match(/src=["']([^"']+)["']/i);
-  const value = (iframeMatch ? iframeMatch[1] : raw).trim();
+  const iframeMatch = raw.match(IFRAME_TAG_REGEX);
+  let value = raw;
 
-  // 2. Official Google Maps Embed URL (strict host + pathname check)
+  if (iframeMatch) {
+    const srcMatches = Array.from(iframeMatch[1].matchAll(IFRAME_SRC_ATTR_REGEX));
+    if (srcMatches.length !== 1) return null;
+
+    value = (srcMatches[0][1] ?? srcMatches[0][2] ?? "").trim();
+    if (!value || hasControlOrBackslash(value) || /\s/.test(value)) {
+      return null;
+    }
+
+    return normalizeOfficialEmbedUrl(value);
+  }
+
+  if (hasControlOrBackslash(value) || /[\s<>]/.test(value)) {
+    return null;
+  }
+
+  // Direct official Google Maps Embed URL
   const officialEmbed = normalizeOfficialEmbedUrl(value);
   if (officialEmbed) {
     return officialEmbed;
   }
 
-  // 3. Google Maps Share Link -> resolve safely and build embed URL
+  // Google Maps Share Link -> resolve safely and build embed URL
   try {
     const parsed = new URL(value);
-    if (
-      parsed.protocol !== "https:" ||
-      !ALLOWED_MAP_HOSTS.has(parsed.hostname)
-    ) {
+    if (!isValidGoogleMapsUrl(parsed, "direct")) {
       return null;
     }
 
@@ -109,10 +178,7 @@ export async function resolveGoogleMapEmbedUrl(
     if (!finalUrl) return null;
 
     const resolvedParsed = new URL(finalUrl);
-    if (
-      resolvedParsed.protocol !== "https:" ||
-      !ALLOWED_MAP_HOSTS.has(resolvedParsed.hostname)
-    ) {
+    if (!isValidGoogleMapsUrl(resolvedParsed, "direct")) {
       return null;
     }
 

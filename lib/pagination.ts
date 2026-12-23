@@ -1,9 +1,14 @@
 import { z } from "zod";
+import { isoDateTimeSchema } from "@/lib/date-utils";
 
-const cursorPayloadSchema = z.object({
-  createdAt: z.string().min(1),
-  id: z.string().uuid(),
-});
+const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;
+
+const cursorPayloadSchema = z
+  .object({
+    createdAt: isoDateTimeSchema,
+    id: z.string().uuid(),
+  })
+  .strict();
 
 export interface CompositeCursor {
   createdAt: Date;
@@ -34,27 +39,27 @@ export function parseCursorPageParams(
     limit = Math.min(parsedNum, maxLimit);
   }
 
-  if (!rawCursor || rawCursor.trim() === "") {
+  const trimmedCursor = rawCursor?.trim() ?? "";
+  if (trimmedCursor === "") {
     return { ok: true, limit, cursor: null };
   }
 
+  if (!BASE64URL_REGEX.test(trimmedCursor)) {
+    return { ok: false, error: "Malformed pagination cursor" };
+  }
+
   try {
-    const decoded = Buffer.from(rawCursor, "base64url").toString("utf8");
+    const decoded = Buffer.from(trimmedCursor, "base64url").toString("utf8");
     const json = JSON.parse(decoded);
     const parsed = cursorPayloadSchema.safeParse(json);
     if (!parsed.success) {
       return { ok: false, error: "Invalid pagination cursor" };
     }
 
-    const createdAt = new Date(parsed.data.createdAt);
-    if (Number.isNaN(createdAt.getTime())) {
-      return { ok: false, error: "Invalid cursor timestamp" };
-    }
-
     return {
       ok: true,
       limit,
-      cursor: { createdAt, id: parsed.data.id },
+      cursor: { createdAt: parsed.data.createdAt, id: parsed.data.id },
     };
   } catch {
     return { ok: false, error: "Malformed pagination cursor" };
@@ -63,7 +68,10 @@ export function parseCursorPageParams(
 
 export function buildCursorPage<
   T extends { id: string; createdAt: Date | string },
->(rows: T[], limit: number): {
+>(
+  rows: T[],
+  limit: number,
+): {
   items: T[];
   nextCursor: string | null;
   hasMore: boolean;
@@ -80,6 +88,10 @@ export function buildCursorPage<
     last.createdAt instanceof Date
       ? last.createdAt
       : new Date(String(last.createdAt));
+
+  if (Number.isNaN(lastDate.getTime())) {
+    throw new Error("Invalid row createdAt timestamp");
+  }
 
   const nextCursor = Buffer.from(
     JSON.stringify({

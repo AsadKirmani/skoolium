@@ -14,9 +14,6 @@ const tenantContract = contractFromJson<TenantContract>(tenantContractJson);
 const IS_SERVERLESS = Boolean(
   process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME,
 );
-const TENANT_LRU_MAX = Number(
-  process.env.TENANT_LRU_MAX || (IS_SERVERLESS ? 10 : 30),
-);
 const TENANT_LRU_TTL_MS = IS_SERVERLESS ? 1000 * 60 * 5 : 1000 * 60 * 15;
 const CLOSE_GRACE_MS = 5_000;
 
@@ -29,6 +26,20 @@ const globalForPrisma = globalThis as unknown as {
   controlDb?: ReturnType<typeof createControlDb>;
   tenantCache?: LRUCache<string, CachedTenantEntry>;
 };
+
+function parsePositiveIntEnv(
+  raw: string | undefined,
+  fallback: number,
+): number {
+  if (!raw || !/^\d+$/.test(raw.trim())) return fallback;
+  const parsed = Number(raw.trim());
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const TENANT_LRU_MAX = parsePositiveIntEnv(
+  process.env.TENANT_LRU_MAX,
+  IS_SERVERLESS ? 10 : 30,
+);
 
 function createControlDb() {
   const url = process.env["CONTROL_DATABASE_URL"];
@@ -109,12 +120,14 @@ export async function resolveTenantBySchoolId(schoolId: string) {
   }).first();
 
   if (!school || !school.isActive || school.provisioningStatus !== "active") {
+    if (school?.tenantKey) evictTenantDb(school.tenantKey);
     throw new TenantResolutionError(
       "School is inactive or not provisioned.",
       403,
     );
   }
   if (!school.dbConnectionRef) {
+    evictTenantDb(school.tenantKey);
     throw new TenantResolutionError("Tenant database reference missing.", 500);
   }
 
