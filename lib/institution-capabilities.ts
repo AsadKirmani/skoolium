@@ -188,6 +188,7 @@ export function isSchoolModuleActive(
   mod: SchoolModuleKey,
 ): boolean {
   if (!isModuleAllowedForType(schoolType, mod)) return false;
+  if (COMMON_MODULES.includes(mod)) return true;
   const fallback =
     INSTITUTION_CAPABILITIES[schoolType].defaultEnabledModules[mod];
   return Boolean(enabledModules?.[mod] ?? fallback);
