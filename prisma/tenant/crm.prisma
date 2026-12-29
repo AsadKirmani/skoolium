@@ -2,11 +2,12 @@
 
 namespace public {
   model CrmStages {
-    id        Uuid                 @id(map: "crm_stages_pkey") @default(sql`gen_random_uuid()`)
-    name      String
-    position  Int
-    isFinal   Boolean              @default(false) @map("is_final")
-    enquiries AdmissionEnquiries[]
+    id         Uuid                 @id(map: "crm_stages_pkey") @default(sql`gen_random_uuid()`)
+    name       String
+    position   Int
+    isAdmitted Boolean              @default(false) @map("is_admitted")
+    isTerminal Boolean              @default(false) @map("is_terminal")
+    enquiries  AdmissionEnquiries[]
 
     @@index([name], map: "crm_stages_name_idx", unique: true)
     @@index([position], map: "crm_stages_position_idx", unique: true)
